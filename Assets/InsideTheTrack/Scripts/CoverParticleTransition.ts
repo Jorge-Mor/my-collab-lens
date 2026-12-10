@@ -139,6 +139,10 @@ export class CoverParticleTransition extends BaseScriptComponent {
 
   /** Breaks the current flat cover into particles at its exact place and size. */
   play(): void {
+    // Switched off, it still hears the Spatial Image finish: no burst then, and no fly-in.
+    if (!this.enabled || !this.sceneObject.isEnabledInHierarchy) {
+      return
+    }
     if (!this.flatImage) {
       print("[CoverParticles] No flat image wired; skipped")
       return

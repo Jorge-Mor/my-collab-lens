@@ -7,6 +7,14 @@
 
 import { NowPlaying, SpotifyClient, SpotifyFailure, SpotifyTrack } from "./SpotifyClient";
 
+export interface SearchHit {
+  name: string;
+  artist: string;
+  album: string;
+  imageUrl: string;
+  uri: string;
+}
+
 @component
 export class SpotifyController extends BaseScriptComponent {
   // Filled at runtime by the login step. Leave empty in the Inspector; never commit a real token.
@@ -22,8 +30,10 @@ export class SpotifyController extends BaseScriptComponent {
   private internetModule: InternetModule = require("LensStudio:InternetModule");
   private readonly baseUrl = "https://api.spotify.com/v1";
 
-  // albumArtUrl is the largest album image Spotify returns ("" if none).
-  public onNowPlaying: ((title: string, artist: string, isPlaying: boolean, albumArtUrl: string) => void) | null = null;
+  // albumArtUrl is the largest album image Spotify returns ("" if none); album is the album's name.
+  public onNowPlaying:
+    | ((title: string, artist: string, isPlaying: boolean, albumArtUrl: string, album: string) => void)
+    | null = null;
   public onStatus: ((message: string) => void) | null = null;
 
   onAwake(): void {
@@ -53,7 +63,7 @@ export class SpotifyController extends BaseScriptComponent {
       if (!res.ok) return this.status("Spotify: " + (res as SpotifyFailure).message);
       const r = res as NowPlaying;
       if (!r.track) return this.status("Spotify: nothing playing (open Spotify on your phone and play a song)");
-      if (this.onNowPlaying) this.onNowPlaying(r.track.name, r.track.artists, r.playing, r.track.imageUrl);
+      if (this.onNowPlaying) this.onNowPlaying(r.track.name, r.track.artists, r.playing, r.track.imageUrl, r.track.album);
       return;
     }
     const res = await this.call("GET", "/me/player/currently-playing");
@@ -69,7 +79,8 @@ export class SpotifyController extends BaseScriptComponent {
     const artist = item.artists && item.artists.length > 0 ? item.artists[0].name : "";
     const images = item.album && item.album.images ? item.album.images : [];
     const albumArtUrl = images.length > 0 ? images[0].url : "";
-    if (this.onNowPlaying) this.onNowPlaying(item.name, artist, !!json.is_playing, albumArtUrl);
+    const album = item.album && item.album.name ? item.album.name : "";
+    if (this.onNowPlaying) this.onNowPlaying(item.name, artist, !!json.is_playing, albumArtUrl, album);
   }
 
   public async play(): Promise<void> {
@@ -77,9 +88,15 @@ export class SpotifyController extends BaseScriptComponent {
     await this.call("PUT", "/me/player/play");
   }
 
-  public async playUri(trackUri: string): Promise<void> {
-    if (this.bridge) return this.bridgeResult(await this.bridge.play(trackUri));
-    await this.call("PUT", "/me/player/play", JSON.stringify({ uris: [trackUri] }));
+  // Resolves to whether Spotify took the request; why not goes to onStatus.
+  public async playUri(trackUri: string): Promise<boolean> {
+    if (this.bridge) {
+      const r = await this.bridge.play(trackUri);
+      this.bridgeResult(r);
+      return r.ok;
+    }
+    const res = await this.call("PUT", "/me/player/play", JSON.stringify({ uris: [trackUri] }));
+    return !!res && res.status >= 200 && res.status < 300;
   }
 
   public async pause(): Promise<void> {
@@ -97,24 +114,26 @@ export class SpotifyController extends BaseScriptComponent {
     await this.call("POST", "/me/player/previous");
   }
 
-  public async searchTrack(query: string): Promise<{ name: string; artist: string; uri: string }[]> {
+  // Up to five tracks, best match first. imageUrl is the album's largest image ("" if none).
+  public async searchTrack(query: string): Promise<SearchHit[]> {
     if (this.bridge) {
       const r = await this.bridge.search(query);
       if (!r.ok) {
         this.status("Spotify: " + (r as SpotifyFailure).message);
         return [];
       }
-      return (r as { ok: true; tracks: SpotifyTrack[] }).tracks.map((t) =>({ name: t.name, artist: t.artists, uri: t.uri }));
+      return (r as { ok: true; tracks: SpotifyTrack[] }).tracks.map((t) => ({
+        name: t.name,
+        artist: t.artists,
+        album: t.album,
+        imageUrl: t.imageUrl,
+        uri: t.uri,
+      }));
     }
     const res = await this.call("GET", "/search?type=track&limit=5&q=" + encodeURIComponent(query));
     if (!res || res.status !== 200) return [];
-    const json = await res.json();
-    const items = (json && json.tracks && json.tracks.items) || [];
-    return items.map((t: any) => ({
-      name: t.name,
-      artist: t.artists && t.artists.length > 0 ? t.artists[0].name : "",
-      uri: t.uri,
-    }));
+    const json: unknown = await res.json();
+    return webSearchHits(json);
   }
 
   private async call(method: string, path: string, body?: string): Promise<any | null> {
@@ -162,4 +181,36 @@ function findSpotifyClient(): SpotifyClient {
     if (found) return found;
   }
   return undefined;
+}
+
+// Reads the tracks out of a Web API /search answer, skipping any that lack a name or URI.
+function webSearchHits(json: unknown): SearchHit[] {
+  const items = field(field(json, "tracks"), "items");
+  if (!Array.isArray(items)) return [];
+  const hits: SearchHit[] = [];
+  for (const t of items) {
+    const name = field(t, "name");
+    const uri = field(t, "uri");
+    if (typeof name !== "string" || typeof uri !== "string") continue;
+    const artists = field(t, "artists");
+    const artist = Array.isArray(artists) ? field(artists[0], "name") : "";
+    const album = field(t, "album");
+    const albumName = field(album, "name");
+    const images = field(album, "images");
+    const imageUrl = Array.isArray(images) ? field(images[0], "url") : "";
+    hits.push({
+      name,
+      uri,
+      artist: typeof artist === "string" ? artist : "",
+      album: typeof albumName === "string" ? albumName : "",
+      imageUrl: typeof imageUrl === "string" ? imageUrl : "",
+    });
+  }
+  return hits;
+}
+
+function field(value: unknown, key: string): unknown {
+  return value !== null && typeof value === "object" && key in value
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
 }

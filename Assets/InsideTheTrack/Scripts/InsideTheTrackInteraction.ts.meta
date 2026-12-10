@@ -29,9 +29,18 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
-    {}
+    beeAlbum: false
+    beeSprites: false
+    controls: false
+    coverMaterial: false
+    fallbackCover: false
+    spatialImage: false
+    spotify: false
+    standInCover: false
+    tilesPerSide: false
+    worldHeight: false
   ScriptTypesHidden:
-    {}
+    SpatialImage: false
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
   DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
   Tags:
@@ -39,10 +48,27 @@
   Attachments:
     []
   DefaultScriptInputs:
-    -
-      {}
+    - coverMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      fallbackCover: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      spatialImage: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      worldHeight: !<float> 170.000000
+      tilesPerSide: !<float> 20.000000
+      beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      beeAlbum: Flower Boy
+      standInCover: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
   InputLines:
-    []
+    - '// @input Asset.Material coverMaterial {"hint":"Unlit material with a base texture; the cover, its dust and the walls are copies of it. Not set: CoverUnlit, from this folder."}'
+    - "// @input Asset.Texture fallbackCover {\"hint\":\"Shown until Spotify answers, and whenever nothing is playing. Not set: the Spotify folder's AlbumCover.\"}"
+    - '// @input AssignableType_1 spotify {"hint":"Reports what is playing and starts the music. Not set: the SpotifyController in the scene. Without one the bundled cover is used."}'
+    - "// @input Component.ScriptComponent spatialImage {\"hint\":\"Snap's Spatial Image component. Not set: the one in the scene. Without one the cover stays flat.\"}"
+    - '// @input SceneObject controls {"hint":"Stays under the cover, within reach. Not set: the SpotifyPanel in the scene."}'
+    - '// @input float worldHeight = 170 {"hint":"Height of the room, in cm. Taller than the view, so the wearer is inside it."}'
+    - '// @input float tilesPerSide = 20 {"hint":"The cover breaks into this many pieces per side."}'
+    - '// @input Asset.Texture beeSprites {"hint":"The bees cut out of the Flower Boy cover, side by side. Not set: FlowerBoyBees, from this folder."}'
+    - '// @input string beeAlbum = "Flower Boy" {"hint":"The bees fly for this album, and for the bundled cover, which is its cover."}'
+    - '// @input AssignableType_2 standInCover {"hint":"A cover across the room, to grab with a fist (StandInCover). Not set: the one in the scene, or a new one."}'
