@@ -7,6 +7,7 @@
     - !<own> 548f4c22-be7b-45ff-8c3c-0498a405e7c1
     - !<own> be1a0859-7294-4ddf-af8d-703da6c843b0
     - !<own> 13dabed8-52e8-4471-b41a-6226e743123b
+    - !<own> 84351e99-2f2b-468a-9d9f-a1b7d7b3a6a2
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -834,6 +835,21 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/84351e99-2f2b-468a-9d9f-a1b7d7b3a6a2>
+  PrefabRemaps:
+    []
+  Name: InsideTheTrack
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
 - !<SceneObject/8d46471b-2533-4cd9-a9af-473b86bfe11e>
   PrefabRemaps:
     []
@@ -882,6 +898,22 @@
     []
   Components:
     - !<own> 5c2166fa-b090-47f1-953a-18992b7fa82d
+- !<ScriptComponent/9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67>
+  PrefabRemaps:
+    []
+  Name: InsideTheTrackInteraction
+  Enabled: true
+  ScriptAsset: !<reference> 0409a315-defa-4713-b7cb-f1f3cf00ae2a
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/a28f27ff-8e8b-49fe-b1dc-662e362f00d4>
   PrefabRemaps:
     []

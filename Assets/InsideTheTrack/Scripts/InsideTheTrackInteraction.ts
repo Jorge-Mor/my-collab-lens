@@ -2,8 +2,8 @@
  * InsideTheTrackInteraction — playbook step 1: interaction skeleton and world lock.
  *
  * Builds everything it needs at runtime (no @input wiring):
- *  - CoverCard:   a virtual album cover with one Interactable, placed in front of the
- *                 wearer at hand height when the Lens starts.
+ *  - CoverCard:   a virtual album cover with one Interactable, placed at hand height
+ *                 40° to the wearer's left when the Lens starts.
  *  - CarryCloud:  the hold object. Appears at the cover on grab and follows the
  *                 grabbing hand's pinch point (or the mouse / ray interactor at the
  *                 grab distance) until release.
@@ -36,7 +36,10 @@ const COVER_DISTANCE = 45
 const COVER_BELOW_EYE = 15
 const COVER_SIZE = 14
 const COVER_THICKNESS = 1
-const RESET_OFFSET_RIGHT = 22
+// Turned to the wearer's left so the cover's collider never sits in front of the
+// Spotify panel straight ahead; the reset button goes on the outer (left) side.
+const GROUP_YAW_LEFT_DEG = 40
+const RESET_OFFSET_SIDE = 22
 const RESET_SIZE = 6
 
 const CARRY_DIAMETER = 8
@@ -240,6 +243,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     } else {
       print(`${LOG_TAG} No tracked camera found; placing the cover at the origin view`)
     }
+    forward = quat.angleAxis(GROUP_YAW_LEFT_DEG * MathUtils.DegToRad, vec3.up()).multiplyVec3(forward)
     const right = forward.cross(vec3.up()).normalize()
     const coverPos = eye.add(forward.uniformScale(COVER_DISTANCE)).add(new vec3(0, -COVER_BELOW_EYE, 0))
     const facing = quat.lookAt(forward.uniformScale(-1), vec3.up()) // +Z toward the wearer
@@ -249,7 +253,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     coverT.setWorldRotation(facing)
 
     const resetT = this.resetButton.getTransform()
-    resetT.setWorldPosition(coverPos.add(right.uniformScale(RESET_OFFSET_RIGHT)))
+    resetT.setWorldPosition(coverPos.add(right.uniformScale(-RESET_OFFSET_SIDE)))
     resetT.setWorldRotation(facing)
   }
 
