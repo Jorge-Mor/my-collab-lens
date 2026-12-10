@@ -20,6 +20,14 @@ export interface CoverSpot {
   picture: Texture
 }
 
+/** A phone's own picture of the album, where the source sees it right now. */
+export interface CardSpot {
+  /** The middle of the picture, in world space. */
+  position: vec3
+  /** Its width, in cm. */
+  size: number
+}
+
 /** What a source can tell about the song on the cover. */
 export interface CoverName {
   /** What to search Spotify for. */
@@ -47,6 +55,12 @@ export interface SongSource {
   identify(): Promise<Named>
   /** While true, the cover's pieces are out of it. */
   setTaken(taken: boolean): void
+  /**
+   * Where the phone's own picture is right now, if the source is tracking one: the
+   * cover to pull rides on it, so it is pulled off the phone. Null when there is
+   * none in view: the cover then waits before the wearer, as it always did.
+   */
+  cardAt(): CardSpot | null
 }
 
 /** The song, found. */
