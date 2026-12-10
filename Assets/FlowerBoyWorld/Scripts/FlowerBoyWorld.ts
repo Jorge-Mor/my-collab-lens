@@ -1,8 +1,10 @@
 /**
- * The Flower Boy world around Jorge's Inside the Track room: an add-on, his scripts unchanged.
+ * The Flower Boy world, in place of Jorge's Inside the Track room for this album: an add-on.
  *
- * When his room opens (stage Opening or Inside), the album's world grows round the wearer in
- * layers, so it has depth rather than being one flat picture:
+ * It offers itself to his script (offerWorld). For this album his script then builds no room:
+ * the cover's picture grows over the view, this world starts behind it (worldOpen), and the
+ * picture thins away to show it. The world is in layers, so it has depth rather than being
+ * one flat picture:
  *  - Far: the painted sky, hills and distant field, a high-resolution 360 panorama in two
  *    halves on a sphere that stays centred on the head (it reads as far away).
  *  - Middle and near: a field of hundreds of painted sunflowers, cut-outs in the cover's style
@@ -157,10 +159,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   onAwake(): void {
     // Inputs a scene sync cleared, or that were never wired, are found here.
     this.material = this.material ?? (requireAsset("../../InsideTheTrack/Materials/CoverUnlit.mat") as Material)
-    // Literal requireAsset paths: Lens Studio packs only the assets it can see named in requireAsset calls.
-    this.skyLeft = this.skyLeft ?? (tryAsset("FlowerBoyWorld360_L.jpg", () => requireAsset("../Textures/FlowerBoyWorld360_L.jpg")) as Texture)
-    this.skyRight = this.skyRight ?? (tryAsset("FlowerBoyWorld360_R.jpg", () => requireAsset("../Textures/FlowerBoyWorld360_R.jpg")) as Texture)
-    this.atlas = this.atlas ?? (tryAsset("SunflowerAtlas.png", () => requireAsset("../Textures/SunflowerAtlas.png")) as Texture)
+    // requireAsset finds a file only when its path is written out in the call itself.
+    this.skyLeft = this.skyLeft ?? (tryAsset(() => requireAsset("../Textures/FlowerBoyWorld360_L.jpg"), "FlowerBoyWorld360_L.jpg") as Texture)
+    this.skyRight = this.skyRight ?? (tryAsset(() => requireAsset("../Textures/FlowerBoyWorld360_R.jpg"), "FlowerBoyWorld360_R.jpg") as Texture)
+    this.atlas = this.atlas ?? (tryAsset(() => requireAsset("../Textures/SunflowerAtlas.png"), "SunflowerAtlas.png") as Texture)
     this.tyler = this.tyler ?? findByName(this.getSceneObject(), "TylerFlowerBoy")
     this.bee = this.bee ?? findByName(this.getSceneObject(), "HandBee")
     this.sunflower = this.sunflower ?? findByName(this.getSceneObject(), "Sunflower")
@@ -209,6 +211,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       this.camT = WorldCameraFinderProvider.getInstance().getTransform()
       if (!this.insideTheTrack) this.insideTheTrack = findInsideTheTrack()
       if (!this.insideTheTrack) print(`${LOG_TAG} No InsideTheTrackInteraction found; the world never opens`)
+      // For this album Jorge's script builds no room: its picture grows over the view and thins
+      // away, and this world shows behind it for as long as worldOpen is true.
+      else this.insideTheTrack.offerWorld("Flower Boy")
       if (!this.tyler) print(`${LOG_TAG} No TylerFlowerBoy model found; the world opens without him`)
     })
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
@@ -216,8 +221,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
 
   private onUpdate(): void {
     if (!this.camT || !this.insideTheTrack) return
-    const stage = this.insideTheTrack.stageName
-    const open = stage === "Opening" || stage === "Inside"
+    const open = this.insideTheTrack.worldOpen
     if (open && !this.shown) this.show()
     else if (!open && this.shown) this.hide()
     if (!this.shown) return
@@ -230,8 +234,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     // The sky is far away: it stays centred on the head while the wearer walks.
     this.skyT.setWorldPosition(cam)
     const grow = easeInOutCubic(Math.min(1, this.time / Math.max(0.01, this.growSeconds)))
-    const r = this.radius * Math.max(0.02, grow)
-    this.skyT.setLocalScale(new vec3(r, r, r))
+    // The world starts hidden behind Jorge's picture, which thins away to show it. So the sky is
+    // there at its full size from the start: a small one, growing, would pass in front of the picture.
+    this.skyT.setLocalScale(new vec3(this.radius, this.radius, this.radius))
 
     this.updateTyler(cam, dt)
     this.updateFlowers(cam, dt, grow)
@@ -336,7 +341,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         const n = i * 6
         idx.push(n, n + 1, n + 3, n, n + 3, n + 2, n + 2, n + 3, n + 5, n + 2, n + 5, n + 4)
       }
-      b.eraseIndices(0, b.getIndicesCount())
+      // The first time there is nothing to erase, and erasing nothing throws.
+      if (b.getIndicesCount() > 0) b.eraseIndices(0, b.getIndicesCount())
       b.appendIndices(idx)
     }
     b.updateMesh()
@@ -358,8 +364,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
 
   private show(): void {
     const head = this.camT.getWorldPosition()
-    let out = flat(this.camT.back) // a camera looks down its local -Z
-    out = out.length > 0.001 ? out.normalize() : new vec3(0, 0, -1)
+    const out = this.insideTheTrack.roomAhead // where the cover's picture grew: Tyler stands that way
     const ground = head.y - this.eyeHeight
 
     // The panorama's middle (u = 0.5) lands straight ahead.
@@ -565,7 +570,7 @@ function insideSphere(latSteps: number, lonSteps: number, u0: number, u1: number
   return builder.getMesh()
 }
 
-function tryAsset(name: string, load: () => Asset): Asset | null {
+function tryAsset(load: () => Asset, name: string): Asset | null {
   try {
     return load()
   } catch (e) {
