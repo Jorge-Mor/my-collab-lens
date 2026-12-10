@@ -34,12 +34,15 @@
     album: false
     cover: false
     distance: false
+    hideUntilFound: false
+    insideTheTrack: false
     loadIntoSpotify: false
     material: false
     phoneBelow: false
     phoneDistance: false
     phoneSize: false
     recognizer: false
+    revealDelay: false
     right: false
     size: false
     song: false
@@ -70,6 +73,9 @@
       standInInEditor: true
       spotify: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
       loadIntoSpotify: true
+      insideTheTrack: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      hideUntilFound: true
+      revealDelay: 1.500000
   ScriptTypes:
     -
       {}
@@ -90,3 +96,6 @@
     - '// @input bool standInInEditor = true {"hint":"In the Lens Studio editor, act as the plain stand-in cover across the room"}'
     - '// @input AssignableType_2 spotify {"hint":"Plays through the bridge; used to load the recognized album, paused"}'
     - '// @input bool loadIntoSpotify = true {"hint":"Load the recognized album into Spotify, paused, so the card shows it and opening plays it"}'
+    - "// @input AssignableType_3 insideTheTrack {\"hint\":\"Jorge's Inside the Track; its card is hidden until the phone's album is recognized\"}"
+    - "// @input bool hideUntilFound = true {\"hint\":\"Start with nothing in view: the card appears once the phone's album is recognized\"}"
+    - '// @input float revealDelay = 1.5 {"hint":"Seconds after loading the album before the card appears, so it already shows the new cover"}'
