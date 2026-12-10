@@ -785,13 +785,14 @@
   Enabled: true
   ScriptAsset: !<reference> 569108c9-ea66-4407-b5d8-0ebceeeb3bed
   ScriptInputsDefault:
-    {}
+    spotify: true
+    login: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
-      spotify: !<MappingBased.AssignableType_1> 7714fa48-e566-4261-a3df-61a45f3541da
-      login: !<MappingBased.AssignableType_2> 3059d757-8437-4154-bc12-67ba573f2e56
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      login: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     "":
       {}
