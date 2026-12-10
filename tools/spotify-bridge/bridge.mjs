@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// Spotify bridge: lets the Lens control playback on the wearer's Spotify.
+// Spotify bridge: lets the Lens control the wearer's Spotify and hear it in the glasses.
 //
 // The Lens can't sign in to Spotify or call it directly, so this small
 // server on the laptop holds the Spotify sign-in and turns the Lens's
-// requests into Spotify Web API calls. Music plays on whatever device runs
-// Spotify for that account (phone, laptop, speaker): Spotify doesn't hand
-// its audio to other apps, so it never comes out of the glasses.
+// requests into Spotify Web API calls. Spotify doesn't hand its audio to
+// other apps, so for sound in the glasses the Spotify app on this Mac plays
+// into a loopback device that the bridge records (see below).
 //
 //   node tools/spotify-bridge/bridge.mjs
 //   1. open http://127.0.0.1:8888/login on this laptop and sign in (once;
 //      the sign-in is kept in .tokens.json)
-//   2. give the bridge an HTTPS address for the Lens, e.g.
-//      ssh -p 443 -R0:localhost:8888 free.pinggy.io
+//   2. give the bridge an HTTPS address for the Lens: tools/spotify-bridge/tunnel.sh
+//      (Pinggy Pro, a fixed address; needs PINGGY_TOKEN in .env). For a quick
+//      test without Pro: ssh -p 443 -R0:localhost:8888 free.pinggy.io (its
+//      address changes every time and lasts an hour)
 //   3. set SpotifyClient's Base Url to that address and Bridge Key to the
 //      key this prints
 // Step 1 can also be done from the glasses: Log in on the Lens panel shows a
@@ -19,16 +21,13 @@
 // code into the Lens, which sends it to POST /api/login/finish.
 //
 // Sound in the glasses (optional), streamed to the Lens over a WebSocket at
-// /stream (mono 16-bit PCM). Two sources (AUDIO_SOURCE in .env):
-//   capture (default): the Spotify Mac app plays into the BlackHole loopback
-//     device (set the app's output, or System Settings > Sound > Output, to
-//     "BlackHole 2ch") and ffmpeg records it. brew install blackhole-2ch ffmpeg.
-//     The first time, macOS asks to let Terminal use the microphone: allow it
-//     (that is how BlackHole is read). Run the bridge from Terminal for this.
-//   librespot: runs librespot as a speaker named "Specs" (brew install
-//     librespot). Spotify currently refuses it the keys to decode songs.
-// Both are unofficial uses of Spotify: fine for a personal demo, not for a
-// published Lens.
+// /stream (mono 16-bit PCM): the Spotify Mac app plays into the BlackHole
+// loopback device (set the app's output, or System Settings > Sound > Output,
+// to "BlackHole 2ch") and ffmpeg records it. brew install blackhole-2ch ffmpeg.
+// The first time, macOS asks to let Terminal use the microphone: allow it
+// (that is how BlackHole is read). Run the bridge from Terminal for this.
+// Recording Spotify's output is an unofficial use: fine for a personal demo,
+// not for a published Lens.
 //
 // Sign-in is Spotify's Authorization Code flow with PKCE: it needs the app's
 // client ID and no client secret. Playback control needs Spotify Premium.
@@ -340,26 +339,17 @@ async function handle(req, res) {
   send(res, out.status, out.body);
 }
 
-// ---- Sound in the glasses: (Spotify app -> BlackHole -> ffmpeg | librespot) -> PCM -> WebSocket /stream ----
+// ---- Sound in the glasses: Spotify app -> BlackHole -> ffmpeg -> PCM -> WebSocket /stream ----
 
-const AUDIO_SOURCE = process.env.AUDIO_SOURCE || "capture"; // "capture" or "librespot"
 const CAPTURE_DEVICE = process.env.CAPTURE_DEVICE || "BlackHole 2ch";
-const SPEAKER_NAME = process.env.SPEAKER_NAME || "Specs";
-const LIBRESPOT_CACHE = path.join(HERE, ".librespot");
-const SAMPLE_RATE = 44100; // both sources give 44.1 kHz, 16-bit, stereo
+const SAMPLE_RATE = 44100; // ffmpeg records 44.1 kHz, 16-bit, stereo
 const listeners = new Set(); // WebSocket sockets that said hello with the right key
-let librespot = null;
 let capture = null;
 let leftover = Buffer.alloc(0);
 
 function findBin(name, override) {
-  const candidates = [override, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`, path.join(process.env.HOME || "", `.cargo/bin/${name}`)];
+  const candidates = [override, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`];
   return candidates.find((p) => p && fs.existsSync(p)) || null;
-}
-
-function startAudio() {
-  if (AUDIO_SOURCE === "librespot") startLibrespot();
-  else startCapture();
 }
 
 // The Spotify Mac app plays into BlackHole; ffmpeg records it.
@@ -379,27 +369,6 @@ function startCapture() {
   });
 }
 
-function startLibrespot() {
-  if (librespot) return;
-  const bin = findBin("librespot", process.env.LIBRESPOT_PATH);
-  if (!bin) return console.log("spotify-bridge: sound in the glasses is off (install librespot: brew install librespot)");
-  const args = process.env.LIBRESPOT_ARGS
-    ? process.env.LIBRESPOT_ARGS.split(" ").filter(Boolean)
-    : ["--name", SPEAKER_NAME, "--device-type", "speaker", "--backend", "pipe", "--format", "S16", "--bitrate", "160", "--initial-volume", "100", "--cache", LIBRESPOT_CACHE, "--disable-audio-cache", "--enable-oauth"];
-  librespot = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
-  console.log(`spotify-bridge: speaker "${SPEAKER_NAME}" starting (librespot)`);
-  librespot.stdout.on("data", onPcm);
-  // librespot's own messages, including its one-time sign-in link.
-  librespot.stderr.on("data", (d) => {
-    for (const line of d.toString().split("\n")) if (/error|warn|http|oauth|auth|connect|loading|<.*>/i.test(line)) console.log(`librespot: ${line.trim()}`);
-  });
-  librespot.on("exit", (code) => {
-    console.log(`spotify-bridge: librespot stopped (${code}); restarting in 5 s`);
-    librespot = null;
-    setTimeout(startLibrespot, 5000);
-  });
-}
-
 // Stereo 16-bit -> mono 16-bit, sent to every listener as one binary frame.
 function onPcm(chunk) {
   const data = leftover.length ? Buffer.concat([leftover, chunk]) : chunk;
@@ -414,22 +383,13 @@ function onPcm(chunk) {
   }
 }
 
-// Move playback to the device whose sound reaches the glasses: this Mac's
-// Spotify app (capture) or the "Specs" speaker (librespot).
-async function playOnSpeaker() {
+// Move playback to this Mac's Spotify app, whose sound reaches the glasses.
+// SPOTIFY_APP_DEVICE in .env picks the device by name if there are several computers.
+async function playOnThisMac() {
   const r = await spotify("GET", "/me/player/devices");
   const devices = (r.json && r.json.devices) || [];
-  const d =
-    AUDIO_SOURCE === "librespot"
-      ? devices.find((x) => x.name === SPEAKER_NAME)
-      : devices.find((x) => x.name === process.env.SPOTIFY_APP_DEVICE) || devices.find((x) => x.type === "Computer" && x.name !== SPEAKER_NAME);
-  if (!d) {
-    return console.log(
-      AUDIO_SOURCE === "librespot"
-        ? `spotify-bridge: speaker "${SPEAKER_NAME}" isn't on the account yet (is librespot signed in?)`
-        : "spotify-bridge: open the Spotify app on this Mac so playback can move to it",
-    );
-  }
+  const d = devices.find((x) => x.name === process.env.SPOTIFY_APP_DEVICE) || devices.find((x) => x.type === "Computer");
+  if (!d) return console.log("spotify-bridge: open the Spotify app on this Mac so playback can move to it");
   if (d.is_active) return;
   const t = await spotify("PUT", "/me/player", { device_ids: [d.id], play: true });
   console.log(`spotify-bridge: playback moved to "${d.name}" (${t.status})`);
@@ -497,8 +457,8 @@ function onStreamUpgrade(req, socket) {
           listeners.add(socket);
           wsSend(socket, 1, Buffer.from(JSON.stringify({ type: "format", sampleRate: SAMPLE_RATE, channels: 1, bits: 16 })));
           console.log(`spotify-bridge: glasses listening (${listeners.size})`);
-          startAudio();
-          playOnSpeaker().catch((e) => console.log(`spotify-bridge: couldn't move playback: ${e.message}`));
+          startCapture();
+          playOnThisMac().catch((e) => console.log(`spotify-bridge: couldn't move playback: ${e.message}`));
         } else if (!listeners.has(socket)) {
           wsSend(socket, 1, Buffer.from(JSON.stringify({ type: "error", message: "Wrong bridge key" })));
           wsSend(socket, 8, Buffer.alloc(0));
@@ -521,7 +481,6 @@ http
     else socket.destroy();
   })
   .listen(PORT, "127.0.0.1", () => {
-    if (AUDIO_SOURCE === "librespot") startLibrespot();
     console.log(`spotify-bridge: listening on http://127.0.0.1:${PORT}`);
     console.log(`spotify-bridge: ${tokens && tokens.refresh_token ? `signed in as ${tokens.user || "?"}` : `sign in: http://127.0.0.1:${PORT}/login`}`);
     console.log(`spotify-bridge: bridge key ${bridgeKey}`);

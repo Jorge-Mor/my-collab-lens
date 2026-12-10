@@ -2,8 +2,8 @@
 // Flow: SPECS color camera -> a JPEG every few seconds -> Gemini (through the Remote Service
 // Gateway) names the artist / album / track it sees -> once the same answer comes back
 // `confirmMatches` times in a row, search Spotify through the bridge and play the best hit.
-// Everything after that already exists: playback lands on the bridge's "Specs" speaker and
-// SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
+// Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
+// streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
 // With autoPlay off, it stops after finding the track and only fires onRecognized (AlbumThrowFlow
 // then plays it when the cover is thrown at the glasses).
