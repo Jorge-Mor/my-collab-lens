@@ -12,18 +12,22 @@
  *            wearer as they walk. Sunflowers sway and bend away from the wearer. Bees, a
  *            realistic 3D model with beating wings, fly round. The cover card is a small
  *            glowing orb of the world.
- * Gathering  make a fist at arm's length: the world shrinks back into the fist as a cloud of
- *            the cover's pieces. Pull the fist to the eyes and the pieces fly into the glasses:
- *            the world is closed and the music stops. Open the hand on the way and the world
- *            opens again.
+ * Capture    the capture protocol (CaptureProtocol), one plain hand action per step:
+ *            PINCH toward the world and HOLD: the world locks and the pinched part is taken
+ *            up as a picture. PULL the pinch toward you: the world collapses toward it and
+ *            the picture comes in with the hand, parting into fragments and losing detail.
+ *            At the body, COMPRESS (part the fingers and pinch once more): the picture drops
+ *            to pixels, coarse blocks, then a few luminous pixels; the world is closed and
+ *            the music stops. RELEASE (open the hand): the encoded pixels hang where they
+ *            were made, then go into the card. Letting go during the pull cancels it.
  * Closing    pinching the small orb (Jorge's card) still closes it too.
  *
  * Art made with Higgsfield (Art/FlowerBoyWorld has the full-size sources).
  */
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
-import {CoverDust, DustFrame, DustPlace} from "../../InsideTheTrack/Scripts/CoverDust"
-import {HandReach, Reach, ReachEnd} from "../../InsideTheTrack/Scripts/HandReach"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {CaptureProtocol, CaptureStep} from "./CaptureProtocol"
+import {PixelField} from "./PixelField"
 
 const LOG_TAG = "[FlowerBoyWorld]"
 const LAT_STEPS = 48
@@ -49,12 +53,19 @@ const MODEL_HIPS = 97
 const REVEAL_S = 2.2 // the orb opening round the wearer
 const SETTLE_S = 1.6 // Tyler from painted size and place to life size on the ground
 const COLLAPSE_S = 0.8
-const GATHER_S = 0.7 // the world shrinking into the fist, and back out if the hand opens
-const INTO_GLASSES_S = 0.8
-const PIECES_AHEAD = 150 // cm: the pieces start where the world stood
-const GLASSES_AHEAD = 6
-const GLASSES_BELOW = 2
-const SAY_GATHER = "Make a fist to gather the world,\nthen pull it to your eyes to close it"
+// The capture protocol (CaptureProtocol): what each step shows.
+const CAPTURE_DISTANCE = 220 // cm: the captured picture first stands this far out, where it was pinched
+const CAPTURE_SIZE = 160 // cm across, there
+const PULLED_SIZE = 26 // cm across, pulled in
+const PIXELS_NEAR = 45 // cm from the eyes: where the pulled picture, and the encoded pixels, hang
+const ENCODED_SIZE = 13 // cm across, encoded
+const COMPRESS_S = 0.9
+const HOVER_S = 2.5 // the encoded pixels hang this long after the release
+const HOME_S = 0.9 // then go into the card
+const SAY_CAPTURE = "Pinch the world and hold"
+const SAY_PULL = "Keep pinching, pull it toward you"
+const SAY_COMPRESS = "Pinch once more to compress"
+const SAY_RELEASE = "Open your hand"
 const EDGE_WIDTH = 0.09 // radians: the misty edge of the orb
 const MINI_ORB_RADIUS = 6.5 // cm, in place of the card
 
@@ -97,8 +108,9 @@ enum Phase {
   Off,
   Growing, // Jorge's picture is growing, unseen: the orb grows in its place
   Open,
-  Gathering, // a fist is drawing the world in
-  IntoGlasses, // its pieces are flying into the glasses
+  Capturing, // pinched and held: being pulled in
+  Compressing, // the pulled-in picture losing resolution down to pixels; the world closed
+  Encoded, // the pixels hang where they were made, then go into the card
   Collapsing, // closed from the card
 }
 
@@ -199,7 +211,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private openAngle = 0 // how far it has opened, before any gathering
   private openFrom = 0 // where the reveal started
   private collapseFrom = 0
-  private gather = 0 // 0 the world is out, 1 it is all in the fist
+  private gather = 0 // 0 the world is out, 1 it is all in the captured picture
   private centre = new vec3(0, 0, 1) // the orb's centre, as a direction in the sky's own space
 
   private head0 = vec3.zero()
@@ -231,13 +243,17 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private miniOrbT: Transform | null = null
   private haloT: Transform | null = null
   private heroHidden = false
-  private dustHolder: SceneObject
+  private pixelHolder: SceneObject
 
-  // The fist that gathers the world, and the pieces it gathers.
-  private reach: HandReach | null = null
-  private dust: CoverDust | null = null
-  private dustMat: Material | null = null
-  private cloudPos = vec3.zero()
+  // The capture protocol, and the picture it captures.
+  private protocol: CaptureProtocol | null = null
+  private pixels: PixelField | null = null
+  private pixelMat: Material | null = null
+  private captureDir = new vec3(0, 0, -1)
+  private capturePoint = vec3.zero()
+  private encodedAt = vec3.zero()
+  private pull = 0
+  private released = false
   private said = false
 
   onAwake(): void {
@@ -253,7 +269,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     // A root-level holder: everything in it is placed in world space, and it renders after
     // Jorge's objects, which the see-through sunflowers and the glow need.
     this.root = global.scene.createSceneObject("FlowerBoyWorldRuntime")
-    this.dustHolder = global.scene.createSceneObject("FlowerBoyWorldPieces")
+    this.pixelHolder = global.scene.createSceneObject("FlowerBoyWorldPixels")
     this.buildSky()
     this.buildFieldMaterial()
     this.buildBeeTemplate()
@@ -288,7 +304,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.jorgeFace = this.jorgeCard ? findByName(this.jorgeCard, "CoverFace") : null
     if (this.jorgeCard) this.buildMiniOrb(this.jorgeCard)
     if (this.dressJorgesBees) this.dressBees(jorge)
-    this.reach = new HandReach()
+    this.protocol = new CaptureProtocol()
     print(
       `${LOG_TAG} Ready: cover ${this.jorgeHero ? "found" : "MISSING"}, ` +
         `card ${this.jorgeCard ? "found" : "MISSING"}, Tyler ${this.tyler ? "found" : "MISSING"}`,
@@ -493,14 +509,14 @@ export class FlowerBoyWorld extends BaseScriptComponent {
 
   private onUpdate(): void {
     const dt = Math.min(0.1, getDeltaTime())
-    this.time += dt
+    // Captured, the world holds still: it is locked.
+    if (this.phase !== Phase.Capturing) this.time += dt
     this.flapWings()
     if (!this.camT || !this.insideTheTrack) return
 
     const stage = this.insideTheTrack.stageName
     const ours = this.insideTheTrack.showsBeeCover // Flower Boy is showing
     this.phaseTime += dt
-    this.updateGesture(dt)
 
     switch (this.phase) {
       case Phase.Off:
@@ -519,25 +535,36 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         else if (stage === "Inside" || this.phaseTime >= GROW_MAX_S) this.startReveal()
         break
       case Phase.Open:
-      case Phase.Gathering:
+      case Phase.Capturing:
         if (stage !== "Inside" || !ours) this.startCollapse()
-        else if (!this.said && this.revealTime > 4) {
+        else if (this.phase === Phase.Open && !this.said && this.revealTime > 4) {
           // Shown in Jorge's line above the card, as his own news is.
           this.said = true
-          const j = this.insideTheTrack as any
-          if (typeof j.say === "function") j.say(SAY_GATHER, 8)
+          this.tell(SAY_CAPTURE)
         }
         break
-      case Phase.IntoGlasses:
-        if (this.phaseTime >= INTO_GLASSES_S) this.close()
+      case Phase.Compressing:
+        if (this.phaseTime >= COMPRESS_S) {
+          this.clearWorld()
+          this.setPhase(Phase.Encoded)
+        }
+        break
+      case Phase.Encoded:
+        if (this.released && this.phaseTime >= HOVER_S + HOME_S) {
+          if (this.pixels) this.pixels.visible = false
+          this.setPhase(Phase.Off)
+        } else if (!this.released && this.phaseTime > 6) {
+          this.released = true // never left hanging
+          this.phaseTime = 0
+        }
         break
       case Phase.Collapsing:
         if (this.phaseTime >= COLLAPSE_S) this.close()
         break
     }
-    if (this.phase !== Phase.Off) this.updateWorld(dt)
+    if (this.phase !== Phase.Off && this.phase !== Phase.Encoded) this.updateWorld(dt)
     this.updateMiniOrb()
-    this.updateDust(dt)
+    this.updateCapture(dt)
   }
 
   private setPhase(p: Phase): void {
@@ -548,9 +575,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private updateWorld(dt: number): void {
     this.frame++
     const cam = this.camT.getWorldPosition()
-    // Gathering draws everything in; an opened hand lets it out again.
-    const gathering = this.phase === Phase.Gathering || this.phase === Phase.IntoGlasses
-    this.gather = clamp01(this.gather + (gathering ? 1 : -1) * (dt / GATHER_S))
+    // Pulled in, the world goes into the captured picture; let go, it comes back out.
+    const target =
+      this.phase === Phase.Capturing ? 0.9 * (this.protocol ? this.protocol.progress : 0) : this.phase === Phase.Compressing ? 1 : 0
+    this.gather += (target - this.gather) * Math.min(1, dt * 6)
     const g = easeInOutCubic(this.gather)
 
     if (this.phase === Phase.Growing) {
@@ -669,7 +697,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
     // Gathered, he goes into the fist with the rest.
     if (gathered > 0) {
-      pos = vec3.lerp(pos, this.cloudPos, gathered)
+      pos = vec3.lerp(pos, this.capturePoint, gathered)
       s *= 1 - gathered
     }
     t.setWorldPosition(pos)
@@ -792,66 +820,83 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
   }
 
-  // ------------------------------------------------------------------ gathering the world
+  // ------------------------------------------------------------------ the capture protocol
 
-  /** A fist at arm's length gathers the world; drawn to the eyes, it closes it. */
-  private updateGesture(dt: number): void {
-    const reach = this.reach
-    if (!reach) return
+  /** PINCH, HOLD, PULL, COMPRESS, RELEASE: see CaptureProtocol. */
+  private updateCapture(dt: number): void {
+    const protocol = this.protocol
+    if (!protocol) return
     const eye = this.camT.getWorldPosition()
-    const event = reach.update(dt, eye, this.camT.back, (kind) => kind === Reach.TakeIn && this.mayGather())
-    if (this.phase === Phase.Gathering) {
-      this.cloudPos = vec3.lerp(this.cloudPos, reach.palm, 1 - Math.exp(-20 * dt))
+    const armed =
+      this.phase === Phase.Open && this.revealTime > REVEAL_S * 0.8 && this.insideTheTrack.stageName === "Inside"
+    if (this.phase !== Phase.Open && this.phase !== Phase.Capturing && protocol.step !== CaptureStep.Compressed) {
+      if (protocol.step !== CaptureStep.Idle) protocol.reset()
     }
-    if (event === null) return
-    if (event.type === "start") {
-      this.startGather(event.palm)
-    } else if (event.type === "end" && this.phase === Phase.Gathering) {
-      if (event.end === ReachEnd.Done) this.intoGlasses()
-      else this.letOut(`${event.end}`)
+    const event = protocol.update(dt, eye, this.camT.back, armed)
+    if (event !== null) {
+      switch (event.type) {
+        case "capture":
+          this.capture(event.point, event.dir)
+          break
+        case "atBody":
+          this.tell(SAY_COMPRESS)
+          break
+        case "abort":
+          this.uncapture(event.why)
+          break
+        case "compress":
+          if (this.phase === Phase.Capturing) this.compress()
+          break
+        case "release":
+          if (this.phase === Phase.Compressing || this.phase === Phase.Encoded) this.released = true
+          if (this.phase === Phase.Encoded) this.phaseTime = 0 // it hangs a while from now
+          this.tell("")
+          break
+      }
     }
+    this.updatePixels(dt, eye)
   }
 
-  /** Only once the world is all round the wearer, and not while Jorge's cover is busy. */
-  private mayGather(): boolean {
-    return this.phase === Phase.Open && this.phaseTime > REVEAL_S * 0.8 && this.insideTheTrack.stageName === "Inside"
+  /** PINCH + HOLD: the world locks, and the pinched part of it is taken up as a picture. */
+  private capture(point: vec3, dir: vec3): void {
+    const eye = this.camT.getWorldPosition()
+    this.captureDir = dir
+    this.capturePoint = eye.add(dir.uniformScale(CAPTURE_DISTANCE))
+    // The world collapses toward what was pinched.
+    this.centre = this.skyT.getWorldRotation().invert().multiplyVec3(dir)
+    this.pull = 0
+    const field = this.makePixels()
+    if (field) field.visible = true
+    this.setPhase(Phase.Capturing)
+    this.tell(SAY_PULL)
+    print(`${LOG_TAG} Captured toward ${fmt(this.capturePoint)} (pinch at ${fmt(point)})`)
   }
 
-  private startGather(palm: vec3): void {
-    this.cloudPos = palm
-    const dust = this.makeDust()
-    if (dust) {
-      // The pieces come off where the world stood, a picture as big as it was, and fly to the fist.
-      dust.snapToCard(this.dustFrame(true))
-      dust.visible = true
-      dust.begin(DustPlace.Cloud, GATHER_S, 0.3)
-    }
-    this.setPhase(Phase.Gathering)
-    print(`${LOG_TAG} Gathering the world into the fist at ${fmt(palm)}`)
-  }
-
-  /** The hand opened, or was lost, before the eyes: the world opens again. */
-  private letOut(why: string): void {
-    if (this.dust) this.dust.begin(DustPlace.Card, GATHER_S, 0.2)
-    this.dustOutAt = this.time + GATHER_S + 0.2
+  /** The pinch let go during the pull: nothing is taken, the world opens again. */
+  private uncapture(why: string): void {
+    if (this.phase !== Phase.Capturing) return
+    if (this.pixels) this.pixels.visible = false
     this.openFrom = this.openAngle
     this.setPhase(Phase.Open)
-    this.phaseTime = REVEAL_S // already open: the fist may gather again at once
-    print(`${LOG_TAG} Let go before the eyes (${why}): the world opens again`)
+    this.phaseTime = REVEAL_S
+    this.tell(SAY_CAPTURE)
+    print(`${LOG_TAG} Capture cancelled (${why}): the world opens again`)
   }
 
-  /** The fist reached the eyes: the pieces go into the glasses, the world closes, the music stops. */
-  private intoGlasses(): void {
-    if (this.dust) this.dust.begin(DustPlace.Glasses, INTO_GLASSES_S * 0.6, INTO_GLASSES_S * 0.25)
-    this.dustOutAt = this.time + INTO_GLASSES_S
+  /** COMPRESS: the world is gone into the picture, which drops in resolution to a few pixels. */
+  private compress(): void {
+    const eye = this.camT.getWorldPosition()
+    this.encodedAt = eye.add(this.captureDir.uniformScale(PIXELS_NEAR))
+    this.released = false
     this.closeJorge()
-    this.setPhase(Phase.IntoGlasses)
-    print(`${LOG_TAG} Thrown into the glasses: world closed, music stopped`)
+    this.setPhase(Phase.Compressing)
+    this.tell(SAY_RELEASE)
+    print(`${LOG_TAG} Compressed: world closed, music stopped`)
   }
 
   /**
    * Closes Jorge's side as a pinch on his card would (his own close, which puts the music
-   * back as it was), keeps his pieces out of sight, ours being the ones that fly in, and
+   * back as it was), keeps his pieces out of sight, ours being the ones that show, and
    * stops the music.
    */
   private closeJorge(): void {
@@ -869,56 +914,96 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
   }
 
-  private makeDust(): CoverDust | null {
-    if (this.dust) return this.dust
+  private tell(words: string): void {
+    const j = this.insideTheTrack as any
+    if (typeof j.say === "function") j.say(words, words ? 10 : 0)
+  }
+
+  private makePixels(): PixelField | null {
+    if (this.pixels) return this.pixels
     const j = this.insideTheTrack as any
     const cover = (j.cover as Texture) ?? this.skyLeft
     if (!cover) return null
-    this.dustMat = this.material.clone()
-    this.dustMat.mainPass.baseTex = cover
-    // Its object must stay at the world origin: it is put at the scene's root.
-    this.dust = new CoverDust(this.dustHolder, this.dustMat, j.tilesPerSide ?? 20, CARD_SIZE)
-    return this.dust
+    this.pixelMat = this.material.clone()
+    this.pixelMat.mainPass.baseTex = cover
+    this.pixelMat.mainPass.twoSided = true
+    this.pixels = new PixelField(this.pixelHolder, this.pixelMat)
+    return this.pixels
   }
 
-  private dustOutAt = -1
+  private updatePixels(dt: number, eye: vec3): void {
+    const field = this.pixels
+    if (!field || !field.visible) return
+    const j = this.insideTheTrack as any
+    if (this.pixelMat && j.cover && this.pixelMat.mainPass.baseTex !== j.cover) this.pixelMat.mainPass.baseTex = j.cover
 
-  private updateDust(dt: number): void {
-    const dust = this.dust
-    if (!dust) return
-    if (this.dustMat) {
-      const j = this.insideTheTrack as any
-      if (j.cover && this.dustMat.mainPass.baseTex !== j.cover) this.dustMat.mainPass.baseTex = j.cover
+    let centre: vec3
+    let size: number
+    let gap = 0
+    let depth = 0
+    let flat = false
+    let block = 1
+    let merge = 0
+    let glow = 1
+    let spin = 0
+    if (this.phase === Phase.Capturing) {
+      // PULL: the picture comes in with the hand, parting into fragments, losing detail.
+      this.pull += (this.protocol.progress - this.pull) * Math.min(1, dt * 12)
+      const p = this.pull
+      const near = eye.add(this.captureDir.uniformScale(PIXELS_NEAR))
+      centre = vec3.lerp(this.capturePoint, near, p)
+      size = CAPTURE_SIZE + (PULLED_SIZE - CAPTURE_SIZE) * p
+      gap = p * 0.6
+      depth = p * 6
+      flat = p > 0.55
+      glow = 1 + 0.8 * Math.exp(-this.phaseTime * 6) // the lock, as the pinch is held
+    } else if (this.phase === Phase.Compressing) {
+      // COMPRESS: fragments, then pixels, then coarse blocks, then a few luminous pixels.
+      const c = clamp01(this.phaseTime / COMPRESS_S)
+      centre = this.encodedAt
+      size = PULLED_SIZE + (ENCODED_SIZE - PULLED_SIZE) * easeInOutCubic(c)
+      flat = true
+      gap = c < 0.2 ? 0.6 : 0
+      block = c < 0.2 ? 1 : c < 0.45 ? 2 : 4
+      merge = c < 0.7 ? 0 : easeInOutCubic((c - 0.7) / 0.3)
+      depth = 6 - 4 * c
+      glow = 1 + 0.5 * merge
+    } else {
+      // RELEASE: the encoded world hangs where it was made, then goes home to the card.
+      const home = this.released ? clamp01((this.phaseTime - HOVER_S) / HOME_S) : 0
+      const card = this.jorgeCard ? this.jorgeCard.getTransform().getWorldPosition() : this.encodedAt
+      const bob = new vec3(0, Math.sin(this.time * 1.6) * 0.6, 0)
+      centre = vec3.lerp(this.encodedAt.add(bob), card, easeInOutCubic(home))
+      size = ENCODED_SIZE * (1 - 0.7 * home)
+      flat = true
+      block = 4
+      merge = 1
+      depth = 2
+      glow = 1.5 + 0.15 * Math.sin(this.time * 3)
+      spin = this.time * 0.5
+      if (home >= 1) {
+        field.visible = false
+        return
+      }
     }
-    if (this.dustOutAt > 0 && this.time >= this.dustOutAt) {
-      this.dustOutAt = -1
-      dust.visible = false
+    let normal = eye.sub(centre)
+    normal = normal.length > 0.01 ? normal.normalize() : this.camT.forward
+    let right = vec3.up().cross(normal)
+    right = right.length > 0.01 ? right.normalize() : this.camT.right
+    let up = normal.cross(right).normalize()
+    if (spin !== 0) {
+      const turn = quat.angleAxis(Math.sin(spin) * 0.35, normal)
+      right = turn.multiplyVec3(right)
+      up = turn.multiplyVec3(up)
     }
-    if (dust.visible) dust.update(dt, this.dustFrame(false))
-  }
-
-  private dustFrame(atWorld: boolean): DustFrame {
-    const eye = this.camT.getWorldPosition()
-    const right = new vec3(-this.out.z, 0, this.out.x)
-    // While the world is out, the pieces' "card" is a picture where it stood; afterwards the fist.
-    const at = atWorld || this.phase === Phase.Open ? eye.add(this.out.uniformScale(PIECES_AHEAD)) : this.cloudPos
-    const size = atWorld || this.phase === Phase.Open ? HERO_UNIT : CARD_SIZE
-    return {
-      cardPos: at,
-      cardRight: right,
-      cardUp: vec3.up(),
-      cardScale: size / CARD_SIZE,
-      cloudPos: this.cloudPos,
-      camRight: this.camT.right,
-      camUp: this.camT.up,
-      glassesPos: eye.add(this.camT.back.uniformScale(GLASSES_AHEAD)).sub(this.camT.up.uniformScale(GLASSES_BELOW)),
-    }
+    field.brightness = glow
+    field.update({centre, right, up, normal, size, gap, depth, flat, block, merge})
   }
 
   /** The card shows a small glowing orb of the world while it is open. */
   private updateMiniOrb(): void {
     if (!this.miniOrb || !this.miniOrbT) return
-    const on = this.phase === Phase.Growing || this.phase === Phase.Open || this.phase === Phase.Gathering
+    const on = this.phase === Phase.Growing || this.phase === Phase.Open || this.phase === Phase.Capturing
     if (this.miniOrb.enabled !== on) {
       this.miniOrb.enabled = on
       if (this.haloT) this.haloT.getSceneObject().enabled = on
@@ -1009,15 +1094,20 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private startCollapse(): void {
     this.collapseFrom = this.angle
     this.gather = 0
-    if (this.dust) {
-      this.dust.visible = false
-      this.dustOutAt = -1
-    }
+    if (this.pixels) this.pixels.visible = false
     this.setPhase(Phase.Collapsing)
     print(`${LOG_TAG} World closing from the card`)
   }
 
   private close(): void {
+    this.clearWorld()
+    // Jorge's picture stays hidden until it is back on his card (see Phase.Off).
+    this.setPhase(Phase.Off)
+    print(`${LOG_TAG} World closed`)
+  }
+
+  /** Takes the world down: the sky, Tyler, the field, the bees. */
+  private clearWorld(): void {
     this.root.enabled = false
     if (this.tyler) this.tyler.enabled = false
     for (const f of this.flowers) f.t.getSceneObject().destroy()
@@ -1030,9 +1120,6 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.cardBuilder = null
     this.angle = 0
     this.openAngle = 0
-    // Jorge's picture stays hidden until it is back on his card (see Phase.Off).
-    this.setPhase(Phase.Off)
-    print(`${LOG_TAG} World closed`)
   }
 
   /** A few 3D sunflowers close round the wearer, turned toward them. */
