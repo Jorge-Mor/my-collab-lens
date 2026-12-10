@@ -202,11 +202,12 @@
   PrefabRemaps:
     []
   Name: SpatialGallery
-  Enabled: false
+  Enabled: true
   ScriptAsset: !<reference> 17bdada1-b595-43e5-bd69-17807688d877
   ScriptInputsDefault:
+    shuffle: true
+    autoAdvance: true
     advanceDelay: true
-    loop: true
     enableLogging: true
     enableLoggingLifecycle: true
   ScriptTypesDefault:
@@ -216,19 +217,11 @@
       image: !<Typename.SpatialImage> 03e450fe-5c42-4b1c-90f1-b144d0c17463
       swapper: !<MappingBased.AssignableType_1> 4190eef7-57ee-4f12-b5f7-12e67f31827a
       gallery: !<reference.Texture[]>
-        - !<reference> df6ddcc3-9e14-4fe4-8190-b7e727e47582
-        - !<reference> 887fbdcd-a66e-425c-bf84-0ed6b49c8a16
-        - !<reference> e71260cf-a749-4a46-94e7-132476eed821
-        - !<reference> c5a7120a-2140-4557-98ce-46a9af6e0e08
-        - !<reference> b4697b36-6e4e-4536-8854-80137228f48a
-        - !<reference> d33441c8-65a2-4e9b-a2b6-460187e45036
-        - !<reference> 7cde48ab-9c02-4303-9406-01a4f6de9080
-        - !<reference> 654bc848-808a-4522-9839-a1ca9b2d2bc4
-        - !<reference> 3bb79a85-5dc2-4ed4-b10c-6e58fcf40d78
-      shuffle: true
-      autoAdvance: true
+        - !<reference> 5cae68f9-e2cf-42dd-9c0b-1bf567c008c7
+      shuffle: false
+      autoAdvance: false
       advanceDelay: !<float> 5.000000
-      loop: true
+      loop: false
       enableLogging: false
       enableLoggingLifecycle: false
   ScriptTypes:
@@ -1368,7 +1361,7 @@
     - bce366b0-fb03-494c-831b-0269d10215e3: 59914428-f890-4a73-5f16-1c95acc378c2
     - d71f1a77-8eff-42a4-a914-81e030faf49a: 2e40df61-9706-4d42-7815-19eff2f77e2c
   Name: Guide
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: -100.000000}
@@ -1385,7 +1378,7 @@
   PrefabRemaps:
     []
   Name: ExampleCarousel
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: -22.000000, z: -100.000000}
@@ -1454,7 +1447,7 @@
   PrefabRemaps:
     []
   Name: CredentialsWarning
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: 0.000000}
@@ -1469,7 +1462,7 @@
   PrefabRemaps:
     []
   Name: APITested
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: 0.000000}
@@ -1562,7 +1555,7 @@
   ScriptInputs:
     "":
       image: !<reference.SceneObject> 8d46471b-2533-4cd9-a9af-473b86bfe11e
-      camera: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
+      camera: !<reference.SceneObject> 548f4c22-be7b-45ff-8c3c-0498a405e7c1
       validZoneFocal: !<float> 2.000000
       validZoneAngle: !<float> 25.000000
       validZoneThreshold: !<float> 5.000000
