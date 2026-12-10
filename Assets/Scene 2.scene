@@ -136,7 +136,6 @@
   ScriptInputsDefault:
     openAIToken: true
     googleToken: true
-    snapToken: true
     enableLogging: true
     enableLoggingLifecycle: true
   ScriptTypesDefault:
@@ -145,7 +144,7 @@
     "":
       openAIToken: "[INSERT OPENAI TOKEN HERE]"
       googleToken: "[INSERT GOOGLE TOKEN HERE]"
-      snapToken: "[INSERT SNAP TOKEN HERE]"
+      snapToken: e5b6ccda-3c88-482f-9c31-8a96b9454ad7
       enableLogging: false
       enableLoggingLifecycle: false
   ScriptTypes:
