@@ -8,6 +8,9 @@
  *            depth, grows from that spot until it is bigger than the view. Five more
  *            walls, mosaics of the same picture, close a room around the wearer. The
  *            music starts.
+ *            For an album another script has a whole world for (offerWorld), no room
+ *            is built: once the picture has grown over the view, that world starts
+ *            behind it, and the picture and its loose pieces thin away to show it.
  * Inside     the room stays where it was dropped. A new track re-skins it. On the
  *            Flower Boy cover, its bees fly out of the picture and round the wearer.
  *            Pinch a bee and it stays in the pinch; the others follow it for as long
@@ -132,6 +135,17 @@ const CLOSE_HERO_S = 0.9
 const CLOSE_DUST_S = 1.0
 const CLOSE_STAGGER_S = 0.35
 const CLOSE_S = 1.4
+
+// Handing over to a whole world (offerWorld). The picture grows over the view as for
+// a room. The world starts behind it once it fills the glasses' view; then the
+// picture thins away. On the way back it comes over the view again before the world
+// goes and it shrinks onto the cover.
+const WORLD_AT_S = 1.0
+const WORLD_THIN_AT_S = 1.5
+const WORLD_THIN_S = 1.1
+const WORLD_BACK_S = 0.4
+// While they thin, the picture and the pieces are drawn after the world behind them.
+const OVER_THE_WORLD = 100
 
 // The spatial cover is 100 cm tall at scale 1 (its Frame Height), so its scale is its size in metres.
 const HERO_UNIT = 100
@@ -282,6 +296,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private heroT: Transform
   private heroFlat: SceneObject
   private walls: Transform[] = []
+  private heroVisual: RenderMeshVisual
+  private dustVisual: RenderMeshVisual
+  private spatialT: Transform | null = null
   private spatial: SpatialImageComponent | null = null
   private caption: Text
   private captionT: Transform
@@ -347,6 +364,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private sayText = ""
   private sayTime = 0
 
+  private worlds: string[] = [] // albums another script shows a whole world for, lower case
+  private inWorld = false // what is open, or opening, is such a world and not a room
+  private roomOut = new vec3(0, 0, -1) // level, from the middle of the room to its picture
+  private depthShown = false // the picture in depth has arrived for the cover that is showing
+
   /** The stage the Lens is in, by its name in the list above. */
   get stageName(): string {
     return this.stage
@@ -360,6 +382,33 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   /** The line above the card's hint: how to reach past the card, or how that went. */
   get reachWords(): string {
     return this.reachHint.text
+  }
+
+  /**
+   * Says that another script shows a whole world for `album`. For that album no room
+   * is built: the picture grows over the view, then thins away to show the world,
+   * which the other script shows for as long as `worldOpen` is true.
+   */
+  offerWorld(album: string): void {
+    this.worlds.push(album.trim().toLowerCase())
+    print(`${LOG_TAG} A world is on offer for "${album}"`)
+  }
+
+  /** True while the world of the album that is open should be there. */
+  get worldOpen(): boolean {
+    if (!this.inWorld) {
+      return false
+    }
+    return (
+      (this.stage === Stage.Opening && this.stageTime >= WORLD_AT_S) ||
+      this.stage === Stage.Inside ||
+      (this.stage === Stage.Closing && this.stageTime < WORLD_BACK_S)
+    )
+  }
+
+  /** Level and unit length, from the wearer to where the picture grew: straight ahead in a world. */
+  get roomAhead(): vec3 {
+    return this.roomOut
   }
 
   onAwake(): void {
@@ -389,10 +438,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.reachHint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + 5.5, 0)) // two lines, above the hint
 
     this.dust = new CoverDust(this.sceneObject, this.dustMat, this.tilesPerSide, CARD_SIZE)
+    this.dustVisual = this.dust.object.getComponent("Component.RenderMeshVisual")
 
     this.hero = this.child("TrackWorld", this.sceneObject)
     this.heroT = this.hero.getTransform()
     this.heroFlat = this.quad("FlatCover", this.hero, quad, this.heroMat)
+    this.heroVisual = this.heroFlat.getComponent("Component.RenderMeshVisual")
     const room = this.child("TrackRoom", this.sceneObject)
     const mosaic = tiledSquare(WALL_TILES, WALL_TILE_FILL, WALL_TILE_SHRINK, WALL_TILE_SAMPLE)
     for (let i = 1; i < ROOM_SIDES; i++) {
@@ -424,6 +475,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       // The hero's sizes count the picture as HERO_UNIT tall, whatever Frame Height the scene sets.
       this.spatialScale = HERO_UNIT / Math.max(1, this.spatial.frameHeight)
       const spatialT = spatialObject.getTransform()
+      this.spatialT = spatialT
       spatialObject.setParent(this.hero)
       spatialT.setLocalPosition(vec3.zero())
       spatialT.setLocalRotation(quat.quatIdentity())
@@ -526,6 +578,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       out = flat(this.camT.back) // a camera looks down its local -Z
     }
     out = out.normalize()
+    this.roomOut = out
+    this.inWorld = this.coverHasWorld()
 
     // Frozen here: nothing below follows the hand, the head or the cover again.
     this.grabber = null
@@ -569,6 +623,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private close(): void {
+    if (this.inWorld) {
+      this.thinDust(1) // the pieces are back, to fly home
+    }
     this.dust.begin(DustPlace.Card, CLOSE_DUST_S, CLOSE_STAGGER_S)
     this.heroFromPos = this.heroT.getWorldPosition()
     this.hint.text = ""
@@ -578,6 +635,16 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private enterReady(): void {
+    if (this.inWorld) {
+      this.inWorld = false
+      this.thinDust(1)
+      thin(this.heroMat.mainPass, 1)
+      this.heroVisual.renderOrder = 0
+      this.heroFlat.enabled = !this.depthShown
+      if (this.spatialT) {
+        this.spatialT.setLocalScale(new vec3(this.spatialScale, this.spatialScale, this.spatialScale))
+      }
+    }
     this.dust.visible = false
     if (this.bees) {
       this.bees.hide()
@@ -809,7 +876,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         break
       case Stage.Closing:
         this.updateClosing()
-        if (this.stageTime >= CLOSE_S) {
+        if (this.stageTime >= CLOSE_S + (this.inWorld ? WORLD_BACK_S : 0)) {
           this.enterReady()
         }
         break
@@ -887,13 +954,24 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     const small = CARD_SIZE / HERO_UNIT
     this.poseHero(vec3.lerp(this.heroFromPos, this.heroToPos, k), small + (this.heroScale - small) * k)
     this.focusHero()
-    // The walls rise in pairs, the nearest to the cover first, the one behind last.
-    this.growWalls((rank) => easeOutCubic(unit((this.stageTime - WALLS_AT_S - rank * WALL_STEP_S) / WALL_GROW_S)))
+    if (this.inWorld) {
+      const solid = 1 - unit((this.stageTime - WORLD_THIN_AT_S) / WORLD_THIN_S)
+      this.thinHero(solid)
+      this.thinDust(solid)
+    } else {
+      // The walls rise in pairs, the nearest to the cover first, the one behind last.
+      this.growWalls((rank) => easeOutCubic(unit((this.stageTime - WALLS_AT_S - rank * WALL_STEP_S) / WALL_GROW_S)))
+    }
     this.setCaptionAlpha(unit((this.stageTime - CAPTION_FADE_AT_S) / CAPTION_FADE_S))
   }
 
   private updateClosing(): void {
-    const k = easeInOutCubic(unit(this.stageTime / CLOSE_HERO_S))
+    // Out of a world, the picture first comes back over the view; then all is as from a room.
+    const back = this.inWorld ? WORLD_BACK_S : 0
+    if (this.inWorld) {
+      this.thinHero(unit(this.stageTime / WORLD_BACK_S))
+    }
+    const k = easeInOutCubic(unit((this.stageTime - back) / CLOSE_HERO_S))
     const small = CARD_SIZE / HERO_UNIT
     if (k >= 1) {
       this.hideHero()
@@ -909,6 +987,32 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private poseHero(position: vec3, scale: number): void {
     this.heroT.setWorldPosition(position)
     this.heroT.setWorldScale(new vec3(scale, scale, scale))
+  }
+
+  /** Whether another script has a whole world for the cover that is showing. */
+  private coverHasWorld(): boolean {
+    const album = (this.bundled ? this.beeAlbum : this.album).toLowerCase()
+    return this.worlds.some((world) => world.length > 0 && album.indexOf(world) >= 0)
+  }
+
+  /**
+   * On the way into a world and back, the picture is the flat one, as solid as
+   * `solid`: 1 whole, 0 gone. The one in depth can't thin, so it is put away.
+   */
+  private thinHero(solid: number): void {
+    thin(this.heroMat.mainPass, solid)
+    this.heroVisual.renderOrder = solid >= 1 ? 0 : OVER_THE_WORLD
+    this.heroFlat.enabled = solid > 0
+    if (this.spatialT) {
+      this.spatialT.setLocalScale(new vec3(HERO_HIDDEN_SCALE, HERO_HIDDEN_SCALE, HERO_HIDDEN_SCALE))
+    }
+  }
+
+  /** The loose pieces as solid as `solid`; at 0 they are no longer drawn. */
+  private thinDust(solid: number): void {
+    thin(this.dustMat.mainPass, solid)
+    this.dustVisual.renderOrder = solid >= 1 ? 0 : OVER_THE_WORLD
+    this.dust.visible = solid > 0
   }
 
   /**
@@ -1098,7 +1202,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private requestDepth(): void {
     this.depthPending = false
     this.depthTries = 0
-    this.heroFlat.enabled = true
+    this.depthShown = false
+    this.heroFlat.enabled = !this.inWorld || this.heroFlat.enabled // in a world it has thinned away
     const busy = this.clock - this.depthAskedAt < DEPTH_STALL_BUSY_S
     this.askForDepth(this.cover, busy ? DEPTH_STALL_BUSY_S : DEPTH_STALL_S)
   }
@@ -1148,7 +1253,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       return
     }
     this.depthWait = -1
-    this.heroFlat.enabled = false
+    this.depthShown = true
+    if (!this.inWorld) {
+      this.heroFlat.enabled = false
+    }
     this.spatial.setFrameOffset(this.frameOffset)
     // The mesh is a small square that the shader blows up to the frame's size. Culled
     // by its own bounds, the whole cover would vanish when its middle leaves the view.
@@ -1420,4 +1528,12 @@ function easeInOutCubic(u: number): number {
 
 function fmt(v: vec3): string {
   return `(${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)})`
+}
+
+/** Makes what `pass` draws as solid as `solid`: 1 whole; less, and what is behind it shows through. */
+function thin(pass: Pass, solid: number): void {
+  const whole = solid >= 1
+  pass.blendMode = whole ? BlendMode.Disabled : BlendMode.PremultipliedAlphaAuto
+  pass.depthWrite = whole
+  pass.baseColor = new vec4(solid, solid, solid, solid)
 }
