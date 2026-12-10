@@ -1,3 +1,4 @@
 # The Spotify sign-in and the key the Lens sends: never commit them.
 .tokens.json
 .bridge-key
+.env
