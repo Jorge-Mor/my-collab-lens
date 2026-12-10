@@ -1,0 +1,47 @@
+- !<AssetImportMetadata/1c389971-bd0c-430a-9e75-dd84b2748e59>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 33c3078f-45f3-4c23-aee9-f18262aff65f
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 33c3078f-45f3-4c23-aee9-f18262aff65f
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 78bc0e7d-8db8-4975-9263-7a647eefe32a
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/78bc0e7d-8db8-4975-9263-7a647eefe32a>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 499cb1ac-6194-4bba-887e-ad2688effad8
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    accessToken: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - accessToken: ""
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input string accessToken {"hint":"Spotify user access token from the login step. Leave empty here."}'
