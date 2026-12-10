@@ -4,15 +4,16 @@
  * Ready      the cover of what Spotify is playing floats in front of the wearer.
  * Carrying   pinch it: the picture lifts off as a cloud of its own pieces and
  *            follows the hand.
- * Opening    open the fingers: the cloud bursts into the room, and the cover, now in
- *            depth, grows from that spot until it is bigger than the view. Five more
- *            walls, mosaics of the same picture, close a room around the wearer. The
- *            music starts.
- *            For an album another script has a whole world for (offerWorld), no room
- *            is built: once the picture has grown over the view, that world starts
- *            behind it, and the picture and its loose pieces thin away to show it.
- * Inside     the room stays where it was dropped. A new track re-skins it. On the
- *            Flower Boy cover, its bees fly out of the picture and round the wearer.
+ * Opening    open the fingers: the cloud bursts into the room and thins away, and
+ *            the cover grows from that spot into a portal: a soft-edged oval window
+ *            standing in front of the wearer (Portal), with the picture in depth
+ *            behind it. Nothing is built around the wearer: the room stays the room.
+ *            The music starts.
+ *            For an album another script has a whole world for (offerWorld), that
+ *            world starts behind the window once the picture has grown, and the
+ *            picture thins away to show it: the world is seen through the portal.
+ * Inside     the portal stays where it was dropped. A new track re-skins it. On the
+ *            Flower Boy cover, its bees fly out of the portal and round the wearer.
  *            Pinch a bee and it stays in the pinch; the others follow it for as long
  *            as the pinch is held (CoverBees).
  * Closing    pinch the empty cover: everything flies back, and the music goes back
@@ -55,6 +56,7 @@ import {BeeFrame, CoverBees} from "./CoverBees"
 import {CoverParticleTransition} from "./CoverParticleTransition"
 import {HandReach, Reach, ReachEnd} from "./HandReach"
 import {handFor, pinchPoint} from "./PinchPoint"
+import {Portal, PORTAL_INSIDE, PORTAL_OVER} from "./Portal"
 import {CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
@@ -122,48 +124,33 @@ const LOST_HAND_GRACE_S = 0.5
 const LIFT_S = 0.45
 const RETURN_S = 0.5
 const RETURN_STAGGER_S = 0.15
-const BURST_S = 2.4
-const BURST_STAGGER_S = 0.6
+const PIECES_IN_S = 1.3
+const PIECES_IN_STAGGER_S = 0.5
 const HERO_DELAY_S = 0.15
 const HERO_GROW_S = 2.4
-const WALLS_AT_S = 1.4
-const WALL_STEP_S = 0.14
-const WALL_GROW_S = 0.7
 const OPEN_S = 2.8
-const CLOSE_WALLS_S = 0.35
 const CLOSE_HERO_S = 0.9
 const CLOSE_DUST_S = 1.0
 const CLOSE_STAGGER_S = 0.35
 const CLOSE_S = 1.4
+// On opening, the loose pieces fly into the portal, each to its own place on the
+// growing picture, and thin away there: from this far into Opening, over this long.
+const DUST_THIN_AT_S = 1.4
+const DUST_THIN_S = 0.9
 
-// Handing over to a whole world (offerWorld). The picture grows over the view as for
-// a room. Once it fills the glasses' view the world starts behind it, and from that
-// same moment the picture thins away: what the world does as it starts (its flowers
-// rising) is seen through the picture, not over before the picture has gone. On the
-// way back the picture comes over the view again before the world goes and it
-// shrinks onto the cover.
+// Handing over to a whole world (offerWorld). The picture grows into the portal as
+// always. Once it is there the world starts behind the window, and from that same
+// moment the picture thins away: what the world does as it starts (its flowers
+// rising) is seen through the picture. On the way back the picture comes back in
+// the window before the world goes and it shrinks onto the cover.
 const WORLD_AT_S = 1.5
 const WORLD_THIN_S = 1.1
 const WORLD_BACK_S = 0.4
-// While they thin, the picture and the pieces are drawn after the world behind them.
-const OVER_THE_WORLD = 100
 
 // The spatial cover is 100 cm tall at scale 1 (its Frame Height), so its scale is its size in metres.
 const HERO_UNIT = 100
 const HERO_BELOW_EYE = 4
 const HERO_HIDDEN_SCALE = 0.001
-// The room is six walls: the cover in depth, and five mosaics of it. This is how
-// far the middle of a wall is from the centre, as a part of its width.
-const ROOM_SIDES = 6
-const WALL_REACH = 0.5 / Math.tan(Math.PI / ROOM_SIDES)
-// A mosaic wall is the cover again in loose tiles, each one colour of it, of mixed
-// sizes, with the room showing between them. They stay dim: the cover in depth is
-// the picture, they are its light.
-const WALL_TILES = 18
-const WALL_TILE_FILL = 0.92 // of a tile's cell, for the biggest tiles
-const WALL_TILE_SHRINK = 0.6 // the smallest tiles are this much smaller
-const WALL_TILE_SAMPLE = 0.15 // of a tile's cell: the patch of the picture it shows
-const WALL_GLOW = 0.5
 const CAPTION_NEARER = 30
 const CAPTION_RISE = 0.2 // of its distance: about 11 degrees above the eye line
 const CAPTION_FADE_AT_S = 1.6
@@ -230,7 +217,7 @@ const LET_OUT_DROPPED: Record<ReachEnd, string> = {
 export class InsideTheTrackInteraction extends BaseScriptComponent {
   @input
   @allowUndefined
-  @hint("Unlit material with a base texture; the cover, its dust and the walls are copies of it. Not set: CoverUnlit, from this folder.")
+  @hint("Unlit material with a base texture; the cover, its dust and the portal are copies of it. Not set: CoverUnlit, from this folder.")
   coverMaterial: Material
 
   @input
@@ -254,8 +241,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   controls: SceneObject
 
   @input
-  @hint("Height of the room, in cm. Taller than the view, so the wearer is inside it.")
-  worldHeight: number = 170
+  @hint("Height of the picture the portal opens on, in cm. The window is a little smaller.")
+  portalHeight: number = 100
+
+  @input
+  @hint("How far in front of the wearer the portal stands, in cm. With its height, this is how much of the view it takes.")
+  portalDistance: number = 180
 
   @input
   @hint("The cover breaks into this many pieces per side.")
@@ -290,13 +281,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private cardMat: Material
   private dustMat: Material
   private heroMat: Material
-  private wallMat: Material
+  private portal: Portal
   private hint: Text
   private dust: CoverDust
   private hero: SceneObject
   private heroT: Transform
   private heroFlat: SceneObject
-  private walls: Transform[] = []
   private heroVisual: RenderMeshVisual
   private dustVisual: RenderMeshVisual
   private spatialT: Transform | null = null
@@ -320,13 +310,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private lostHandTime = 0
 
   private roomPos = vec3.zero()
-  private roomReach = 0
   private heroFromPos = vec3.zero()
   private heroToPos = vec3.zero()
   private heroScale = 1
-  private wallWidth = 0
   private frameOffset = -HERO_UNIT
   private spatialScale = 1 // the Spatial Image's size under the hero: HERO_UNIT over its Frame Height
+  private piecesIn = false // the loose pieces belong to the portal: on its picture, seen through its window
 
   private strayTime = 0
   private glide = 1
@@ -412,6 +401,25 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     return this.roomOut
   }
 
+  /**
+   * Whether something `room` cm across at `p` stands wholly beyond the portal, as
+   * the wearer sees it. A world plants only there: nothing of it stands on the
+   * wearer's side of the window, and only the bees come out of it.
+   */
+  beyondPortal(p: vec3, room: number): boolean {
+    const to = p.sub(this.roomPos)
+    return to.x * this.roomOut.x + to.z * this.roomOut.z > this.portalDistance + room
+  }
+
+  /**
+   * A world's script hands over what it has put behind the portal: everything drawn
+   * under `root` is seen only through the window from now on. To be called again
+   * whenever it has added more under `root`.
+   */
+  confineToPortal(root: SceneObject): void {
+    this.portal.confine(root, false)
+  }
+
   onAwake(): void {
     // A scene sync can clear a script's inputs: what is not set is loaded from here.
     this.coverMaterial = this.coverMaterial ?? (requireAsset("../Materials/CoverUnlit.mat") as Material)
@@ -421,8 +429,6 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.cardMat = this.coverMaterial.clone()
     this.dustMat = this.coverMaterial.clone()
     this.heroMat = this.coverMaterial.clone()
-    this.wallMat = this.coverMaterial.clone()
-    this.wallMat.mainPass.baseColor = new vec4(WALL_GLOW, WALL_GLOW, WALL_GLOW, 1)
 
     const quad = unitQuad()
     this.deck = this.child("CoverDeck", this.sceneObject)
@@ -445,13 +451,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.heroT = this.hero.getTransform()
     this.heroFlat = this.quad("FlatCover", this.hero, quad, this.heroMat)
     this.heroVisual = this.heroFlat.getComponent("Component.RenderMeshVisual")
-    const room = this.child("TrackRoom", this.sceneObject)
-    const mosaic = tiledSquare(WALL_TILES, WALL_TILE_FILL, WALL_TILE_SHRINK, WALL_TILE_SAMPLE)
-    for (let i = 1; i < ROOM_SIDES; i++) {
-      const wall = this.quad(`Wall${i}`, room, mosaic, this.wallMat)
-      wall.enabled = false
-      this.walls.push(wall.getTransform())
-    }
+    // The picture is seen through the portal, and so is all that stands behind it.
+    this.portal = new Portal(this.hero, this.coverMaterial, HERO_UNIT)
+    this.portal.confine(this.heroFlat, true)
+    this.portal.object.enabled = false
     this.caption = this.text("TrackCaption", this.sceneObject, 80)
     this.captionT = this.caption.getTransform()
     this.setCaptionAlpha(0)
@@ -585,27 +588,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     // Frozen here: nothing below follows the hand, the head or the cover again.
     this.grabber = null
     const centre = new vec3(head.x, head.y - HERO_BELOW_EYE, head.z)
-    this.heroScale = this.worldHeight / HERO_UNIT
-    this.wallWidth = (this.worldHeight * this.cover.getWidth()) / Math.max(1, this.cover.getHeight())
-    const reach = this.wallWidth * WALL_REACH
+    this.heroScale = this.portalHeight / HERO_UNIT
     this.roomPos = head
-    this.roomReach = reach * 0.95
     this.heroFromPos = drop
-    this.heroToPos = centre.add(out.uniformScale(reach))
+    this.heroToPos = centre.add(out.uniformScale(this.portalDistance))
     this.heroT.setWorldRotation(facingBack(out))
+    this.portal.object.enabled = true
 
-    // The other walls go round from the cover. Every second one is mirrored, so the
-    // picture runs on across each corner.
-    for (let i = 0; i < this.walls.length; i++) {
-      const side = i + 1
-      const dir = quat.angleAxis((side * 2 * Math.PI) / ROOM_SIDES, vec3.up()).multiplyVec3(out)
-      const wall = this.walls[i]
-      wall.setWorldPosition(centre.add(dir.uniformScale(reach)))
-      wall.setWorldRotation(facingBack(dir))
-      wall.getSceneObject().enabled = false
-    }
-
-    const captionDistance = reach - CAPTION_NEARER
+    const captionDistance = this.portalDistance - CAPTION_NEARER
     this.captionT.setWorldPosition(
       new vec3(
         head.x + out.x * captionDistance,
@@ -615,7 +605,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     )
     this.captionT.setWorldRotation(facingBack(out))
 
-    this.dust.begin(DustPlace.Room, BURST_S, BURST_STAGGER_S)
+    this.holdPieces(true)
+    this.dust.begin(DustPlace.Card, PIECES_IN_S, PIECES_IN_STAGGER_S)
     this.hint.text = ""
     this.startMusic()
     this.setStage(Stage.Opening, `dropped at ${fmt(drop)}`)
@@ -624,9 +615,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private close(): void {
-    if (this.inWorld) {
-      this.thinDust(1) // the pieces are back, to fly home
-    }
+    this.holdPieces(false)
+    this.thinDust(1) // the pieces are back, to fly home
     this.dust.begin(DustPlace.Card, CLOSE_DUST_S, CLOSE_STAGGER_S)
     this.heroFromPos = this.heroT.getWorldPosition()
     this.hint.text = ""
@@ -636,11 +626,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private enterReady(): void {
+    this.holdPieces(false)
+    this.thinDust(1)
     if (this.inWorld) {
       this.inWorld = false
-      this.thinDust(1)
       thin(this.heroMat.mainPass, 1)
-      this.heroVisual.renderOrder = 0
+      this.heroVisual.renderOrder = PORTAL_INSIDE
       this.heroFlat.enabled = !this.depthShown
       if (this.spatialT) {
         this.spatialT.setLocalScale(new vec3(this.spatialScale, this.spatialScale, this.spatialScale))
@@ -651,7 +642,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.bees.hide()
     }
     this.hideHero()
-    this.growWalls(() => 0)
+    this.portal.object.enabled = false
     this.setCaptionAlpha(0)
     this.cardGlow = 1
     this.hint.text = HINT_READY
@@ -955,19 +946,15 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     const small = CARD_SIZE / HERO_UNIT
     this.poseHero(vec3.lerp(this.heroFromPos, this.heroToPos, k), small + (this.heroScale - small) * k)
     this.focusHero()
+    this.thinDust(1 - unit((this.stageTime - DUST_THIN_AT_S) / DUST_THIN_S))
     if (this.inWorld) {
-      const solid = 1 - unit((this.stageTime - WORLD_AT_S) / WORLD_THIN_S)
-      this.thinHero(solid)
-      this.thinDust(solid)
-    } else {
-      // The walls rise in pairs, the nearest to the cover first, the one behind last.
-      this.growWalls((rank) => easeOutCubic(unit((this.stageTime - WALLS_AT_S - rank * WALL_STEP_S) / WALL_GROW_S)))
+      this.thinHero(1 - unit((this.stageTime - WORLD_AT_S) / WORLD_THIN_S))
     }
     this.setCaptionAlpha(unit((this.stageTime - CAPTION_FADE_AT_S) / CAPTION_FADE_S))
   }
 
   private updateClosing(): void {
-    // Out of a world, the picture first comes back over the view; then all is as from a room.
+    // Out of a world, the picture first comes back in the window; then all is as for any cover.
     const back = this.inWorld ? WORLD_BACK_S : 0
     if (this.inWorld) {
       this.thinHero(unit(this.stageTime / WORLD_BACK_S))
@@ -981,7 +968,6 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.poseHero(vec3.lerp(this.heroFromPos, cardPos, k), this.heroScale + (small - this.heroScale) * k)
       this.focusHero()
     }
-    this.growWalls(() => 1 - unit(this.stageTime / CLOSE_WALLS_S))
     this.setCaptionAlpha(1 - unit(this.stageTime / 0.4))
   }
 
@@ -1002,7 +988,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
    */
   private thinHero(solid: number): void {
     thin(this.heroMat.mainPass, solid)
-    this.heroVisual.renderOrder = solid >= 1 ? 0 : OVER_THE_WORLD
+    this.heroVisual.renderOrder = solid >= 1 ? PORTAL_INSIDE : PORTAL_OVER
     this.heroFlat.enabled = solid > 0
     if (this.spatialT) {
       this.spatialT.setLocalScale(new vec3(HERO_HIDDEN_SCALE, HERO_HIDDEN_SCALE, HERO_HIDDEN_SCALE))
@@ -1012,8 +998,16 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   /** The loose pieces as solid as `solid`; at 0 they are no longer drawn. */
   private thinDust(solid: number): void {
     thin(this.dustMat.mainPass, solid)
-    this.dustVisual.renderOrder = solid >= 1 ? 0 : OVER_THE_WORLD
     this.dust.visible = solid > 0
+  }
+
+  /**
+   * The loose pieces either belong to the portal (`inside`: their home is its
+   * picture, and like it they are seen only through the window) or are out in the room.
+   */
+  private holdPieces(inside: boolean): void {
+    this.piecesIn = inside
+    this.portal.hold(this.dustVisual, inside)
   }
 
   /**
@@ -1038,30 +1032,27 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.poseHero(behind, HERO_HIDDEN_SCALE)
   }
 
-  /** `grown` gives each wall's height, 0 to 1, from its rank: 0 beside the cover, 2 behind the wearer. */
-  private growWalls(grown: (rank: number) => number): void {
-    for (let i = 0; i < this.walls.length; i++) {
-      const side = i + 1
-      const g = grown(Math.min(side, ROOM_SIDES - side) - 1)
-      const wall = this.walls[i]
-      wall.getSceneObject().enabled = g > 0.001
-      const mirror = side % 2 === 1 ? -1 : 1
-      wall.setLocalScale(new vec3(mirror * this.wallWidth, this.worldHeight * g, 1))
-    }
-  }
-
   private dustFrame(): DustFrame {
-    // While a cover out in the world is taken, its pieces' home is that cover, not the card.
+    // The pieces' home is the card. While a cover out in the world is taken, it is that
+    // cover; while they belong to the portal, its picture, as big as it has grown.
     const away = this.away
     const eye = this.camT.getWorldPosition()
+    const home = this.piecesIn
+      ? {
+          position: this.heroT.getWorldPosition(),
+          right: this.heroT.right,
+          up: this.heroT.up,
+          size: HERO_UNIT * this.heroT.getWorldScale().y,
+        }
+      : away
+        ? away
+        : {position: this.deckT.getWorldPosition(), right: this.deckT.right, up: this.deckT.up, size: CARD_SIZE}
     return {
-      cardPos: away ? away.position : this.deckT.getWorldPosition(),
-      cardRight: away ? away.right : this.deckT.right,
-      cardUp: away ? away.up : this.deckT.up,
-      cardScale: away ? away.size / CARD_SIZE : 1,
+      cardPos: home.position,
+      cardRight: home.right,
+      cardUp: home.up,
+      cardScale: home.size / CARD_SIZE,
       cloudPos: this.carryPos,
-      roomPos: this.roomPos,
-      roomReach: this.roomReach,
       camRight: this.camT.right,
       camUp: this.camT.up,
       glassesPos: eye.add(this.camT.back.uniformScale(GLASSES_AHEAD)).sub(this.camT.up.uniformScale(GLASSES_BELOW)),
@@ -1184,7 +1175,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   // ---------------------------------------------------------------- the picture and the music
 
-  /** Puts a picture on the cover, the dust and the walls. `album` is its album's name, if known. */
+  /** Puts a picture on the cover, the dust and the portal. `album` is its album's name, if known. */
   private showCover(texture: Texture, album: string): void {
     this.cover = texture
     this.album = album
@@ -1194,7 +1185,6 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.dustMat.mainPass.baseTex = texture // while a cover out in the world is taken, the dust shows it
     }
     this.heroMat.mainPass.baseTex = texture
-    this.wallMat.mainPass.baseTex = texture
     const aspect = texture.getWidth() / Math.max(1, texture.getHeight())
     this.heroFlat.getTransform().setLocalScale(new vec3(HERO_UNIT * aspect, HERO_UNIT, 1))
   }
@@ -1265,6 +1255,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     pass.frustumCullMode = FrustumCullMode.UserDefinedAABB
     pass.frustumCullMin = new vec3(-100000, -100000, -100000)
     pass.frustumCullMax = new vec3(100000, 100000, 100000)
+    this.portal.confine(this.spatial.getSceneObject(), true)
     print(`${LOG_TAG} Cover has depth`)
   }
 
@@ -1459,44 +1450,14 @@ function addInteractable(obj: SceneObject, colliderSize: vec3): Interactable {
 
 /** A 1 x 1 square facing +Z, with the picture upright on it. */
 function unitQuad(): RenderMesh {
-  return tiledSquare(1, 1, 0, 1)
-}
-
-/**
- * A 1 x 1 square facing +Z, cut into `tiles` x `tiles` cells. Each cell holds a tile
- * that covers up to `fill` of it, less by up to `shrink` from tile to tile, and shows
- * `sample` of its part of the picture, from the middle. At 1, 0 and 1 the tiles join
- * into the whole picture.
- */
-function tiledSquare(tiles: number, fill: number, shrink: number, sample: number): RenderMesh {
-  const verts: number[] = []
-  const indices: number[] = []
-  for (let cy = 0; cy < tiles; cy++) {
-    for (let cx = 0; cx < tiles; cx++) {
-      const u = (cx + 0.5) / tiles
-      const v = (cy + 0.5) / tiles
-      // The same mix of sizes on every wall, from the cell's place alone.
-      const mix = Math.abs(Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453) % 1
-      const h = (fill * (1 - shrink * mix)) / tiles / 2
-      const s = sample / tiles / 2
-      const base = verts.length / 5
-      verts.push(
-        u - 0.5 - h, v - 0.5 - h, 0, u - s, v - s,
-        u - 0.5 + h, v - 0.5 - h, 0, u + s, v - s,
-        u - 0.5 + h, v - 0.5 + h, 0, u + s, v + s,
-        u - 0.5 - h, v - 0.5 + h, 0, u - s, v + s,
-      )
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
-    }
-  }
   const builder = new MeshBuilder([
     {name: "position", components: 3},
     {name: "texture0", components: 2},
   ])
   builder.topology = MeshTopology.Triangles
   builder.indexType = MeshIndexType.UInt16
-  builder.appendVerticesInterleaved(verts)
-  builder.appendIndices(indices)
+  builder.appendVerticesInterleaved([-0.5, -0.5, 0, 0, 0, 0.5, -0.5, 0, 1, 0, 0.5, 0.5, 0, 1, 1, -0.5, 0.5, 0, 0, 1])
+  builder.appendIndices([0, 1, 2, 0, 2, 3])
   builder.updateMesh()
   return builder.getMesh()
 }

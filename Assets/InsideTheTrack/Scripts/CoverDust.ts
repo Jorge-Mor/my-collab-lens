@@ -2,16 +2,14 @@
  * The album cover as a cloud of its own pieces.
  *
  * The cover is cut into a grid of tiles. Each tile keeps its piece of the picture
- * and travels between four places: its cell on the card, the cloud in the wearer's
- * hand, its own spot in the room, and the wearer's glasses. All tiles are one mesh
- * in world space, rewritten every frame while it shows, so the object that holds it
- * must stay at the world origin.
+ * and travels between three places: its cell on a cover, the cloud in the wearer's
+ * hand, and the wearer's glasses. All tiles are one mesh in world space, rewritten
+ * every frame while it shows, so the object that holds it must stay at the world origin.
  */
 
 export enum DustPlace {
   Card,
   Cloud,
-  Room,
   /** A point just in front of the eyes, where the tiles shrink to nothing. */
   Glasses,
 }
@@ -27,9 +25,6 @@ export interface DustFrame {
    */
   cardScale: number
   cloudPos: vec3
-  roomPos: vec3
-  /** How far from `roomPos` the room field reaches, in cm. */
-  roomReach: number
   camRight: vec3
   camUp: vec3
   glassesPos: vec3
@@ -37,10 +32,6 @@ export interface DustFrame {
 
 const FLOATS_PER_TILE = 20 // 4 corners x (position 3 + uv 2)
 const CLOUD_RADIUS = 4.5 // cm
-// The room field: a drum around the wearer, from arm's length out to the walls.
-const ROOM_NEAR = 60
-const ROOM_LOW = -80 // cm, relative to eye height
-const ROOM_HIGH = 72
 // Tiles on the card sit a hair in front of it so they never fight it for depth.
 const CARD_LIFT = 0.15
 
@@ -55,7 +46,6 @@ export class CoverDust {
   // Per tile, fixed at build time.
   private readonly home: Float32Array // x, y on the card
   private readonly cloud: Float32Array // radius, height, angle, spin
-  private readonly room: Float32Array // reach 0..1, height, angle, drift
   private readonly seed: Float32Array // start delay 0..1, follow rate, phase, size 0..1
 
   // Per tile, live.
@@ -80,7 +70,6 @@ export class CoverDust {
     this.cell = cardSize / g
     this.home = new Float32Array(n * 2)
     this.cloud = new Float32Array(n * 4)
-    this.room = new Float32Array(n * 4)
     this.seed = new Float32Array(n * 4)
     this.pos = new Float32Array(n * 3)
     this.from = new Float32Array(n * 3)
@@ -104,11 +93,6 @@ export class CoverDust {
         this.cloud[i * 4 + 1] = r * Math.cos(tilt)
         this.cloud[i * 4 + 2] = Math.random() * Math.PI * 2
         this.cloud[i * 4 + 3] = (2 + 2.5 * Math.random()) * (1.3 - 0.6 * (ring / CLOUD_RADIUS))
-
-        this.room[i * 4] = Math.random()
-        this.room[i * 4 + 1] = ROOM_LOW + (ROOM_HIGH - ROOM_LOW) * Math.random()
-        this.room[i * 4 + 2] = Math.random() * Math.PI * 2
-        this.room[i * 4 + 3] = (0.02 + 0.05 * Math.random()) * (Math.random() < 0.5 ? -1 : 1)
 
         this.seed[i * 4] = Math.random()
         this.seed[i * 4 + 1] = 7 + 16 * Math.random()
@@ -227,7 +211,7 @@ export class CoverDust {
     const stagger = this.stagger
     const cell = this.cell
     const v = this.verts
-    const {home, cloud, room, seed, pos, from, lag, look, lookFrom} = this
+    const {home, cloud, seed, pos, from, lag, look, lookFrom} = this
 
     const cpx = f.cardPos.x, cpy = f.cardPos.y, cpz = f.cardPos.z
     const crx = f.cardRight.x, cry = f.cardRight.y, crz = f.cardRight.z
@@ -237,8 +221,6 @@ export class CoverDust {
     const ny = (crz * cux - crx * cuz) * CARD_LIFT
     const nz = (crx * cuy - cry * cux) * CARD_LIFT
     const hx0 = f.cloudPos.x, hy0 = f.cloudPos.y, hz0 = f.cloudPos.z
-    const rmx = f.roomPos.x, rmy = f.roomPos.y, rmz = f.roomPos.z
-    const roomSpan = Math.max(0, f.roomReach - ROOM_NEAR)
     const kx = f.camRight.x, ky = f.camRight.y, kz = f.camRight.z
     const lx = f.camUp.x, ly = f.camUp.y, lz = f.camUp.z
 
@@ -288,24 +270,13 @@ export class CoverDust {
         tz = lag[i3 + 2] + Math.sin(a) * r
         size = cell * (0.45 + 0.35 * seed[i4 + 3])
         flat = 0
-      } else if (place === DustPlace.Glasses) {
+      } else {
         // Slow to leave, fast to arrive: drawn in, then gone.
         e = u * u * u
         tx = f.glassesPos.x
         ty = f.glassesPos.y
         tz = f.glassesPos.z
         size = 0
-        flat = 0
-      } else {
-        const inv = 1 - u
-        e = 1 - inv * inv * inv * inv
-        const a = room[i4 + 2] + clock * room[i4 + 3]
-        const r = ROOM_NEAR + room[i4] * roomSpan
-        tx = rmx + Math.cos(a) * r
-        ty = rmy + room[i4 + 1] + Math.sin(clock * 0.5 + seed[i4 + 2]) * 5
-        tz = rmz + Math.sin(a) * r
-        // Far tiles are bigger, so all of them read as sparks of about the same size.
-        size = r * (0.009 + 0.008 * seed[i4 + 3]) * (0.8 + 0.2 * Math.sin(clock * 1.7 + seed[i4 + 2] * 3))
         flat = 0
       }
 

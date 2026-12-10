@@ -387,13 +387,16 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     const rand = seeded(7)
     const tylerAt = head.add(out.uniformScale(this.tylerDistance))
     const clear = (p: vec3, room: number) =>
-      flat(p.sub(head)).length < 70 + room || // round the wearer
+      !this.insideTheTrack.beyondPortal(p, room) || // nothing on the wearer's side of the portal: only the bees come out
       distToSegment(flat(p), flat(head), flat(tylerAt)) < 45 + room // the way to Tyler
     this.plantFlowers(head, ground, rand, clear)
     this.plantCards(head, ground, rand, clear)
     this.releaseBees(head, ground, rand)
     this.time = 0
     this.shown = true
+    // All of it is seen only through Jorge's portal, the window standing in front of the wearer.
+    this.insideTheTrack.confineToPortal(this.root)
+    this.insideTheTrack.confineToPortal(this.getSceneObject())
     print(
       `${LOG_TAG} World open around ${fmt(head)}: ${this.cards.length} painted sunflowers, ` +
         `${this.flowers.length} 3D, ${this.bees.length} bees`,
