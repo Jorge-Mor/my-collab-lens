@@ -18,9 +18,17 @@
 // Spotify link (POST /api/login/start); after signing in on the phone, type the
 // code into the Lens, which sends it to POST /api/login/finish.
 //
+// Sound in the glasses (optional): with librespot installed (brew install
+// librespot), the bridge runs it as a Spotify Connect speaker named "Specs"
+// and streams its sound to the Lens over a WebSocket at /stream (mono 16-bit
+// PCM). The first time, librespot prints a Spotify sign-in link: open it on
+// this laptop. librespot is unofficial: fine for a personal demo, not for a
+// published Lens.
+//
 // Sign-in is Spotify's Authorization Code flow with PKCE: it needs the app's
 // client ID and no client secret. Playback control needs Spotify Premium.
 // No dependencies; Node 18 or newer.
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
