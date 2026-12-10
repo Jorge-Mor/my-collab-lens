@@ -7,10 +7,11 @@
     - !<own> b30cec1b-03c5-4971-aed4-af10757ee48a
     - !<own> 02a1226b-ae3d-4f4c-b0be-79c6b7f6817a
     - !<own> 548f4c22-be7b-45ff-8c3c-0498a405e7c1
-    - !<own> be1a0859-7294-4ddf-af8d-703da6c843b0
     - !<own> 13dabed8-52e8-4471-b41a-6226e743123b
     - !<own> 84351e99-2f2b-468a-9d9f-a1b7d7b3a6a2
     - !<own> 4acae8ab-2d03-4e22-8e58-178edff1f788
+    - !<own> 48efaf9b-df45-470a-89fe-8997d648ed2a
+    - !<own> 8e596d50-8324-4cdf-aaf2-edb702534ec6
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -49,7 +50,7 @@
     {}
   ScriptInputs:
     "":
-      baseUrl: "https://wkzkv-213-214-42-42.free.pinggy.net"
+      baseUrl: "https://nfidm-2600-387-f-4417--9.free.pinggy.net"
       bridgeKey: b30fffd7cfd40fbd6f9e9309
   ScriptTypes:
     "":
@@ -83,22 +84,6 @@
       _depthScale: 140
       _fadeBorder: false
       _frameOn: true
-  ScriptTypes:
-    "":
-      {}
-- !<ScriptComponent/075f6e44-ac2b-49c5-8630-9199874217fd>
-  PrefabRemaps:
-    []
-  Name: AgentInspectScript
-  Enabled: true
-  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      {}
   ScriptTypes:
     "":
       {}
@@ -153,14 +138,13 @@
   ScriptAsset: !<reference> 37976aca-6847-44c8-88d9-5edb6aadbbf2
   ScriptInputsDefault:
     openAIToken: true
-    googleToken: true
     enableLoggingLifecycle: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
       openAIToken: "[INSERT OPENAI TOKEN HERE]"
-      googleToken: "[INSERT GOOGLE TOKEN HERE]"
+      googleToken: 20b10f8d-4c8d-4b54-9507-3e01cb562a1a
       snapToken: e5b6ccda-3c88-482f-9c31-8a96b9454ad7
       enableLogging: true
       enableLoggingLifecycle: false
@@ -233,6 +217,37 @@
     []
   Components:
     - !<own> bce366b0-fb03-494c-831b-0269d10215e3
+- !<ScriptComponent/1face967-49c2-438c-bee5-133ff6c7c27d>
+  PrefabRemaps:
+    []
+  Name: AlbumRecognizer
+  Enabled: true
+  ScriptAsset: !<reference> 0ba4cf2a-6332-481b-b5a3-a9bb26c92142
+  ScriptInputsDefault:
+    bridge: true
+    statusText: true
+    autoStart: true
+    scanIntervalSeconds: true
+    confirmMatches: true
+    minConfidence: true
+    model: true
+    autoPlay: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      spotify: !<MappingBased.AssignableType_1> 7714fa48-e566-4261-a3df-61a45f3541da
+      bridge: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+      autoStart: true
+      scanIntervalSeconds: 2.500000
+      confirmMatches: !<float> 2.000000
+      minConfidence: 0.600000
+      model: gemini-2.5-flash
+      autoPlay: true
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/2724affc-c0e3-4f9e-a7e4-e7ba94489b90>
   PrefabRemaps:
     []
@@ -366,6 +381,22 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/48efaf9b-df45-470a-89fe-8997d648ed2a>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> bde050f0-e0f5-4ae4-b2dd-0deb97f38745
+    - !<own> e3a48727-fd0a-4d43-bc98-d2873b4bf218
 - !<SceneObject/4acae8ab-2d03-4e22-8e58-178edff1f788>
   PrefabRemaps:
     []
@@ -792,6 +823,7 @@
   ScriptAsset: !<reference> f0fc5cf8-179d-449a-a959-8180d662ed5d
   ScriptInputsDefault:
     pollSeconds: true
+    followNowPlaying: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -800,6 +832,7 @@
       spatializer: !<reference.ScriptComponent> 03e450fe-5c42-4b1c-90f1-b144d0c17463
       swapper: !<reference.ScriptComponent> 4190eef7-57ee-4f12-b5f7-12e67f31827a
       pollSeconds: !<float> 5.000000
+      followNowPlaying: true
   ScriptTypes:
     "":
       {}
@@ -971,6 +1004,21 @@
     - !<own> f4b3a1ed-2a9e-4802-b7d7-cde21e17c01d
     - !<own> 8105d423-519a-4795-8d2d-737a5b367310
     - !<own> 4190eef7-57ee-4f12-b5f7-12e67f31827a
+- !<SceneObject/8e596d50-8324-4cdf-aaf2-edb702534ec6>
+  PrefabRemaps:
+    []
+  Name: CameraCoverSource
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> dd858a97-e00d-47c4-96de-be5957803f4a
 - !<SceneObject/9149eec1-cde7-4a6e-a4c1-ea669a3f0b60>
   PrefabRemaps:
     []
@@ -1008,12 +1056,29 @@
   Enabled: true
   ScriptAsset: !<reference> 0409a315-defa-4713-b7cb-f1f3cf00ae2a
   ScriptInputsDefault:
-    {}
+    coverMaterial: true
+    fallbackCover: true
+    spotify: true
+    spatialImage: true
+    controls: true
+    worldHeight: true
+    tilesPerSide: true
+    beeSprites: true
+    beeAlbum: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
-      {}
+      coverMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      fallbackCover: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      spatialImage: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      worldHeight: !<float> 170.000000
+      tilesPerSide: !<float> 20.000000
+      beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      beeAlbum: Flower Boy
+      standInCover: !<MappingBased.AssignableType_2> dd858a97-e00d-47c4-96de-be5957803f4a
   ScriptTypes:
     "":
       {}
@@ -1175,6 +1240,7 @@
     - !<own> 7714fa48-e566-4261-a3df-61a45f3541da
     - !<own> 765a0c65-e1f8-4227-a0b7-3ea787152477
     - !<own> 3059d757-8437-4154-bc12-67ba573f2e56
+    - !<own> 1face967-49c2-438c-bee5-133ff6c7c27d
 - !<ScriptComponent/b3bb1313-0ec5-4d1f-b004-957aa54c482d>
   PrefabRemaps:
     []
@@ -1450,6 +1516,22 @@
     CapitalizationOverride: None
   DepthTest: false
   TwoSided: false
+- !<ScriptComponent/bde050f0-e0f5-4ae4-b2dd-0deb97f38745>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/be0f1ca7-2e7f-4390-bae4-cf2f842ffc35>
   PrefabRemaps:
     []
@@ -1465,21 +1547,6 @@
     []
   Components:
     - !<own> b843d00b-4103-497b-9f7a-d2388504eeb6
-- !<SceneObject/be1a0859-7294-4ddf-af8d-703da6c843b0>
-  PrefabRemaps:
-    []
-  Name: AiPreviewAgent Handler
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> 075f6e44-ac2b-49c5-8630-9199874217fd
 - !<SceneObject/d277d344-beb3-4033-94e0-392d80f23677>
   PrefabRemaps:
     []
@@ -1573,6 +1640,45 @@
   ScriptTypes:
     "":
       {}
+- !<ScriptComponent/dd858a97-e00d-47c4-96de-be5957803f4a>
+  PrefabRemaps:
+    []
+  Name: CameraCoverSource
+  Enabled: true
+  ScriptAsset: !<reference> 015111c9-3f57-45f2-81e7-c64b5ba8acdb
+  ScriptInputsDefault:
+    song: true
+    album: true
+    size: true
+    distance: true
+    right: true
+    above: true
+    aimCone: true
+    phoneDistance: true
+    phoneBelow: true
+    phoneSize: true
+    standInInEditor: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      material: !<reference.Material> e10ed3ed-4baf-49f5-b957-e706642cb139
+      cover: !<reference.Texture> 5cae68f9-e2cf-42dd-9c0b-1bf567c008c7
+      song: "track:See You Again artist:Tyler, The Creator"
+      album: Flower Boy
+      size: !<float> 14.000000
+      distance: !<float> 180.000000
+      right: !<float> 12.000000
+      above: !<float> 36.000000
+      aimCone: !<float> 16.000000
+      recognizer: !<MappingBased.AssignableType_1> 1face967-49c2-438c-bee5-133ff6c7c27d
+      phoneDistance: !<float> 40.000000
+      phoneBelow: !<float> 8.000000
+      phoneSize: !<float> 10.000000
+      standInInEditor: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/df6a0aa6-054d-4772-aaa7-32e580aaaa0a>
   PrefabRemaps:
     []
@@ -1603,6 +1709,22 @@
     []
   Components:
     - !<own> 46a3b74c-4f1e-418b-b3e7-33ab27ea8533
+- !<ScriptComponent/e3a48727-fd0a-4d43-bc98-d2873b4bf218>
+  PrefabRemaps:
+    []
+  Name: AgentInteractScript
+  Enabled: true
+  ScriptAsset: !<reference> 29091811-e792-46be-bfa4-28ddec5f11be
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/e4d2d5d6-e22a-4a76-8efe-9fe05c78d4db>
   PrefabRemaps:
     []

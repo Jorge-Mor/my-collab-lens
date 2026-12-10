@@ -29,6 +29,7 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    followNowPlaying: false
     pollSeconds: false
     spatializer: false
     spotify: false
@@ -46,6 +47,7 @@
       spatializer: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
       swapper: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
       pollSeconds: !<float> 5.000000
+      followNowPlaying: true
   ScriptTypes:
     -
       {}
@@ -54,3 +56,4 @@
     - '// @input Component.ScriptComponent spatializer {"hint":"The SpatialImage component that turns the cover into a 3D mesh."}'
     - '// @input Component.ScriptComponent swapper {"hint":"The SpatialImageSwapper that shows the flat cover first, then the 3D one."}'
     - '// @input float pollSeconds = 5 {"hint":"Seconds between now-playing checks."}'
+    - '// @input bool followNowPlaying = true {"hint":"Show whatever Spotify is playing. Off: only covers passed to showCover() (e.g. by AlbumThrowFlow)."}'

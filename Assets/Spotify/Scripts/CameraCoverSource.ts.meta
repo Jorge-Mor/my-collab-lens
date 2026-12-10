@@ -1,0 +1,86 @@
+- !<AssetImportMetadata/b7a923cf-f295-4ec4-aff7-f2ffae9fc381>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 015111c9-3f57-45f2-81e7-c64b5ba8acdb
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 015111c9-3f57-45f2-81e7-c64b5ba8acdb
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 5ef1a32a-8964-4c76-a8dd-6cfabe027de5
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/5ef1a32a-8964-4c76-a8dd-6cfabe027de5>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 6078ff4c-952a-491d-a81a-451fef1e48ff
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    above: false
+    aimCone: false
+    album: false
+    cover: false
+    distance: false
+    material: false
+    phoneBelow: false
+    phoneDistance: false
+    phoneSize: false
+    recognizer: false
+    right: false
+    size: false
+    song: false
+    standInInEditor: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - material: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      cover: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      song: "track:See You Again artist:Tyler, The Creator"
+      album: Flower Boy
+      size: !<float> 14.000000
+      distance: !<float> 180.000000
+      right: !<float> 12.000000
+      above: !<float> 36.000000
+      aimCone: !<float> 16.000000
+      recognizer: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      phoneDistance: !<float> 40.000000
+      phoneBelow: !<float> 8.000000
+      phoneSize: !<float> 10.000000
+      standInInEditor: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input Asset.Material material {"hint":"Unlit material with a base texture; the stand-in is a copy of it. Not set: CoverUnlit, from this folder."}'
+    - "// @input Asset.Texture cover {\"hint\":\"The picture on the stand-in phone. Not set: the Spotify folder's AlbumCover.\"}"
+    - '// @input string song = "track:See You Again artist:Tyler, The Creator" {"hint":"What to search Spotify for: the song this cover stands for."}'
+    - '// @input string album = "Flower Boy" {"hint":"Its album, as Spotify names it. Used when Spotify is not there, and for the bees."}'
+    - '// @input float size = 14 {"hint":"Width of the cover, in cm: about a tablet held up across the room."}'
+    - '// @input float distance = 180 {"hint":"How far in front of the wearer it stands, in cm."}'
+    - "// @input float right = 12 {\"hint\":\"How far to the wearer's right of straight ahead, in cm.\"}"
+    - '// @input float above = 36 {"hint":"How far above eye height, in cm. The card and its hints fill the view below that."}'
+    - '// @input float aimCone = 16 {"hint":"How far off it the wearer may look and still grab it, in degrees."}'
+    - '// @input AssignableType_1 recognizer {"hint":"Names the album on the phone screen and finds it on Spotify"}'
+    - '// @input float phoneDistance = 40 {"hint":"How far in front of the eyes the phone is held, in cm"}'
+    - '// @input float phoneBelow = 8 {"hint":"How far below eye height the phone is held, in cm"}'
+    - "// @input float phoneSize = 10 {\"hint\":\"Width of the phone's cover, in cm\"}"
+    - '// @input bool standInInEditor = true {"hint":"In the Lens Studio editor, act as the plain stand-in cover across the room"}'
