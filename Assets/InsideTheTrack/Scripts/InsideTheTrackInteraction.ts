@@ -1,291 +1,859 @@
 /**
- * InsideTheTrackInteraction — playbook step 1: interaction skeleton and world lock.
+ * Inside the Track: pull the album cover off the phone and step into it.
  *
- * Builds everything it needs at runtime (no @input wiring):
- *  - CoverCard:   a virtual album cover with one Interactable, placed at hand height
- *                 40° to the wearer's left when the Lens starts.
- *  - CarryCloud:  the hold object. Appears at the cover on grab and follows the
- *                 grabbing hand's pinch point (or the mouse / ray interactor at the
- *                 grab distance) until release.
- *  - ReleaseBase: the drop marker, an independent world root frozen at the release
- *                 point. Never parented to the hand, the camera or the cover.
- *  - ResetButton: shown after a release; restores Ready.
+ * Ready      the cover of what Spotify is playing floats in front of the wearer.
+ * Carrying   pinch it: the picture lifts off as a cloud of its own pieces and
+ *            follows the hand.
+ * Opening    open the fingers: the cloud bursts into the room, and the cover, now in
+ *            depth, grows from that spot until it is bigger than the view. Five more
+ *            walls, mosaics of the same picture, close a room around the wearer. The
+ *            music starts.
+ * Inside     the room stays where it was dropped. A new track re-skins it. On the
+ *            Flower Boy cover, its bees fly out of the picture and round the wearer.
+ * Closing    pinch the empty cover: everything flies back, and the music goes back
+ *            to how it was.
+ * Returning  a pinch that is lost, or let go where it began, sends the cloud home
+ *            instead of opening anything. A take-in that is dropped sends the pieces
+ *            back to the cover out in the world the same way.
  *
- * State machine: Ready -> Carrying -> Released -> (reset) -> Ready.
- * Cancel (IK canceled event, lost hand, lost trigger) takes Carrying back to Ready
- * and is never treated as a release. Only one release per grab is accepted, whether
- * the pinch ends inside or outside the cover. Only state transitions are logged.
+ * Two hand gestures reach past the card (HandReach), to a cover out in the world:
  *
- * Hooks for other scripts (e.g. AlbumThrowFlow): onGrabbed / onReleased / onCanceled / onReset,
- * coverObject / carryObject, showDropMarker and reset(). onReleased reports whether the release
- * was a throw at the wearer's glasses: a flick toward the head, or opening the fingers right at
- * the face. A mouse or ray release (Preview) always counts as a throw, since it can't be flicked.
+ * TakingIn    make a fist at a cover out in the world (a phone across the room) and
+ *             draw it to the eyes: that cover's pieces follow the fist. Meanwhile the
+ *             source names the song and Spotify finds it.
+ * IntoGlasses the pieces fly into the glasses and are gone; then Ready. Once the song
+ *             is found it plays on the wearer's Spotify and the card shows its album.
+ * LettingOut  make a fist in front of the eyes and push it out: the picture comes out
+ *             of the glasses as a cloud on the fist. Open the hand at arm's length and
+ *             the room opens from there (Opening, as from the card). Open it too soon
+ *             and the pieces go back into the glasses (IntoGlasses).
+ *
+ * The room is never parented to the hand, the head or the cover: once dropped, it
+ * stays put. The cover, its hint and the playback controls are the stand-in for the
+ * phone, so they keep within the wearer's reach.
+ *
+ * Nothing has to be wired in the scene. A scene sync can clear a script's inputs, so
+ * whatever is not set is found in the scene or loaded from this folder when the Lens
+ * starts. This script shows the cover itself, so it switches off the other things in
+ * the scene that would show it or move it (takeOver). Disable this script's object
+ * to have them back.
  */
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {Interactor, InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import type {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
 import {IK} from "InteractionKit.lspkg/IK"
+import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
+import {AlbumArtSpatializer} from "../../Spotify/Scripts/AlbumArtSpatializer"
+import {SpotifyController} from "../../Spotify/Scripts/SpotifyController"
+import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
+import {CoverDust, DustFrame, DustPlace} from "./CoverDust"
+import {BeeFrame, CoverBees} from "./CoverBees"
+import {CoverParticleTransition} from "./CoverParticleTransition"
+import {HandReach, Reach, ReachEnd} from "./HandReach"
+import {CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
+import {SpatialImageImmersion} from "./SpatialImageImmersion"
+import {StandInCover} from "./StandInCover"
 
-type Vec3Tuple = [number, number, number]
-
-enum CarryState {
+enum Stage {
   Ready = "Ready",
   Carrying = "Carrying",
-  Released = "Released",
+  Returning = "Returning",
+  Opening = "Opening",
+  Inside = "Inside",
+  Closing = "Closing",
+  TakingIn = "TakingIn",
+  IntoGlasses = "IntoGlasses",
+  LettingOut = "LettingOut",
+}
+
+/** The part of Snap's Spatial Image component this script uses. */
+interface SpatialImageComponent extends ScriptComponent {
+  readonly material: Material
+  /** The picture's height in the component's own units, as the scene sets it. */
+  readonly frameHeight: number
+  setImage(image: Texture): void
+  setFrameOffset(offset: number): void
+  onLoaded: {add(callback: (status: number) => void): void}
+  /**
+   * Fires when a request is made. Its argument hands over a check for that request:
+   * false while it waits its turn, and once it was refused.
+   */
+  onLoadingStart: {add(callback: (give: (take: (underWay: () => boolean) => void) => void) => void): void}
 }
 
 const LOG_TAG = "[InsideTheTrack]"
 
-// Layout, in cm, relative to the wearer's head at Lens start.
-const COVER_DISTANCE = 45
-const COVER_BELOW_EYE = 15
-const COVER_SIZE = 14
-const COVER_THICKNESS = 1
-// Turned to the wearer's left so the cover's collider never sits in front of the
-// Spotify panel straight ahead; the reset button goes on the outer (left) side.
-const GROUP_YAW_LEFT_DEG = 40
-const RESET_OFFSET_SIDE = 22
-const RESET_SIZE = 6
+// The cover, in cm, relative to the wearer's head.
+const CARD_SIZE = 14
+const CARD_DISTANCE = 45
+const CARD_BELOW_EYE = 8
+// While the room is open the cover waits lower: its hint and its top edge stay at
+// the bottom of the view, to pinch or click, and the rest is a glance down.
+const CARD_BELOW_EYE_INSIDE = 18
+const HOVER_SCALE = 1.05
+// What is left on the phone while the picture is out.
+const GHOST_GLOW = 0.2
+const GLOW_RATE = 5 // 1/s
 
-const CARRY_DIAMETER = 8
-const CARRY_FOLLOW_RATE = 20 // 1/s, exponential catch-up toward the pinch point
-const DROP_DISC_DIAMETER = 16
-const DROP_DISC_THICKNESS = 1.5
-const DROP_POST_HEIGHT = 10
+// The controls ride under the cover, shrunk to fit the view at arm's length.
+const CONTROLS_DROP = 14
+const CONTROLS_SCALE = 0.55
 
+// The cover re-places itself when the wearer has left it behind for this long.
+const STRAY_FAR = 90
+const STRAY_NEAR = 22
+const STRAY_ANGLE_DEG = 50
+const STRAY_PATIENCE_S = 1.2
+const GLIDE_S = 0.6
+
+const CARRY_FOLLOW_RATE = 20 // 1/s, the cloud's catch-up toward the pinch point
+// Let go with the hand less than this far from where it pinched, and the picture
+// goes back on the cover: a tap, wherever on the cover or from however far, opens nothing.
+const MIN_PULL = 7
 // A trigger or hand that stays lost this long while carrying is a cancel, not a release.
 const LOST_TRIGGER_GRACE_S = 0.3
 const LOST_HAND_GRACE_S = 0.5
 
-const HOVER_SCALE = 1.06
+const LIFT_S = 0.45
+const RETURN_S = 0.5
+const RETURN_STAGGER_S = 0.15
+const BURST_S = 2.4
+const BURST_STAGGER_S = 0.6
+const HERO_DELAY_S = 0.15
+const HERO_GROW_S = 2.4
+const WALLS_AT_S = 1.4
+const WALL_STEP_S = 0.14
+const WALL_GROW_S = 0.7
+const OPEN_S = 2.8
+const CLOSE_WALLS_S = 0.35
+const CLOSE_HERO_S = 0.9
+const CLOSE_DUST_S = 1.0
+const CLOSE_STAGGER_S = 0.35
+const CLOSE_S = 1.4
 
-// Throw at the glasses: speed toward the head at release, or a release close to the face.
-const THROW_MIN_SPEED = 50 // cm/s along the direction to the head
-const THROW_MAX_ANGLE_DEG = 50 // between the hand's motion and the direction to the head
-const THROW_NEAR_HEAD = 22 // cm: opening the fingers this close to the eyes also counts
-const VELOCITY_SMOOTH_RATE = 25 // 1/s, smoothing of the hand velocity
+// The spatial cover is 100 cm tall at scale 1 (its Frame Height), so its scale is its size in metres.
+const HERO_UNIT = 100
+const HERO_BELOW_EYE = 4
+const HERO_HIDDEN_SCALE = 0.001
+// The room is six walls: the cover in depth, and five mosaics of it. This is how
+// far the middle of a wall is from the centre, as a part of its width.
+const ROOM_SIDES = 6
+const WALL_REACH = 0.5 / Math.tan(Math.PI / ROOM_SIDES)
+// A mosaic wall is the cover again in loose tiles, each one colour of it, of mixed
+// sizes, with the room showing between them. They stay dim: the cover in depth is
+// the picture, they are its light.
+const WALL_TILES = 18
+const WALL_TILE_FILL = 0.92 // of a tile's cell, for the biggest tiles
+const WALL_TILE_SHRINK = 0.6 // the smallest tiles are this much smaller
+const WALL_TILE_SAMPLE = 0.15 // of a tile's cell: the patch of the picture it shows
+const WALL_GLOW = 0.5
+const CAPTION_NEARER = 30
+const CAPTION_RISE = 0.2 // of its distance: about 11 degrees above the eye line
+const CAPTION_FADE_AT_S = 1.6
+const CAPTION_FADE_S = 0.8
 
-const COVER_COLOR = new vec4(1.0, 0.55, 0.1, 1)
-const COVER_ART_COLOR = new vec4(1.0, 0.85, 0.2, 1)
-const CARRY_COLOR = new vec4(1.0, 0.65, 0.15, 1)
-const DROP_COLOR = new vec4(1.0, 0.8, 0.25, 1)
-const RESET_COLOR = new vec4(0.95, 0.25, 0.3, 1)
+// The bees leave the picture once it has grown most of the way. There are enough of
+// them that one or two are in the glasses' narrow view wherever the wearer looks.
+const BEES_AT_S = 1.2
+const BEE_COUNT = 20
+
+const POLL_S = 4
+// Wait this long for Spotify's cover before giving the bundled one its depth.
+const FIRST_COVER_WAIT_S = 3
+// Depth usually arrives in about ten seconds, and the service refuses a request now
+// and then. A request that is not under way for this long, or unanswered for longer,
+// is made again. One made while an earlier cover may still be in the works waits
+// its turn behind it, so it is given longer.
+const DEPTH_STALL_S = 3
+const DEPTH_STALL_BUSY_S = 15
+const DEPTH_PATIENCE_S = 30
+const DEPTH_RETRIES = 4
+
+const HINT_READY = "Pinch the cover and pull it out"
+const HINT_CARRYING = "Open your fingers to let it out"
+const HINT_INSIDE = "Pinch here to put it back"
+
+// Taking a song in from the world and letting it out again. The gestures themselves,
+// with their distances and times, are in HandReach.
+// The pieces go into the glasses, and come out of them, at this point before the eyes.
+const GLASSES_AHEAD = 6 // cm
+const GLASSES_BELOW = 2
+// The pieces fly from a cover across the room to the fist: a longer trip than off the card.
+const TAKE_LIFT_S = 0.7
+const INTO_GLASSES_S = 0.5
+const INTO_GLASSES_STAGGER_S = 0.2
+// For a while after a take-in, Spotify may still report the song before it: its cover
+// does not replace the one just taken.
+const TAKEN_COVER_HOLD_S = 8
+// A song not named this long after the grab is given up.
+const SONG_PATIENCE_S = 15
+const SAY_S = 4
+
+const HINT_TAKING = "Bring it all the way to your eyes"
+const HINT_LETTING = "Push it out, then open your hand"
+const REACH_TAKE = "Or make a fist at a cover you see\nand pull it to your eyes"
+const REACH_LET = "Make a fist in front of your eyes\nand push it out"
+const REACH_FINDING = "Finding the song..."
+const TAKE_IN_DROPPED: Record<ReachEnd, string> = {
+  [ReachEnd.Done]: "",
+  [ReachEnd.Opened]: "Keep your fist closed to your eyes",
+  [ReachEnd.Lost]: "Keep your hand in view",
+  [ReachEnd.Slow]: "Pull it to your eyes in one move",
+}
+const LET_OUT_DROPPED: Record<ReachEnd, string> = {
+  [ReachEnd.Done]: "",
+  [ReachEnd.Opened]: "Push it out further, then open your hand",
+  [ReachEnd.Lost]: "Keep your hand in view",
+  [ReachEnd.Slow]: "Push it out in one move",
+}
 
 @component
 export class InsideTheTrackInteraction extends BaseScriptComponent {
-  private material: Material | null = null
+  @input
+  @allowUndefined
+  @hint("Unlit material with a base texture; the cover, its dust and the walls are copies of it. Not set: CoverUnlit, from this folder.")
+  coverMaterial: Material
 
-  private cover: SceneObject
-  private coverInteractable: Interactable
-  private carryCloud: SceneObject
-  private releaseBase: SceneObject
-  private resetButton: SceneObject
-  private resetInteractable: Interactable
+  @input
+  @allowUndefined
+  @hint("Shown until Spotify answers, and whenever nothing is playing. Not set: the Spotify folder's AlbumCover.")
+  fallbackCover: Texture
 
-  private state = CarryState.Ready
+  @input
+  @allowUndefined
+  @hint("Reports what is playing and starts the music. Not set: the SpotifyController in the scene. Without one the bundled cover is used.")
+  spotify: SpotifyController
+
+  @input
+  @allowUndefined
+  @hint("Snap's Spatial Image component. Not set: the one in the scene. Without one the cover stays flat.")
+  spatialImage: ScriptComponent
+
+  @input
+  @allowUndefined
+  @hint("Stays under the cover, within reach. Not set: the SpotifyPanel in the scene.")
+  controls: SceneObject
+
+  @input
+  @hint("Height of the room, in cm. Taller than the view, so the wearer is inside it.")
+  worldHeight: number = 170
+
+  @input
+  @hint("The cover breaks into this many pieces per side.")
+  tilesPerSide: number = 20
+
+  @input
+  @allowUndefined
+  @hint("The bees cut out of the Flower Boy cover, side by side. Not set: FlowerBoyBees, from this folder.")
+  beeSprites: Texture
+
+  @input
+  @hint("The bees fly for this album, and for the bundled cover, which is its cover.")
+  beeAlbum: string = "Flower Boy"
+
+  @input
+  @allowUndefined
+  @hint("A cover across the room, to grab with a fist (StandInCover). Not set: the one in the scene, or a new one.")
+  standInCover: StandInCover
+
+  private internetModule: InternetModule = require("LensStudio:InternetModule")
+  private remoteMediaModule: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
+
+  private camT: Transform
+  private deck: SceneObject
+  private deckT: Transform
+  private card: SceneObject
+  private cardInteractable: Interactable
+  private cardMat: Material
+  private dustMat: Material
+  private heroMat: Material
+  private wallMat: Material
+  private hint: Text
+  private dust: CoverDust
+  private hero: SceneObject
+  private heroT: Transform
+  private heroFlat: SceneObject
+  private walls: Transform[] = []
+  private spatial: SpatialImageComponent | null = null
+  private caption: Text
+  private captionT: Transform
+
+  private stage = Stage.Ready
+  private stageTime = 0
+  private hovered = false
+  private cardGlow = 1
+  private shownGlow = -1
+
   private grabId = 0
-  private grabInteractor: Interactor | null = null
-  private grabDistance = COVER_DISTANCE
+  private grabber: Interactor | null = null
+  private grabDistance = CARD_DISTANCE
   private carryPos = vec3.zero()
+  private pinchedAt: vec3 | null = null // where the hand was when the carry began
+  private handAt: vec3 | null = null // where it is now
   private lostTriggerTime = 0
   private lostHandTime = 0
-  private camera: Camera | null = null
-  private lastRawTarget: vec3 | null = null
-  private velocity = vec3.zero()
 
-  /** Fired when the cover is pinched (Ready -> Carrying). */
-  public onGrabbed: (() => void) | null = null
-  /** Fired once per grab on release, with the drop point, hand velocity (cm/s) and whether it was a throw at the glasses. */
-  public onReleased: ((position: vec3, velocity: vec3, thrownAtWearer: boolean) => void) | null = null
-  /** Fired when a carry is canceled (Carrying -> Ready). */
-  public onCanceled: (() => void) | null = null
-  /** Fired when reset() runs (the reset button, or from code). */
-  public onReset: (() => void) | null = null
-  /** Show the drop disc where the cover was released. */
-  public showDropMarker = true
+  private roomPos = vec3.zero()
+  private roomReach = 0
+  private heroFromPos = vec3.zero()
+  private heroToPos = vec3.zero()
+  private heroScale = 1
+  private wallWidth = 0
+  private frameOffset = -HERO_UNIT
+  private spatialScale = 1 // the Spatial Image's size under the hero: HERO_UNIT over its Frame Height
 
-  /** The pinchable cover card (its colliders stay active even if its visuals are hidden). */
-  get coverObject(): SceneObject {
-    return this.cover
+  private strayTime = 0
+  private glide = 1
+  private glideFromPos = vec3.zero()
+  private glideFromRot = quat.quatIdentity()
+  private glideToPos = vec3.zero()
+  private glideToRot = quat.quatIdentity()
+
+  private cover: Texture
+  private coverUrl = ""
+  private album = "" // of the picture that is showing, as Spotify names it
+  private bundled = true // the picture that is showing is the bundled one
+  private bees: CoverBees | null = null
+  private depthPending = true
+  private depthWait = -1 // seconds since depth was asked for; -1 when not waiting
+  private depthTries = 0
+  private depthStall = 0
+  private depthStallLimit = DEPTH_STALL_S
+  private depthAskedAt = -DEPTH_STALL_BUSY_S
+  private depthUnderWay: (() => boolean) | null = null
+  private playing = false
+  private startedMusic = false
+  private pollIn = 0
+  private clock = 0
+
+  // Reaching past the card: null until a song source is wired.
+  private source: SongSource | null = null
+  private reach: HandReach | null = null
+  private reachHint: Text
+  private away: CoverSpot | null = null // the cover out in the world whose pieces are out
+  private song: {id: number; at: number; answer: SongAnswer | null; landed: boolean} | null = null
+  private songId = 0
+  private tookIn = false
+  private holdCoverUntil = -1
+  private sayText = ""
+  private sayTime = 0
+
+  /** The stage the Lens is in, by its name in the list above. */
+  get stageName(): string {
+    return this.stage
   }
 
-  /** The object that follows the pinch while carrying. */
-  get carryObject(): SceneObject {
-    return this.carryCloud
+  /** The album of the picture that is showing, as Spotify or the song source names it. */
+  get albumName(): string {
+    return this.album
+  }
+
+  /** The line above the card's hint: how to reach past the card, or how that went. */
+  get reachWords(): string {
+    return this.reachHint.text
   }
 
   onAwake(): void {
-    this.material = loadSharedMaterial()
-    this.cover = this.buildCover()
-    this.coverInteractable = this.addInteractable(this.cover, new vec3(COVER_SIZE, COVER_SIZE, 3))
-    this.carryCloud = this.createShape("CarryCloud", this.sceneObject, buildSphere, CARRY_DIAMETER, CARRY_COLOR)
-    this.releaseBase = this.buildReleaseBase()
-    this.resetButton = this.createShape("ResetButton", this.sceneObject, buildBox, RESET_SIZE, RESET_COLOR)
-    this.resetInteractable = this.addInteractable(this.resetButton, new vec3(RESET_SIZE, RESET_SIZE, RESET_SIZE))
+    // A scene sync can clear a script's inputs: what is not set is loaded from here.
+    this.coverMaterial = this.coverMaterial ?? (requireAsset("../Materials/CoverUnlit.mat") as Material)
+    this.fallbackCover = this.fallbackCover ?? (requireAsset("../../Spotify/Textures/AlbumCover.jpg") as Texture)
+    this.beeSprites = this.beeSprites ?? (requireAsset("../Textures/FlowerBoyBees.png") as Texture)
 
-    this.carryCloud.enabled = false
-    this.releaseBase.enabled = false
-    this.resetButton.enabled = false
+    this.cardMat = this.coverMaterial.clone()
+    this.dustMat = this.coverMaterial.clone()
+    this.heroMat = this.coverMaterial.clone()
+    this.wallMat = this.coverMaterial.clone()
+    this.wallMat.mainPass.baseColor = new vec4(WALL_GLOW, WALL_GLOW, WALL_GLOW, 1)
 
-    // IK subscriptions must bind in OnStartEvent, not onAwake.
+    const quad = unitQuad()
+    this.deck = this.child("CoverDeck", this.sceneObject)
+    this.deckT = this.deck.getTransform()
+    this.card = this.child("CoverCard", this.deck)
+    const face = this.quad("CoverFace", this.card, quad, this.cardMat)
+    face.getTransform().setLocalScale(new vec3(CARD_SIZE, CARD_SIZE, 1))
+    this.cardInteractable = addInteractable(this.card, new vec3(CARD_SIZE, CARD_SIZE, 3))
+
+    this.hint = this.text("CoverHint", this.deck, 30)
+    this.hint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + 2.2, 0))
+    this.hint.text = HINT_READY
+    this.reachHint = this.text("ReachHint", this.deck, 22)
+    this.reachHint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + 5.5, 0)) // two lines, above the hint
+
+    this.dust = new CoverDust(this.sceneObject, this.dustMat, this.tilesPerSide, CARD_SIZE)
+
+    this.hero = this.child("TrackWorld", this.sceneObject)
+    this.heroT = this.hero.getTransform()
+    this.heroFlat = this.quad("FlatCover", this.hero, quad, this.heroMat)
+    const room = this.child("TrackRoom", this.sceneObject)
+    const mosaic = tiledSquare(WALL_TILES, WALL_TILE_FILL, WALL_TILE_SHRINK, WALL_TILE_SAMPLE)
+    for (let i = 1; i < ROOM_SIDES; i++) {
+      const wall = this.quad(`Wall${i}`, room, mosaic, this.wallMat)
+      wall.enabled = false
+      this.walls.push(wall.getTransform())
+    }
+    this.caption = this.text("TrackCaption", this.sceneObject, 80)
+    this.captionT = this.caption.getTransform()
+    this.setCaptionAlpha(0)
+
+    this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT)
+    this.showCover(this.fallbackCover, "")
+
+    // IK subscriptions and the camera are ready from OnStartEvent on, not in onAwake.
     this.createEvent("OnStartEvent").bind(() => this.onStart())
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
   }
 
   private onStart(): void {
-    this.placeInFrontOfWearer()
+    this.camT = WorldCameraFinderProvider.getInstance().getTransform()
+    this.findUnwired()
 
-    this.coverInteractable.onHoverEnter.add(() => this.setCoverHover(true))
-    this.coverInteractable.onHoverExit.add(() => this.setCoverHover(false))
-    this.coverInteractable.onTriggerStart.add((e) => this.onGrab(e))
-    this.coverInteractable.onTriggerEnd.add((e) => this.onRelease(e, true))
-    this.coverInteractable.onTriggerEndOutside.add((e) => this.onRelease(e, false))
-    this.coverInteractable.onTriggerCanceled.add((e) => this.onIkCancel(e))
-    this.resetInteractable.onTriggerEnd.add(() => this.reset())
+    if (this.spatialImage) {
+      this.spatial = this.spatialImage as SpatialImageComponent
+      const spatialObject = this.spatial.getSceneObject()
+      this.takeOver(spatialObject)
+      // The hero's sizes count the picture as HERO_UNIT tall, whatever Frame Height the scene sets.
+      this.spatialScale = HERO_UNIT / Math.max(1, this.spatial.frameHeight)
+      const spatialT = spatialObject.getTransform()
+      spatialObject.setParent(this.hero)
+      spatialT.setLocalPosition(vec3.zero())
+      spatialT.setLocalRotation(quat.quatIdentity())
+      spatialT.setLocalScale(new vec3(this.spatialScale, this.spatialScale, this.spatialScale))
+      this.spatial.onLoaded.add((status) => this.onDepth(status))
+      this.spatial.onLoadingStart.add((give) => give((underWay) => (this.depthUnderWay = underWay)))
+    }
+    if (this.controls) {
+      this.controls.setParent(this.deck)
+      const t = this.controls.getTransform()
+      t.setLocalPosition(new vec3(0, -CONTROLS_DROP, 0))
+      t.setLocalRotation(quat.quatIdentity())
+      t.setLocalScale(new vec3(CONTROLS_SCALE, CONTROLS_SCALE, CONTROLS_SCALE))
+    }
+    if (this.spotify) {
+      this.spotify.onNowPlaying = (title, artist, playing, url, album) =>
+        this.onTrack(title, artist, playing, url, album)
+    }
+    this.source = this.standInCover
+    this.source.activate()
+    this.reach = new HandReach()
 
-    const p = this.cover.getTransform().getWorldPosition()
-    print(`${LOG_TAG} Ready: cover at ${fmt(p)}. Pinch the cover, carry, open fingers to drop.`)
+    this.placeDeck(true)
+    this.hideHero()
+
+    this.cardInteractable.onHoverEnter.add(() => this.setHover(true))
+    this.cardInteractable.onHoverExit.add(() => this.setHover(false))
+    this.cardInteractable.onTriggerStart.add((e) => this.onPinch(e))
+    this.cardInteractable.onTriggerEnd.add((e) => this.onLetGo(e))
+    this.cardInteractable.onTriggerEndOutside.add((e) => this.onLetGo(e))
+    this.cardInteractable.onTriggerCanceled.add((e) => this.onPinchLost(e))
+
+    print(`${LOG_TAG} Ready: cover at ${fmt(this.deckT.getWorldPosition())}`)
   }
 
-  // ---------------------------------------------------------------- state machine
+  // ---------------------------------------------------------------- stages
 
-  private onGrab(e: InteractorEvent): void {
-    if (this.state !== CarryState.Ready) {
-      print(`${LOG_TAG} Ignored grab: state is ${this.state}`)
+  private onPinch(e: InteractorEvent): void {
+    if (this.stage === Stage.Inside) {
+      this.close()
       return
     }
-    const interactor = e.interactor
-    const coverPos = this.cover.getTransform().getWorldPosition()
+    if (this.stage !== Stage.Ready) {
+      print(`${LOG_TAG} Ignored pinch while ${this.stage}`)
+      return
+    }
+    const cardPos = this.deckT.getWorldPosition()
     this.grabId++
-    this.grabInteractor = interactor
-    this.grabDistance = interactor.startPoint ? interactor.startPoint.distance(coverPos) : COVER_DISTANCE
-    this.carryPos = coverPos
+    this.grabber = e.interactor
+    this.grabDistance = e.interactor.startPoint ? e.interactor.startPoint.distance(cardPos) : CARD_DISTANCE
+    this.carryPos = cardPos
+    this.pinchedAt = null
+    this.handAt = null
     this.lostTriggerTime = 0
     this.lostHandTime = 0
-    this.lastRawTarget = null
-    this.velocity = vec3.zero()
-    this.setCoverHover(false)
 
-    this.carryCloud.getTransform().setWorldPosition(this.carryPos)
-    this.carryCloud.enabled = true
-    this.state = CarryState.Carrying
-    print(`${LOG_TAG} Grab #${this.grabId} by ${inputName(interactor)}: Carrying`)
-    if (this.onGrabbed) {
-      this.onGrabbed()
-    }
+    // The tiles take the picture's place on the card, then leave it.
+    this.dust.snapToCard(this.dustFrame())
+    this.dust.visible = true
+    this.dust.begin(DustPlace.Cloud, LIFT_S, 0.2)
+    this.cardGlow = 0
+    this.hint.text = HINT_CARRYING
+    this.setStage(Stage.Carrying, `pinch #${this.grabId}, ${inputName(e.interactor)}`)
   }
 
-  private onRelease(e: InteractorEvent, endedInside: boolean): void {
-    if (this.state !== CarryState.Carrying || e.interactor !== this.grabInteractor) {
-      print(`${LOG_TAG} Ignored release: state is ${this.state}`)
+  private onLetGo(e: InteractorEvent): void {
+    if (this.stage !== Stage.Carrying || e.interactor !== this.grabber) {
       return
     }
-    // Freeze the last valid world pose into the independent ReleaseBase root.
-    const dropPos = this.carryPos
-    const thrown = this.isThrowAtWearer(e.interactor, dropPos)
-    const baseT = this.releaseBase.getTransform()
-    baseT.setWorldPosition(dropPos)
-    baseT.setWorldRotation(this.yawFacingWearer(dropPos))
-    this.releaseBase.enabled = this.showDropMarker
-    this.carryCloud.enabled = false
-    this.resetButton.enabled = true
-    this.grabInteractor = null
-    this.state = CarryState.Released
-    const where = endedInside ? "on the cover" : "outside the cover"
-    const kind = thrown ? "thrown at the glasses" : "dropped"
-    print(`${LOG_TAG} Release #${this.grabId} (${where}, ${kind}, ${this.velocity.length.toFixed(0)} cm/s) at ${fmt(dropPos)}: Released`)
-    if (this.onReleased) {
-      this.onReleased(dropPos, this.velocity, thrown)
+    const pulled = this.pinchedAt && this.handAt ? this.handAt.distance(this.pinchedAt) : 0
+    if (pulled < MIN_PULL) {
+      this.sendHome(`let go ${pulled.toFixed(0)} cm from where it was pinched`)
+    } else {
+      this.open()
     }
   }
 
-  /** A flick toward the head, or opening the fingers right at the face. Mouse / ray: always. */
-  private isThrowAtWearer(interactor: Interactor, dropPos: vec3): boolean {
-    if (!handFor(interactor)) {
-      return true
+  private onPinchLost(e: InteractorEvent): void {
+    if (this.stage === Stage.Carrying && e.interactor === this.grabber) {
+      this.sendHome("pinch canceled")
     }
-    if (!this.camera) {
+  }
+
+  /** The cloud goes back on the cover; nothing opens. */
+  private sendHome(reason: string): void {
+    this.grabber = null
+    this.dust.begin(DustPlace.Card, RETURN_S, RETURN_STAGGER_S)
+    this.hint.text = ""
+    this.setStage(Stage.Returning, reason)
+  }
+
+  private open(): void {
+    const head = this.camT.getWorldPosition()
+    const drop = this.carryPos
+    let out = flat(drop.sub(head))
+    if (out.length < 8) {
+      out = flat(this.camT.back) // a camera looks down its local -Z
+    }
+    out = out.normalize()
+
+    // Frozen here: nothing below follows the hand, the head or the cover again.
+    this.grabber = null
+    const centre = new vec3(head.x, head.y - HERO_BELOW_EYE, head.z)
+    this.heroScale = this.worldHeight / HERO_UNIT
+    this.wallWidth = (this.worldHeight * this.cover.getWidth()) / Math.max(1, this.cover.getHeight())
+    const reach = this.wallWidth * WALL_REACH
+    this.roomPos = head
+    this.roomReach = reach * 0.95
+    this.heroFromPos = drop
+    this.heroToPos = centre.add(out.uniformScale(reach))
+    this.heroT.setWorldRotation(facingBack(out))
+
+    // The other walls go round from the cover. Every second one is mirrored, so the
+    // picture runs on across each corner.
+    for (let i = 0; i < this.walls.length; i++) {
+      const side = i + 1
+      const dir = quat.angleAxis((side * 2 * Math.PI) / ROOM_SIDES, vec3.up()).multiplyVec3(out)
+      const wall = this.walls[i]
+      wall.setWorldPosition(centre.add(dir.uniformScale(reach)))
+      wall.setWorldRotation(facingBack(dir))
+      wall.getSceneObject().enabled = false
+    }
+
+    const captionDistance = reach - CAPTION_NEARER
+    this.captionT.setWorldPosition(
+      new vec3(
+        head.x + out.x * captionDistance,
+        head.y + captionDistance * CAPTION_RISE,
+        head.z + out.z * captionDistance,
+      ),
+    )
+    this.captionT.setWorldRotation(facingBack(out))
+
+    this.dust.begin(DustPlace.Room, BURST_S, BURST_STAGGER_S)
+    this.hint.text = ""
+    this.startMusic()
+    this.setStage(Stage.Opening, `dropped at ${fmt(drop)}`)
+    this.placeDeck(false)
+    this.updateOpening()
+  }
+
+  private close(): void {
+    this.dust.begin(DustPlace.Card, CLOSE_DUST_S, CLOSE_STAGGER_S)
+    this.heroFromPos = this.heroT.getWorldPosition()
+    this.hint.text = ""
+    this.stopMusic()
+    this.setStage(Stage.Closing, "pinched the cover")
+    this.placeDeck(false)
+  }
+
+  private enterReady(): void {
+    this.dust.visible = false
+    if (this.bees) {
+      this.bees.hide()
+    }
+    this.hideHero()
+    this.growWalls(() => 0)
+    this.setCaptionAlpha(0)
+    this.cardGlow = 1
+    this.hint.text = HINT_READY
+    if (this.away) {
+      this.away = null
+      this.dustMat.mainPass.baseTex = this.cover
+    }
+    if (this.source) {
+      this.source.setTaken(false)
+    }
+    this.setStage(Stage.Ready, "")
+  }
+
+  private setStage(stage: Stage, why: string): void {
+    this.stage = stage
+    this.stageTime = 0
+    this.applyHover()
+    print(`${LOG_TAG} ${stage}${why ? ": " + why : ""}`)
+  }
+
+  // ---------------------------------------------------------------- reaching past the card
+
+  private updateReach(reach: HandReach, dt: number): void {
+    const event = reach.update(dt, this.camT.getWorldPosition(), this.camT.back, (kind) => this.mayReach(kind))
+    if (event === null) {
+      return
+    }
+    if (event.type === "start") {
+      if (event.kind === Reach.TakeIn) {
+        this.takeIn(reach, event.palm)
+      } else {
+        this.letOut(event.palm)
+      }
+    } else if (event.type === "out") {
+      this.hint.text = event.out ? HINT_CARRYING : HINT_LETTING
+    } else if (event.kind === Reach.TakeIn) {
+      this.takeInEnded(event.end)
+    } else {
+      this.letOutEnded(event.end)
+    }
+  }
+
+  /** Whether a fist may start a gesture now. Only from Ready, so never during a pull on the card. */
+  private mayReach(kind: Reach): boolean {
+    if (this.stage !== Stage.Ready) {
       return false
     }
-    const toHead = this.camera.getSceneObject().getTransform().getWorldPosition().sub(dropPos)
-    if (toHead.length < THROW_NEAR_HEAD) {
-      return true
-    }
-    const dir = toHead.normalize()
-    const speedToHead = this.velocity.dot(dir)
-    const speed = this.velocity.length
-    if (speed < 0.001) {
+    if (kind === Reach.TakeIn && this.song !== null) {
+      this.say("Still finding the last song")
       return false
     }
-    const angle = Math.acos(Math.min(1, Math.max(-1, speedToHead / speed))) * MathUtils.RadToDeg
-    return speedToHead >= THROW_MIN_SPEED && angle <= THROW_MAX_ANGLE_DEG
+    return true
   }
 
-  private onIkCancel(e: InteractorEvent): void {
-    if (this.state === CarryState.Carrying && e.interactor === this.grabInteractor) {
-      this.cancelCarry("IK canceled")
+  /** The fist closed on a cover out in the world: its pieces come to the fist, and its song is looked for. */
+  private takeIn(reach: HandReach, palm: vec3): void {
+    const source = this.source
+    const spot = source ? source.spotAt(this.camT) : null
+    if (source === null || spot === null) {
+      reach.reset()
+      this.say("Look straight at the cover, then make a fist")
+      return
+    }
+    this.away = spot
+    source.setTaken(true)
+    this.dustMat.mainPass.baseTex = spot.picture
+    this.dust.snapToCard(this.dustFrame())
+    this.dust.visible = true
+    this.carryPos = palm
+    this.dust.begin(DustPlace.Cloud, TAKE_LIFT_S, 0.2)
+
+    // The song is looked for while the hand comes in, and played only if it arrives.
+    const id = ++this.songId
+    this.song = {id, at: this.clock, answer: null, landed: false}
+    findSong(source, this.spotify ?? null).then((answer) => {
+      if (this.song !== null && this.song.id === id) {
+        this.song.answer = answer
+      }
+    })
+    this.hint.text = HINT_TAKING
+    this.setStage(Stage.TakingIn, `cover at ${fmt(spot.position)}`)
+  }
+
+  private takeInEnded(end: ReachEnd): void {
+    this.hint.text = ""
+    if (end === ReachEnd.Done && this.song !== null) {
+      this.song.landed = true
+      if (this.song.answer === null) {
+        this.say(REACH_FINDING, SONG_PATIENCE_S)
+      }
+      this.dust.begin(DustPlace.Glasses, INTO_GLASSES_S, INTO_GLASSES_STAGGER_S)
+      this.setStage(Stage.IntoGlasses, "taken in")
+      return
+    }
+    // Dropped: the pieces go back to the cover out there, and the song is not played.
+    this.song = null
+    this.say(TAKE_IN_DROPPED[end])
+    this.dust.begin(DustPlace.Card, RETURN_S, RETURN_STAGGER_S)
+    this.setStage(Stage.Returning, `take-in dropped: ${end}`)
+  }
+
+  /** The fist closed in front of the eyes: the picture comes out of the glasses onto it. */
+  private letOut(palm: vec3): void {
+    this.dust.snapToGlasses(this.dustFrame())
+    this.dust.visible = true
+    this.carryPos = palm
+    this.dust.begin(DustPlace.Cloud, LIFT_S, 0.2)
+    this.hint.text = HINT_LETTING
+    this.setStage(Stage.LettingOut, "fist at the eyes")
+  }
+
+  private letOutEnded(end: ReachEnd): void {
+    if (end === ReachEnd.Done) {
+      this.open()
+      return
+    }
+    this.say(LET_OUT_DROPPED[end])
+    this.hint.text = ""
+    this.dust.begin(DustPlace.Glasses, INTO_GLASSES_S, INTO_GLASSES_STAGGER_S)
+    this.setStage(Stage.IntoGlasses, `let-out dropped: ${end}`)
+  }
+
+  /** The song taken in, once it has landed in the glasses and been found. */
+  private updateSong(): void {
+    const song = this.song
+    if (song === null || !song.landed) {
+      return
+    }
+    if (song.answer !== null) {
+      this.song = null
+      this.playFound(song.answer)
+    } else if (this.clock - song.at > SONG_PATIENCE_S) {
+      this.song = null
+      this.say("Couldn't name that song in time")
     }
   }
 
-  private cancelCarry(reason: string): void {
-    this.carryCloud.enabled = false
-    this.grabInteractor = null
-    this.state = CarryState.Ready
-    print(`${LOG_TAG} Canceled #${this.grabId} (${reason}): back to Ready, try again`)
-    if (this.onCanceled) {
-      this.onCanceled()
+  /**
+   * Shows the song's album on the card and plays it on the wearer's Spotify: on the
+   * phone or laptop signed in to it. The glasses get no audio from Spotify.
+   */
+  private playFound(answer: SongAnswer): void {
+    if (answer.ok === false) {
+      this.say(answer.message)
+      return
+    }
+    const s = answer.song
+    const name = s.artist ? `${s.title} by ${s.artist}` : s.title
+    this.tookIn = true
+    this.caption.text = s.artist ? `${s.title}\n${s.artist}` : s.title
+    if (s.imageUrl) {
+      this.holdCoverUntil = this.clock + TAKEN_COVER_HOLD_S
+      this.loadCover(s.imageUrl, s.album)
+    } else if (s.picture) {
+      this.showCover(s.picture, s.album)
+      this.requestDepth()
+    }
+    const spotify = this.spotify
+    if (!s.uri || !spotify) {
+      this.say(`${name}: sign in to Spotify to play it`)
+      return
+    }
+    this.say(`Playing ${name}`, SAY_S * 2)
+    print(`${LOG_TAG} Taken in: ${name} (${s.uri})`)
+    spotify.playUri(s.uri).then((ok) => {
+      if (ok) {
+        this.playing = true
+        this.startedMusic = false // the wearer asked for this song: putting the cover back leaves it on
+        this.pollIn = 1.5
+      } else {
+        this.say(`Found ${name}, but Spotify couldn't play it`)
+      }
+    })
+  }
+
+  private say(words: string, seconds: number = SAY_S): void {
+    this.sayText = words
+    this.sayTime = seconds
+  }
+
+  /** The instruction for the next gesture, unless there is news to show. */
+  private updateReachHint(dt: number): void {
+    this.sayTime -= dt
+    let words = ""
+    if (this.sayTime > 0) {
+      words = this.sayText
+    } else if (this.stage === Stage.Ready) {
+      words = this.tookIn ? REACH_LET : REACH_TAKE
+    }
+    if (this.reachHint.text !== words) {
+      this.reachHint.text = words
     }
   }
 
-  /** Back to Ready: hides the drop marker and reset button. Also fires onReset. */
-  reset(): void {
-    this.carryCloud.enabled = false
-    this.releaseBase.enabled = false
-    this.resetButton.enabled = false
-    this.grabInteractor = null
-    this.setCoverHover(false)
-    this.state = CarryState.Ready
-    print(`${LOG_TAG} Reset: Ready`)
-    if (this.onReset) {
-      this.onReset()
-    }
-  }
-
-  // ---------------------------------------------------------------- carry
+  // ---------------------------------------------------------------- frame
 
   private onUpdate(): void {
-    if (this.state !== CarryState.Carrying || this.grabInteractor === null) {
+    const dt = Math.min(getDeltaTime(), 0.05)
+    this.clock += dt
+    this.stageTime += dt
+    this.pollSpotify(dt)
+    this.watchDepth(dt)
+    this.keepDeckInReach(dt)
+    if (this.reach) {
+      this.updateReach(this.reach, dt)
+    }
+
+    switch (this.stage) {
+      case Stage.Carrying:
+        this.updateCarry(dt)
+        break
+      case Stage.Returning:
+        if (this.stageTime >= RETURN_S + RETURN_STAGGER_S) {
+          this.enterReady()
+        }
+        break
+      case Stage.Opening:
+        this.updateOpening()
+        if (this.stageTime >= OPEN_S) {
+          this.hint.text = HINT_INSIDE
+          this.setStage(Stage.Inside, "")
+        }
+        break
+      case Stage.Closing:
+        this.updateClosing()
+        if (this.stageTime >= CLOSE_S) {
+          this.enterReady()
+        }
+        break
+      case Stage.TakingIn:
+      case Stage.LettingOut:
+        if (this.reach) {
+          // The cloud rides on the fist, as it rides on the pinch when pulled off the card.
+          const k = 1 - Math.exp(-CARRY_FOLLOW_RATE * dt)
+          this.carryPos = vec3.lerp(this.carryPos, this.reach.palm, k)
+        }
+        break
+      case Stage.IntoGlasses:
+        if (this.stageTime >= INTO_GLASSES_S + INTO_GLASSES_STAGGER_S) {
+          this.enterReady()
+        }
+        break
+    }
+    if (this.reach) {
+      this.updateSong()
+      this.updateReachHint(dt)
+    }
+
+    this.updateGlow(dt)
+    if (this.dust.visible) {
+      this.dust.update(dt, this.dustFrame())
+    }
+    if (this.bees) {
+      const open = this.stage === Stage.Inside || (this.stage === Stage.Opening && this.stageTime >= BEES_AT_S)
+      this.bees.out = open && this.showsBeeCover
+      this.bees.update(dt, this.beeFrame())
+    }
+  }
+
+  private updateCarry(dt: number): void {
+    const interactor = this.grabber
+    if (interactor === null) {
       return
     }
-    const dt = getDeltaTime()
-    const interactor = this.grabInteractor
-
     // Watchdogs: a lost trigger or hand never becomes a release.
     this.lostTriggerTime = interactor.isTriggering ? 0 : this.lostTriggerTime + dt
     if (this.lostTriggerTime > LOST_TRIGGER_GRACE_S) {
-      this.cancelCarry("trigger lost")
+      this.sendHome("trigger lost")
       return
     }
     const hand = handFor(interactor)
     this.lostHandTime = hand && !hand.isTracked() ? this.lostHandTime + dt : 0
     if (this.lostHandTime > LOST_HAND_GRACE_S) {
-      this.cancelCarry("hand lost")
+      this.sendHome("hand lost")
       return
     }
-
     const target = this.carryTarget(interactor)
     if (target === null) {
       return // hold still for this frame; never drop on missing data
     }
-    // Hand velocity from the raw pinch point, smoothed, for throw detection on release.
-    if (this.lastRawTarget !== null && dt > 0) {
-      const raw = target.sub(this.lastRawTarget).uniformScale(1 / dt)
-      this.velocity = vec3.lerp(this.velocity, raw, 1 - Math.exp(-VELOCITY_SMOOTH_RATE * dt))
-    }
-    this.lastRawTarget = target
-    const t = 1 - Math.exp(-CARRY_FOLLOW_RATE * dt)
-    this.carryPos = vec3.lerp(this.carryPos, target, t)
-    this.carryCloud.getTransform().setWorldPosition(this.carryPos)
+    this.pinchedAt = this.pinchedAt ?? target
+    this.handAt = target
+    this.carryPos = vec3.lerp(this.carryPos, target, 1 - Math.exp(-CARRY_FOLLOW_RATE * dt))
   }
 
   /** Pinch midpoint for a hand; the interactor ray at the grab distance otherwise (mouse). */
@@ -305,128 +873,512 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     return start.add(dir.normalize().uniformScale(this.grabDistance))
   }
 
-  // ---------------------------------------------------------------- layout
+  private updateOpening(): void {
+    const k = easeOutCubic(unit((this.stageTime - HERO_DELAY_S) / HERO_GROW_S))
+    const small = CARD_SIZE / HERO_UNIT
+    this.poseHero(vec3.lerp(this.heroFromPos, this.heroToPos, k), small + (this.heroScale - small) * k)
+    this.focusHero()
+    // The walls rise in pairs, the nearest to the cover first, the one behind last.
+    this.growWalls((rank) => easeOutCubic(unit((this.stageTime - WALLS_AT_S - rank * WALL_STEP_S) / WALL_GROW_S)))
+    this.setCaptionAlpha(unit((this.stageTime - CAPTION_FADE_AT_S) / CAPTION_FADE_S))
+  }
 
-  private placeInFrontOfWearer(): void {
-    this.camera = findWorldCamera()
-    let eye = new vec3(0, 0, 0)
-    let forward = new vec3(0, 0, -1)
-    if (this.camera) {
-      const camT = this.camera.getSceneObject().getTransform()
-      eye = camT.getWorldPosition()
-      const back = camT.back // a camera looks down its local -Z
-      const flat = new vec3(back.x, 0, back.z)
-      if (flat.length > 0.001) {
-        forward = flat.normalize()
-      }
+  private updateClosing(): void {
+    const k = easeInOutCubic(unit(this.stageTime / CLOSE_HERO_S))
+    const small = CARD_SIZE / HERO_UNIT
+    if (k >= 1) {
+      this.hideHero()
     } else {
-      print(`${LOG_TAG} No tracked camera found; placing the cover at the origin view`)
+      const cardPos = this.deckT.getWorldPosition()
+      this.poseHero(vec3.lerp(this.heroFromPos, cardPos, k), this.heroScale + (small - this.heroScale) * k)
+      this.focusHero()
     }
-    forward = quat.angleAxis(GROUP_YAW_LEFT_DEG * MathUtils.DegToRad, vec3.up()).multiplyVec3(forward)
-    const right = forward.cross(vec3.up()).normalize()
-    const coverPos = eye.add(forward.uniformScale(COVER_DISTANCE)).add(new vec3(0, -COVER_BELOW_EYE, 0))
-    const facing = quat.lookAt(forward.uniformScale(-1), vec3.up()) // +Z toward the wearer
-
-    const coverT = this.cover.getTransform()
-    coverT.setWorldPosition(coverPos)
-    coverT.setWorldRotation(facing)
-
-    const resetT = this.resetButton.getTransform()
-    resetT.setWorldPosition(coverPos.add(right.uniformScale(-RESET_OFFSET_SIDE)))
-    resetT.setWorldRotation(facing)
+    this.growWalls(() => 1 - unit(this.stageTime / CLOSE_WALLS_S))
+    this.setCaptionAlpha(1 - unit(this.stageTime / 0.4))
   }
 
-  private yawFacingWearer(pos: vec3): quat {
-    if (!this.camera) {
-      return quat.quatIdentity()
-    }
-    const toEye = this.camera.getSceneObject().getTransform().getWorldPosition().sub(pos)
-    const flat = new vec3(toEye.x, 0, toEye.z)
-    return flat.length > 0.001 ? quat.lookAt(flat.normalize(), vec3.up()) : quat.quatIdentity()
+  private poseHero(position: vec3, scale: number): void {
+    this.heroT.setWorldPosition(position)
+    this.heroT.setWorldScale(new vec3(scale, scale, scale))
   }
 
-  private setCoverHover(hovered: boolean): void {
-    const s = hovered && this.state === CarryState.Ready ? HOVER_SCALE : 1
-    this.cover.getTransform().setLocalScale(new vec3(s, s, s))
+  /**
+   * The cover's depth is drawn as seen from one point. While the cover moves, that
+   * point is kept at the wearer's eye, so it reads as one picture. Once it has
+   * settled the point stays where it is, and moving the head shows the depth.
+   */
+  private focusHero(): void {
+    const distance = this.camT.getWorldPosition().distance(this.heroT.getWorldPosition())
+    this.frameOffset = -distance / (this.heroT.getWorldScale().x * this.spatialScale)
+    if (this.spatial) {
+      this.spatial.setFrameOffset(this.frameOffset)
+    }
+  }
+
+  /**
+   * The cover in depth stays enabled while hidden so its depth can load ahead of
+   * the pull: it waits as a speck behind the cover.
+   */
+  private hideHero(): void {
+    const behind = this.deckT.getWorldPosition().sub(this.deckT.forward.uniformScale(1))
+    this.poseHero(behind, HERO_HIDDEN_SCALE)
+  }
+
+  /** `grown` gives each wall's height, 0 to 1, from its rank: 0 beside the cover, 2 behind the wearer. */
+  private growWalls(grown: (rank: number) => number): void {
+    for (let i = 0; i < this.walls.length; i++) {
+      const side = i + 1
+      const g = grown(Math.min(side, ROOM_SIDES - side) - 1)
+      const wall = this.walls[i]
+      wall.getSceneObject().enabled = g > 0.001
+      const mirror = side % 2 === 1 ? -1 : 1
+      wall.setLocalScale(new vec3(mirror * this.wallWidth, this.worldHeight * g, 1))
+    }
+  }
+
+  private dustFrame(): DustFrame {
+    // While a cover out in the world is taken, its pieces' home is that cover, not the card.
+    const away = this.away
+    const eye = this.camT.getWorldPosition()
+    return {
+      cardPos: away ? away.position : this.deckT.getWorldPosition(),
+      cardRight: away ? away.right : this.deckT.right,
+      cardUp: away ? away.up : this.deckT.up,
+      cardScale: away ? away.size / CARD_SIZE : 1,
+      cloudPos: this.carryPos,
+      roomPos: this.roomPos,
+      roomReach: this.roomReach,
+      camRight: this.camT.right,
+      camUp: this.camT.up,
+      glassesPos: eye.add(this.camT.back.uniformScale(GLASSES_AHEAD)).sub(this.camT.up.uniformScale(GLASSES_BELOW)),
+    }
+  }
+
+  /** The bees' picture is the cover in depth, wherever it is and however big it has grown. */
+  private beeFrame(): BeeFrame {
+    const height = HERO_UNIT * this.heroT.getWorldScale().y
+    return {
+      centre: this.roomPos,
+      coverPos: this.heroT.getWorldPosition(),
+      coverRight: this.heroT.right,
+      coverUp: this.heroT.up,
+      coverWidth: (height * this.cover.getWidth()) / Math.max(1, this.cover.getHeight()),
+      coverHeight: height,
+      camRot: this.camT.getWorldRotation(),
+      camRight: this.camT.right,
+      camUp: this.camT.up,
+    }
+  }
+
+  /** Whether the picture that is showing is the one the bees come from. */
+  get showsBeeCover(): boolean {
+    const name = this.beeAlbum.trim().toLowerCase()
+    return this.bundled || (name.length > 0 && this.album.toLowerCase().indexOf(name) >= 0)
+  }
+
+  // ---------------------------------------------------------------- the cover on the phone
+
+  /** While the picture is out, a dim copy holds its place. */
+  private updateGlow(dt: number): void {
+    // The hand gestures take the picture from out in the world or the glasses, not from the card.
+    const untouched =
+      this.stage === Stage.Ready ||
+      this.stage === Stage.LettingOut ||
+      this.stage === Stage.IntoGlasses ||
+      this.away !== null
+    if (untouched) {
+      this.cardGlow = 1
+    } else {
+      const out = this.stage === Stage.Carrying || this.stage === Stage.Opening || this.stage === Stage.Inside
+      // On the way back the tiles land on a dark card, then the card takes over at full light.
+      const target = out ? GHOST_GLOW : 0
+      this.cardGlow += (target - this.cardGlow) * (1 - Math.exp(-GLOW_RATE * dt))
+    }
+    if (Math.abs(this.cardGlow - this.shownGlow) > 0.002) {
+      this.shownGlow = this.cardGlow
+      this.cardMat.mainPass.baseColor = new vec4(this.cardGlow, this.cardGlow, this.cardGlow, 1)
+    }
+  }
+
+  private setHover(hovered: boolean): void {
+    this.hovered = hovered
+    this.applyHover()
+  }
+
+  private applyHover(): void {
+    const pinchable = this.stage === Stage.Ready || this.stage === Stage.Inside
+    const s = this.hovered && pinchable ? HOVER_SCALE : 1
+    this.card.getTransform().setLocalScale(new vec3(s, s, s))
+  }
+
+  /**
+   * Where the cover belongs: in front of the wearer, a little below the eye line,
+   * and lower while the room is open.
+   */
+  private placeDeck(now: boolean): void {
+    const head = this.camT.getWorldPosition()
+    let look = flat(this.camT.back)
+    look = look.length > 0.001 ? look.normalize() : new vec3(0, 0, -1)
+    const open = this.stage === Stage.Opening || this.stage === Stage.Inside
+    this.glideToPos = new vec3(
+      head.x + look.x * CARD_DISTANCE,
+      head.y - (open ? CARD_BELOW_EYE_INSIDE : CARD_BELOW_EYE),
+      head.z + look.z * CARD_DISTANCE,
+    )
+    this.glideToRot = facingBack(look)
+    if (now) {
+      this.glide = 1
+      this.deckT.setWorldPosition(this.glideToPos)
+      this.deckT.setWorldRotation(this.glideToRot)
+    } else {
+      this.glide = 0
+      this.glideFromPos = this.deckT.getWorldPosition()
+      this.glideFromRot = this.deckT.getWorldRotation()
+    }
+  }
+
+  /**
+   * The cover stands in for the phone, so it comes along: when the wearer has walked
+   * away from it, or (before the pull) has looked away from it, it glides back in front.
+   */
+  private keepDeckInReach(dt: number): void {
+    if (this.glide < 1) {
+      this.glide = Math.min(1, this.glide + dt / GLIDE_S)
+      const k = easeInOutCubic(this.glide)
+      this.deckT.setWorldPosition(vec3.lerp(this.glideFromPos, this.glideToPos, k))
+      this.deckT.setWorldRotation(quat.slerp(this.glideFromRot, this.glideToRot, k))
+      return
+    }
+    if (this.stage !== Stage.Ready && this.stage !== Stage.Inside) {
+      this.strayTime = 0
+      return
+    }
+    const toDeck = flat(this.deckT.getWorldPosition().sub(this.camT.getWorldPosition()))
+    const distance = toDeck.length
+    let strayed = distance > STRAY_FAR || distance < STRAY_NEAR
+    if (!strayed && this.stage === Stage.Ready) {
+      const look = flat(this.camT.back)
+      strayed = look.length > 0.001 && look.angleTo(toDeck) * MathUtils.RadToDeg > STRAY_ANGLE_DEG
+    }
+    this.strayTime = strayed ? this.strayTime + dt : 0
+    if (this.strayTime > STRAY_PATIENCE_S) {
+      this.strayTime = 0
+      this.placeDeck(false)
+    }
+  }
+
+  // ---------------------------------------------------------------- the picture and the music
+
+  /** Puts a picture on the cover, the dust and the walls. `album` is its album's name, if known. */
+  private showCover(texture: Texture, album: string): void {
+    this.cover = texture
+    this.album = album
+    this.bundled = texture.isSame(this.fallbackCover)
+    this.cardMat.mainPass.baseTex = texture
+    if (this.away === null) {
+      this.dustMat.mainPass.baseTex = texture // while a cover out in the world is taken, the dust shows it
+    }
+    this.heroMat.mainPass.baseTex = texture
+    this.wallMat.mainPass.baseTex = texture
+    const aspect = texture.getWidth() / Math.max(1, texture.getHeight())
+    this.heroFlat.getTransform().setLocalScale(new vec3(HERO_UNIT * aspect, HERO_UNIT, 1))
+  }
+
+  /** Asks for the depth version of the picture now showing; the flat one stands in meanwhile. */
+  private requestDepth(): void {
+    this.depthPending = false
+    this.depthTries = 0
+    this.heroFlat.enabled = true
+    const busy = this.clock - this.depthAskedAt < DEPTH_STALL_BUSY_S
+    this.askForDepth(this.cover, busy ? DEPTH_STALL_BUSY_S : DEPTH_STALL_S)
+  }
+
+  private askForDepth(texture: Texture, stallLimit: number): void {
+    if (this.spatial) {
+      this.depthWait = 0
+      this.depthStall = 0
+      this.depthStallLimit = stallLimit
+      this.depthAskedAt = this.clock
+      this.spatial.setImage(texture)
+    }
+  }
+
+  /**
+   * A refused request ends without an answer, so the failure signals are a request
+   * that is no longer under way, and silence. The component skips a picture it was
+   * already given: a retry sends a copy.
+   */
+  private watchDepth(dt: number): void {
+    if (this.depthPending && (this.clock >= FIRST_COVER_WAIT_S || !this.spotify)) {
+      this.requestDepth()
+    }
+    if (this.depthWait < 0) {
+      return
+    }
+    this.depthWait += dt
+    const stalled = this.depthUnderWay !== null && !this.depthUnderWay()
+    this.depthStall = stalled ? this.depthStall + dt : 0
+    if (this.depthStall < this.depthStallLimit && this.depthWait < DEPTH_PATIENCE_S) {
+      return
+    }
+    if (this.depthTries >= DEPTH_RETRIES) {
+      this.depthWait = -1
+      print(`${LOG_TAG} No depth for this cover; it stays flat`)
+      return
+    }
+    this.depthTries++
+    print(`${LOG_TAG} No depth yet, asking again (${this.depthTries} of ${DEPTH_RETRIES})`)
+    this.askForDepth(ProceduralTextureProvider.createFromTexture(this.cover), DEPTH_STALL_S)
+  }
+
+  private onDepth(status: number): void {
+    if (status !== 1) {
+      print(`${LOG_TAG} Depth request failed (status ${status})`)
+      this.depthWait = DEPTH_PATIENCE_S // retry on the next frame, if any tries are left
+      return
+    }
+    this.depthWait = -1
+    this.heroFlat.enabled = false
+    this.spatial.setFrameOffset(this.frameOffset)
+    // The mesh is a small square that the shader blows up to the frame's size. Culled
+    // by its own bounds, the whole cover would vanish when its middle leaves the view.
+    const pass = this.spatial.material.mainPass
+    pass.frustumCullMode = FrustumCullMode.UserDefinedAABB
+    pass.frustumCullMin = new vec3(-100000, -100000, -100000)
+    pass.frustumCullMax = new vec3(100000, 100000, 100000)
+    print(`${LOG_TAG} Cover has depth`)
+  }
+
+  private onTrack(title: string, artist: string, playing: boolean, url: string, album: string): void {
+    if (this.clock < this.holdCoverUntil && url !== this.coverUrl) {
+      return // the song before the one just taken in, until Spotify catches up
+    }
+    this.playing = playing
+    this.caption.text = artist ? `${title}\n${artist}` : title
+    if (!url || url === this.coverUrl) {
+      return
+    }
+    print(`${LOG_TAG} Now playing: ${title} by ${artist}`)
+    this.loadCover(url, album)
+  }
+
+  private loadCover(url: string, album: string): void {
+    this.coverUrl = url
+    const resource = this.internetModule.makeResourceFromUrl(url)
+    this.remoteMediaModule.loadResourceAsImageTexture(
+      resource,
+      (texture) => {
+        if (url !== this.coverUrl) {
+          return // a newer track came in while this one was loading
+        }
+        this.showCover(texture, album)
+        this.requestDepth()
+      },
+      (error) => print(`${LOG_TAG} Cover download failed: ${error}`),
+    )
+  }
+
+  private pollSpotify(dt: number): void {
+    if (!this.spotify) {
+      return
+    }
+    this.pollIn -= dt
+    if (this.pollIn <= 0) {
+      this.pollIn = POLL_S
+      if (this.spotify.isLoggedIn()) {
+        this.spotify.refreshNowPlaying()
+      }
+    }
+  }
+
+  private startMusic(): void {
+    if (!this.spotify || !this.spotify.isLoggedIn()) {
+      return
+    }
+    this.startedMusic = !this.playing
+    if (this.startedMusic) {
+      this.spotify.play()
+    }
+    this.pollIn = 1.5 // see the track, and its cover, soon after it starts
+  }
+
+  /** Leaves the music as it was before the pull. */
+  private stopMusic(): void {
+    if (this.startedMusic && this.spotify) {
+      this.spotify.pause()
+      this.pollIn = 1.5
+    }
+    this.startedMusic = false
+  }
+
+  // ---------------------------------------------------------------- the scene around it
+
+  /** What the scene does not hand over is looked for in it; the stand-in cover is made if there is none. */
+  private findUnwired(): void {
+    this.spotify = this.spotify ?? findInScene((obj) => obj.getComponent(SpotifyController.getTypeName()))
+    this.spatialImage = this.spatialImage ?? findInScene(spatialImageOn)
+    if (!this.controls) {
+      const panel = findInScene((obj) => obj.getComponent(SpotifyPanel.getTypeName()))
+      this.controls = panel ? panel.getSceneObject() : null
+    }
+    this.standInCover =
+      this.standInCover ??
+      findInScene((obj) => obj.getComponent(StandInCover.getTypeName())) ??
+      this.child("StandInCover", this.sceneObject).createComponent(StandInCover.getTypeName())
+  }
+
+  /**
+   * The scene's other ways of showing the cover are switched off, so there is one
+   * cover and nothing else moves it: the script that sends Spotify's cover to the
+   * Spatial Image, the particle burst with its fly-in, and the flat picture the
+   * Spatial Image package draws while the depth is made (the card is that now).
+   */
+  private takeOver(spatialObject: SceneObject): void {
+    const feeder = findInScene((obj) => obj.getComponent(AlbumArtSpatializer.getTypeName()))
+    if (feeder) {
+      feeder.enabled = false
+    }
+    const burst = findInScene((obj) => obj.getComponent(CoverParticleTransition.getTypeName()))
+    if (burst) {
+      burst.getSceneObject().enabled = false
+    }
+    const flyIn = findInScene((obj) => obj.getComponent(SpatialImageImmersion.getTypeName()))
+    if (flyIn) {
+      flyIn.enabled = false
+    }
+    for (const script of spatialObject.getComponents("Component.ScriptComponent")) {
+      const flat = (script as ScriptComponent & {flatImage?: Image}).flatImage
+      if (flat) {
+        flat.getSceneObject().enabled = false
+      }
+    }
   }
 
   // ---------------------------------------------------------------- construction
 
-  private buildCover(): SceneObject {
-    const cover = this.createMesh("CoverCard", this.sceneObject, (d) =>
-      buildBox(d, [COVER_SIZE, COVER_SIZE, COVER_THICKNESS]),
-    COVER_COLOR)
-    // Asymmetric art detail on the wearer-facing (+Z) side.
-    const art = this.createMesh("CoverArt", cover, (d) => buildBox(d, [6, 6, 0.4]), COVER_ART_COLOR)
-    art.getTransform().setLocalPosition(new vec3(2.5, 2.5, COVER_THICKNESS / 2 + 0.2))
-    return cover
-  }
-
-  private buildReleaseBase(): SceneObject {
-    const base = this.createMesh("ReleaseBase", this.sceneObject, (d) =>
-      buildDisc(d, DROP_DISC_DIAMETER, DROP_DISC_THICKNESS),
-    DROP_COLOR)
-    const post = this.createMesh("DropPost", base, (d) => buildBox(d, [1.5, DROP_POST_HEIGHT, 1.5]), DROP_COLOR)
-    post.getTransform().setLocalPosition(new vec3(0, DROP_POST_HEIGHT / 2, 0))
-    return base
-  }
-
-  private createShape(
-    name: string,
-    parent: SceneObject,
-    build: (d: MeshData, size: number) => void,
-    size: number,
-    color: vec4,
-  ): SceneObject {
-    return this.createMesh(name, parent, (d) => build(d, size), color)
-  }
-
-  private createMesh(name: string, parent: SceneObject, build: (d: MeshData) => void, color: vec4): SceneObject {
+  private child(name: string, parent: SceneObject): SceneObject {
     const obj = global.scene.createSceneObject(name)
     obj.setParent(parent)
-    const data = new MeshData(color)
-    build(data)
-    const builder = new MeshBuilder([
-      {name: "position", components: 3},
-      {name: "normal", components: 3, normalized: true},
-      {name: "color", components: 4},
-    ])
-    builder.topology = MeshTopology.Triangles
-    builder.indexType = MeshIndexType.UInt16
-    builder.appendVerticesInterleaved(data.vertices)
-    builder.appendIndices(data.indices)
-    builder.updateMesh()
-    const rmv = obj.createComponent("Component.RenderMeshVisual")
-    rmv.mesh = builder.getMesh()
-    if (this.material) {
-      rmv.mainMaterial = this.material
-    }
     return obj
   }
 
-  /** Collider first, then the Interactable, so IK registers the collider with it. */
-  private addInteractable(obj: SceneObject, colliderSize: vec3): Interactable {
-    const collider = obj.createComponent("Physics.ColliderComponent")
-    const shape = Shape.createBoxShape()
-    shape.size = colliderSize
-    collider.shape = shape
-    collider.fitVisual = false
-    const interactable = obj.createComponent(Interactable.getTypeName())
-    interactable.targetingMode = 3 // Direct + Indirect
-    interactable.allowMultipleInteractors = false
-    return interactable
+  private quad(name: string, parent: SceneObject, mesh: RenderMesh, material: Material): SceneObject {
+    const obj = this.child(name, parent)
+    const visual = obj.createComponent("Component.RenderMeshVisual")
+    visual.mesh = mesh
+    visual.mainMaterial = material
+    return obj
   }
+
+  private text(name: string, parent: SceneObject, size: number): Text {
+    const text = this.child(name, parent).createComponent("Component.Text")
+    text.size = size
+    text.horizontalAlignment = HorizontalAlignment.Center
+    text.verticalAlignment = VerticalAlignment.Center
+    return text
+  }
+
+  private setCaptionAlpha(alpha: number): void {
+    this.caption.textFill.color = new vec4(1, 1, 1, alpha)
+    this.caption.getSceneObject().enabled = alpha > 0.01
+  }
+}
+
+/**
+ * Snap's Spatial Image component on this object, or null. It is a packed script with
+ * no class to ask for, so it is known by what it can do.
+ */
+function spatialImageOn(obj: SceneObject): ScriptComponent | null {
+  for (const script of obj.getComponents("Component.ScriptComponent")) {
+    const able = script as Partial<SpatialImageComponent>
+    if (typeof able.setImage === "function" && typeof able.setFrameOffset === "function" && able.onLoaded) {
+      return script
+    }
+  }
+  return null
 }
 
 // ------------------------------------------------------------------ helpers
 
-function loadSharedMaterial(): Material | null {
-  try {
-    return requireAsset("../Materials/VertexColorUnlit.mat") as Material
-  } catch (e) {
-    print(`${LOG_TAG} Could not load ../Materials/VertexColorUnlit.mat: ${e}`)
+/** The first thing `pick` finds on a scene object, going through the scene in hierarchy order; or null. */
+function findInScene<T>(pick: (obj: SceneObject) => T | null): T | null {
+  const visit = (obj: SceneObject): T | null => {
+    const here = pick(obj)
+    if (here) {
+      return here
+    }
+    for (let i = 0; i < obj.getChildrenCount(); i++) {
+      const found = visit(obj.getChild(i))
+      if (found) {
+        return found
+      }
+    }
     return null
   }
+  for (let i = 0; i < global.scene.getRootObjectsCount(); i++) {
+    const found = visit(global.scene.getRootObject(i))
+    if (found) {
+      return found
+    }
+  }
+  return null
+}
+
+/** Collider first, then the Interactable, so IK registers the collider with it. */
+function addInteractable(obj: SceneObject, colliderSize: vec3): Interactable {
+  const collider = obj.createComponent("Physics.ColliderComponent")
+  const shape = Shape.createBoxShape()
+  shape.size = colliderSize
+  collider.shape = shape
+  collider.fitVisual = false
+  const interactable = obj.createComponent(Interactable.getTypeName())
+  interactable.targetingMode = 3 // Direct + Indirect
+  interactable.allowMultipleInteractors = false
+  return interactable
+}
+
+/** A 1 x 1 square facing +Z, with the picture upright on it. */
+function unitQuad(): RenderMesh {
+  return tiledSquare(1, 1, 0, 1)
+}
+
+/**
+ * A 1 x 1 square facing +Z, cut into `tiles` x `tiles` cells. Each cell holds a tile
+ * that covers up to `fill` of it, less by up to `shrink` from tile to tile, and shows
+ * `sample` of its part of the picture, from the middle. At 1, 0 and 1 the tiles join
+ * into the whole picture.
+ */
+function tiledSquare(tiles: number, fill: number, shrink: number, sample: number): RenderMesh {
+  const verts: number[] = []
+  const indices: number[] = []
+  for (let cy = 0; cy < tiles; cy++) {
+    for (let cx = 0; cx < tiles; cx++) {
+      const u = (cx + 0.5) / tiles
+      const v = (cy + 0.5) / tiles
+      // The same mix of sizes on every wall, from the cell's place alone.
+      const mix = Math.abs(Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453) % 1
+      const h = (fill * (1 - shrink * mix)) / tiles / 2
+      const s = sample / tiles / 2
+      const base = verts.length / 5
+      verts.push(
+        u - 0.5 - h, v - 0.5 - h, 0, u - s, v - s,
+        u - 0.5 + h, v - 0.5 - h, 0, u + s, v - s,
+        u - 0.5 + h, v - 0.5 + h, 0, u + s, v + s,
+        u - 0.5 - h, v - 0.5 + h, 0, u - s, v + s,
+      )
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+  }
+  const builder = new MeshBuilder([
+    {name: "position", components: 3},
+    {name: "texture0", components: 2},
+  ])
+  builder.topology = MeshTopology.Triangles
+  builder.indexType = MeshIndexType.UInt16
+  builder.appendVerticesInterleaved(verts)
+  builder.appendIndices(indices)
+  builder.updateMesh()
+  return builder.getMesh()
 }
 
 function handFor(interactor: Interactor) {
@@ -443,178 +1395,28 @@ function inputName(interactor: Interactor): string {
   return InteractorInputType[interactor.inputType] ?? `input ${interactor.inputType}`
 }
 
-function findWorldCamera(): Camera | null {
-  let fallback: Camera | null = null
-  const visit = (obj: SceneObject): Camera | null => {
-    const cam = obj.getComponent("Component.Camera")
-    if (cam) {
-      if (obj.getComponent("Component.DeviceTracking")) {
-        return cam
-      }
-      fallback = fallback ?? cam
-    }
-    for (let i = 0; i < obj.getChildrenCount(); i++) {
-      const found = visit(obj.getChild(i))
-      if (found) {
-        return found
-      }
-    }
-    return null
-  }
-  for (let i = 0; i < global.scene.getRootObjectsCount(); i++) {
-    const found = visit(global.scene.getRootObject(i))
-    if (found) {
-      return found
-    }
-  }
-  return fallback
+/** The rotation of something standing along `out` from the wearer, its face (+Z) turned back to them. */
+function facingBack(out: vec3): quat {
+  return quat.lookAt(out.uniformScale(-1), vec3.up())
+}
+
+function flat(v: vec3): vec3 {
+  return new vec3(v.x, 0, v.z)
+}
+
+function unit(x: number): number {
+  return x < 0 ? 0 : x > 1 ? 1 : x
+}
+
+function easeOutCubic(u: number): number {
+  const inv = 1 - u
+  return 1 - inv * inv * inv
+}
+
+function easeInOutCubic(u: number): number {
+  return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2
 }
 
 function fmt(v: vec3): string {
   return `(${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)})`
-}
-
-// ------------------------------------------------------------------ meshes
-// Vertex-coloured meshes for the shared unlit material. A fixed directional shade is
-// baked into the colours so shapes read as 3D. Every triangle is CCW from outside.
-
-const LIGHT_DIR: Vec3Tuple = normalize([0.4, 0.8, 0.45])
-const AMBIENT = 0.45
-const DIFFUSE = 0.55
-
-class MeshData {
-  readonly vertices: number[] = []
-  readonly indices: number[] = []
-  private count = 0
-
-  constructor(private readonly base: vec4) {}
-
-  get vertexCount(): number {
-    return this.count
-  }
-
-  shade(n: Vec3Tuple): number[] {
-    const k = AMBIENT + DIFFUSE * Math.max(0, dot(n, LIGHT_DIR))
-    return [this.base.r * k, this.base.g * k, this.base.b * k, this.base.a]
-  }
-
-  addVertex(p: Vec3Tuple, n: Vec3Tuple, c: number[]): number {
-    this.vertices.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], c[3])
-    return this.count++
-  }
-
-  addTri(a: number, b: number, c: number): void {
-    this.indices.push(a, b, c)
-  }
-}
-
-/** Box centred on the origin; `size` is one edge length or [x, y, z] edge lengths. */
-function buildBox(d: MeshData, size: number | Vec3Tuple): void {
-  const [x, y, z] = typeof size === "number" ? [size / 2, size / 2, size / 2] : [size[0] / 2, size[1] / 2, size[2] / 2]
-  const face = (p0: Vec3Tuple, p1: Vec3Tuple, p2: Vec3Tuple, p3: Vec3Tuple, n: Vec3Tuple): void => {
-    const c = d.shade(n)
-    const i0 = d.addVertex(p0, n, c)
-    const i1 = d.addVertex(p1, n, c)
-    const i2 = d.addVertex(p2, n, c)
-    const i3 = d.addVertex(p3, n, c)
-    d.addTri(i0, i1, i2)
-    d.addTri(i0, i2, i3)
-  }
-  face([x, -y, -z], [x, y, -z], [x, y, z], [x, -y, z], [1, 0, 0])
-  face([-x, -y, z], [-x, y, z], [-x, y, -z], [-x, -y, -z], [-1, 0, 0])
-  face([-x, y, -z], [-x, y, z], [x, y, z], [x, y, -z], [0, 1, 0])
-  face([-x, -y, z], [-x, -y, -z], [x, -y, -z], [x, -y, z], [0, -1, 0])
-  face([-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z], [0, 0, 1])
-  face([x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z], [0, 0, -1])
-}
-
-/** Flat cylinder lying in the XZ plane (axis +Y). */
-function buildDisc(d: MeshData, diameter: number, thickness: number): void {
-  const r = diameter / 2
-  const hy = thickness / 2
-  const seg = 40
-  const rimStart = d.vertexCount
-  for (let i = 0; i <= seg; i++) {
-    const a = (i / seg) * Math.PI * 2
-    const n: Vec3Tuple = [Math.cos(a), 0, Math.sin(a)]
-    const c = d.shade(n)
-    d.addVertex([r * n[0], -hy, r * n[2]], n, c)
-    d.addVertex([r * n[0], hy, r * n[2]], n, c)
-  }
-  for (let i = 0; i < seg; i++) {
-    const b0 = rimStart + i * 2
-    d.addTri(b0, b0 + 1, b0 + 2)
-    d.addTri(b0 + 1, b0 + 3, b0 + 2)
-  }
-  for (const ny of [1, -1]) {
-    const n: Vec3Tuple = [0, ny, 0]
-    const c = d.shade(n)
-    const y = hy * ny
-    const center = d.addVertex([0, y, 0], n, c)
-    for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * Math.PI * 2
-      d.addVertex([r * Math.cos(a), y, r * Math.sin(a)], n, c)
-    }
-    for (let i = 0; i < seg; i++) {
-      const i0 = center + 1 + i
-      const i1 = center + 1 + ((i + 1) % seg)
-      if (ny > 0) {
-        d.addTri(center, i1, i0)
-      } else {
-        d.addTri(center, i0, i1)
-      }
-    }
-  }
-}
-
-/** Flat-shaded latitude/longitude sphere. */
-function buildSphere(d: MeshData, diameter: number): void {
-  const r = diameter / 2
-  const rings = 8
-  const segs = 12
-  const point = (i: number, j: number): Vec3Tuple => {
-    const theta = (i / rings) * Math.PI
-    const phi = (j / segs) * Math.PI * 2
-    return [r * Math.sin(theta) * Math.cos(phi), r * Math.cos(theta), r * Math.sin(theta) * Math.sin(phi)]
-  }
-  const tri = (a: Vec3Tuple, b: Vec3Tuple, c: Vec3Tuple): void => {
-    let n = normalize(cross(sub(b, a), sub(c, a)))
-    const centroid: Vec3Tuple = [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]]
-    if (dot(n, centroid) < 0) {
-      const tmp = b
-      b = c
-      c = tmp
-      n = [-n[0], -n[1], -n[2]]
-    }
-    const col = d.shade(n)
-    d.addTri(d.addVertex(a, n, col), d.addVertex(b, n, col), d.addVertex(c, n, col))
-  }
-  for (let i = 0; i < rings; i++) {
-    for (let j = 0; j < segs; j++) {
-      const a = point(i, j)
-      const b = point(i + 1, j)
-      const c = point(i, j + 1)
-      const e = point(i + 1, j + 1)
-      if (i > 0) {
-        tri(a, c, b)
-      }
-      if (i < rings - 1) {
-        tri(c, e, b)
-      }
-    }
-  }
-}
-
-function normalize(v: Vec3Tuple): Vec3Tuple {
-  const len = Math.hypot(v[0], v[1], v[2]) || 1
-  return [v[0] / len, v[1] / len, v[2] / len]
-}
-function sub(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-function cross(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-function dot(a: Vec3Tuple, b: Vec3Tuple): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }

@@ -71,7 +71,6 @@
     immersion: true
     immersionDelay: true
     playOnStart: true
-    playOnSpatialized: true
     ambientVfx: true
     ambientDelay: true
     ambientLift: true
@@ -88,7 +87,6 @@
       immersion: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       immersionDelay: !<float> 1.000000
       playOnStart: false
-      playOnSpatialized: true
       ambientVfx: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
       ambientDelay: !<float> 1.000000
       ambientLift: !<float> 30.000000

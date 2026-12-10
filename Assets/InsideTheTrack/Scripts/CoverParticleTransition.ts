@@ -52,10 +52,6 @@ export class CoverParticleTransition extends BaseScriptComponent {
   playOnStart: boolean = false
 
   @input
-  @hint("Fire as soon as the spatial image finishes loading. Off: only when play() is called (e.g. by AlbumThrowFlow).")
-  playOnSpatialized: boolean = true
-
-  @input
   @allowUndefined
   @hint("Optional: the CoverAmbientParticles VFX; keeps dust peeling off the 3D cover after the burst")
   ambientVfx: VFXComponent
@@ -131,7 +127,7 @@ export class CoverParticleTransition extends BaseScriptComponent {
     }
     if (this.spatializer) {
       this.spatializer.onLoaded.add((status: number) => {
-        if (status === 1 && this.playOnSpatialized) {
+        if (status === 1) {
           this.play()
         }
       })
@@ -143,6 +139,10 @@ export class CoverParticleTransition extends BaseScriptComponent {
 
   /** Breaks the current flat cover into particles at its exact place and size. */
   play(): void {
+    // Switched off, it still hears the Spatial Image finish: no burst then, and no fly-in.
+    if (!this.enabled || !this.sceneObject.isEnabledInHierarchy) {
+      return
+    }
     if (!this.flatImage) {
       print("[CoverParticles] No flat image wired; skipped")
       return
