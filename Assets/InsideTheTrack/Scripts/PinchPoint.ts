@@ -17,6 +17,11 @@ export function handFor(interactor: Interactor): TrackedHand | null {
   return null
 }
 
+/** Where a hand pinches: between the tips of its thumb and index finger. */
+export function tipsOf(hand: TrackedHand): vec3 {
+  return hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5)
+}
+
 /**
  * The point an interactor holds at: between thumb and index for a hand; for the mouse
  * and other inputs, `distance` out along its ray. Null while the hand is not tracked
@@ -25,10 +30,7 @@ export function handFor(interactor: Interactor): TrackedHand | null {
 export function pinchPoint(interactor: Interactor, distance: number): vec3 | null {
   const hand = handFor(interactor)
   if (hand) {
-    if (!hand.isTracked()) {
-      return null
-    }
-    return hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5)
+    return hand.isTracked() ? tipsOf(hand) : null
   }
   const start = interactor.startPoint
   const dir = interactor.direction

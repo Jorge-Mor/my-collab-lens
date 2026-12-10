@@ -1,13 +1,17 @@
 // Recognizes the album or song showing on someone's phone and plays it in the glasses.
-// Flow: SPECS color camera -> a JPEG every few seconds -> Gemini (through the Remote Service
-// Gateway) names the artist / album / track it sees -> once the same answer comes back
-// `confirmMatches` times (or once, at instantConfidence if that is on), search Spotify through the bridge and
-// play the best hit. Frames are high-quality JPEGs (Image Size, at most 756 px on SPECS).
+// Flow: SPECS color camera -> the middle of a frame every few seconds, as a JPEG -> Gemini (through the
+// Remote Service Gateway) says what kind of screen it sees, copies the text it can read on it, and
+// names the artist / album / song -> search Spotify through the bridge and play the best hit.
+// Evidence decides, not the model's confidence (it said 0.9 for wrong guesses too): a name read off
+// the screen, and found on Spotify under that name, is used after one scan; a name from the artwork
+// alone needs `confirmMatches` scans in agreement, because an unsure model guesses famous albums.
+// The song is used only from a now-playing screen; on an album page or a list it plays the album's
+// top song, so a list doesn't pick a different song each scan.
 // Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
 // streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
-// With autoPlay off, it stops after finding the track and only fires onRecognized (AlbumThrowFlow
-// then plays it when the cover is thrown at the glasses).
+// With autoPlay off, it stops after finding the track and only fires onRecognized (CameraCoverSource
+// then shows the card, and the room plays it).
 // Needs the Google token in RemoteServiceGatewayCredentials (Gemini uses it), and SPECS (or Preview
 // with a camera).
 // Camera frames only go to the Remote Service Gateway, the path SPECS allows for camera + AI.
@@ -20,38 +24,88 @@ import { FlowStep, FlowTone, reportFlow } from "./FlowReport";
 
 const LOG_TAG = "[AlbumRecognizer]";
 
-const PROMPT = `This photo is from the camera of smart glasses. The wearer is holding up a phone
-(usually an iPhone) whose screen shows an album cover, about an arm's length away.
+const SCREENS = ["now_playing", "album_page", "list", "cover_only", "other", "no_phone"];
+const COVER_SCREENS = ["now_playing", "album_page", "list", "cover_only"];
 
-Expect the phone to be small in the frame, tilted, partly covered by fingers, and the screen to
-have glare, reflections, moire or a dark border. The cover may fill the screen, or sit inside a
-music app (Spotify, Apple Music, a now-playing screen, a search result or a photo of the cover).
-Treat any square artwork on a phone or screen as a likely album cover.
+// Text first, then the photo. The model describes before it names, and saying "unsure" is the easy answer.
+const PROMPT = `This photo is from the camera of smart glasses. The wearer may be holding up a phone,
+about an arm's length away, to show you a song or an album, usually in Spotify. The phone can be
+small in the photo, tilted, partly covered by fingers, with glare or moire on the screen.
 
-Identify the album from the artwork itself: you know the covers of well-known albums, so name it
-even when no text is readable. Use any readable text (artist, album or song title) to confirm.
+Answer in this order:
+1. screen_type: what the phone shows.
+   "now_playing": one big cover with the song title and artist under it.
+   "album_page": an album's cover, title and artist at the top, its songs listed below.
+   "list": rows of songs or albums (search results, a library, a home screen).
+   "cover_only": artwork filling the screen, with no app text.
+   "other": a phone or screen showing something else. "no_phone": no phone or screen in view.
+2. visible_text: every title and name you can actually read on the phone, copied word for word, in
+   reading order. Only what is legible in this photo: never fill in words from memory. [] if none.
+3. glare_blocks_text: true if glare, blur or fingers stop you reading text that is there.
+4. artwork: one short sentence describing the cover art you see ("" if none).
+5. artist, album, track: what the screen shows ("" for anything you don't know).
+   now_playing: the song title and artist under the cover decide. track is that song, album the
+   album it is on.
+   album_page: the album title and artist at the top decide. track is "".
+   list: use the row marked as playing, else the row nearest the middle of the screen. Put the
+   row's song in track if it is a song.
+   cover_only: name it only if you know this exact cover for certain. track is "".
+6. evidence: "text_read" if the artist and the album or song come from text in visible_text,
+   "artwork_only" if you named them from the cover art alone, "none" if you named nothing.
+7. status: "identified" if you named the artist and the album or song, "unsure" if you see a cover
+   or a music app but cannot name it for certain, "no_cover" if neither is in view.
 
-Answer with JSON only:
-{"cover_visible": boolean, "found": boolean, "artist": string, "album": string, "track": string, "confidence": number}
-- "cover_visible": true if any album artwork is visible on a phone or screen, even if you can't name it.
-- "found": true if you can name the artist and the album (or the song).
-- "album": the album the cover belongs to; "" if unknown.
-- "track": only if a song title is readable on screen; otherwise "".
-- "confidence": 0..1 that the artist and album/track are right. Give your best guess with an honest
-  confidence rather than "found": false when you are fairly sure.
-- No artwork in view: {"cover_visible": false, "found": false, "artist": "", "album": "", "track": "", "confidence": 0}.`;
+A wrong name is much worse than "unsure". Looking like a genre, an era or an artist's style is not
+enough to name an album: answer "unsure". Never name a famous album just because it seems likely.
+
+Answer with JSON only, with exactly these keys: screen_type, visible_text, glare_blocks_text,
+artwork, artist, album, track, evidence, status.`;
+
+// The same answer as a schema: the gateway's Gemini then can't answer anything else.
+const ANSWER_SCHEMA: GoogleGenAITypes.Common.Schema = {
+  type: "OBJECT",
+  properties: {
+    screen_type: { type: "STRING", enum: SCREENS },
+    visible_text: { type: "ARRAY", items: { type: "STRING" } },
+    glare_blocks_text: { type: "BOOLEAN" },
+    artwork: { type: "STRING" },
+    artist: { type: "STRING" },
+    album: { type: "STRING" },
+    track: { type: "STRING" },
+    evidence: { type: "STRING", enum: ["text_read", "artwork_only", "none"] },
+    status: { type: "STRING", enum: ["identified", "unsure", "no_cover"] },
+  },
+  required: ["screen_type", "visible_text", "glare_blocks_text", "artwork", "artist", "album", "track", "evidence", "status"],
+  propertyOrdering: ["screen_type", "visible_text", "glare_blocks_text", "artwork", "artist", "album", "track", "evidence", "status"],
+};
 
 /** Scans that see nothing usable before the matches so far are dropped. */
 const MAX_MISSES = 3;
 
-/** One scan: what it named, if anything, and whether album art was in view at all. */
-type Scan = { seen: Recognition | null; coverVisible: boolean };
+/** How long a scan waits for the model before giving up (answers take 2-6 s). */
+const MODEL_TIMEOUT_SECONDS = 20;
+
+/** One scan: what it named, if anything, and what it saw on the way. */
+type Scan = {
+  seen: Recognition | null;
+  coverVisible: boolean; // album art or a music app on the phone
+  screen: string; // one of SCREENS
+  glare: boolean;
+  visible: string[]; // the text it could read
+  onScreen: boolean; // the artist and the album or song it named are in that text
+  seconds: number; // the model's round trip
+};
+
+/** How a request is made: the model, its thinking, and the answer schema. A refused one steps down. */
+type Setup = { model: string; thinking: boolean; schema: boolean };
 
 export interface Recognition {
   artist: string;
   album: string;
   track: string;
+  /** 1 when read on screen, 0.75 from the artwork alone. */
   confidence: number;
+  evidence?: "text_read" | "artwork_only";
 }
 
 @component
@@ -79,16 +133,8 @@ export class AlbumRecognizer extends BaseScriptComponent {
   scanIntervalSeconds: number = 2.5;
 
   @input
-  @hint("Same answer this many times before playing (stops false triggers). Scans that see nothing in between don't reset it.")
+  @hint("Scans that must agree on an album named from the artwork alone before it is used. A name read on the screen, and found on Spotify, needs one scan. Scans that see nothing in between don't reset it.")
   confirmMatches: number = 2;
-
-  @input
-  @hint("Minimum model confidence (0..1) that counts as a match.")
-  minConfidence: number = 0.5;
-
-  @input
-  @hint("One answer at or above this confidence (0..1) confirms on its own. Above 1 (the default) it is off: the model says 0.9 for wrong guesses too, while right answers come back scan after scan.")
-  instantConfidence: number = 2;
 
   @input
   @hint("Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail. SPECS gives at most 756.")
@@ -99,11 +145,15 @@ export class AlbumRecognizer extends BaseScriptComponent {
   cropToCentre: number = 0.6;
 
   @input
-  @hint("Gemini model used through the Remote Service Gateway.")
-  model: string = "gemini-2.5-flash";
+  @hint("Gemini model used through the Remote Service Gateway. Gemini 3 and later think briefly (low) before answering.")
+  model: string = "gemini-3.6-flash";
 
   @input
-  @hint("Play the match right away. Off: only find it and fire onRecognized (e.g. for AlbumThrowFlow).")
+  @hint("Model used if the gateway refuses Model (the log says why).")
+  fallbackModel: string = "gemini-2.5-flash";
+
+  @input
+  @hint("Play the match right away. Off: only find it and fire onRecognized (e.g. for CameraCoverSource).")
   autoPlay: boolean = true;
 
   // Fired once a match is confirmed and found on Spotify (and, with autoPlay, playback was requested).
@@ -116,16 +166,21 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private sinceLastScan = 0;
   private candidateKey = "";
   private candidateHits = 0;
-  private playedKey = "";
+  private playedKeys: string[] = []; // the album and song now playing (or on the card), under each name a scan may use
   private frames = 0;
   private noFrameWait = 0;
   private scans = 0;
   private misses = 0; // scans in a row with no usable answer since the last match
-  private candidateTrack = ""; // a song title read on screen by any answer that agreed
+  private candidateTrack = ""; // a song title read on a now-playing screen by an answer that agreed
+  private textMismatchKey = ""; // read on screen, but Spotify's hit didn't match: needs agreeing scans
   private cropped: Texture | null = null; // the middle of the frame, reused while the size holds
   private cropPixels: Uint8Array | null = null;
   private cropNoted = false;
   private cropBroken = false;
+  private bridgeSilent = false; // the last search got no answer from the bridge
+  private setupList: Setup[] = [];
+  private setupIndex = 0;
+  private answeredBy = ""; // the model version last printed
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
@@ -166,13 +221,13 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
   // Lets the same album play again (e.g. after a reset in the demo).
   public forgetLastMatch(): void {
-    this.playedKey = "";
+    this.playedKeys = [];
   }
 
   // Treats `seen` as a confirmed match, without the camera (testing in Preview).
   public async injectRecognition(seen: Recognition): Promise<void> {
     print(`${LOG_TAG} injected: ${seen.track || seen.album} - ${seen.artist}`);
-    await this.onConfirmed(seen, normalize(`${seen.artist}|${seen.album || seen.track}`));
+    await this.onConfirmed(seen, albumKey(seen), false);
   }
 
   private tick(): void {
@@ -202,7 +257,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
           return;
         }
         this.recognize(jpeg)
-          .then((seen) => this.onScanResult(seen))
+          .then((scan) => this.onScanResult(scan))
           .catch((e) => {
             print(`${LOG_TAG} recognition failed: ${describeError(e)}`);
             this.status(`Recognition failed: ${describeError(e)}`, FlowStep.Scan, "error");
@@ -218,9 +273,28 @@ export class AlbumRecognizer extends BaseScriptComponent {
     );
   }
 
+  /** The ways to ask, best first: each later one drops what a refusal may have been about. */
+  private setups(): Setup[] {
+    if (this.setupList.length === 0) {
+      const list: Setup[] = [];
+      if (thinksFirst(this.model)) list.push({ model: this.model, thinking: true, schema: true });
+      list.push({ model: this.model, thinking: false, schema: true });
+      if (this.fallbackModel && this.fallbackModel !== this.model) list.push({ model: this.fallbackModel, thinking: false, schema: true });
+      list.push({ model: list[list.length - 1].model, thinking: false, schema: false });
+      this.setupList = list;
+    }
+    return this.setupList;
+  }
+
   private async recognize(jpegBase64: string): Promise<Scan> {
+    const setup = this.setups()[this.setupIndex];
+    const generationConfig: { [key: string]: any } = { responseMimeType: "application/json" };
+    if (setup.schema) generationConfig.responseSchema = ANSWER_SCHEMA;
+    if (setup.thinking) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+    // Gemini 3 and later ignore temperature, and Google advises leaving it alone there.
+    if (!thinksFirst(setup.model)) generationConfig.temperature = 0;
     const request: GoogleGenAITypes.Gemini.Models.GenerateContentRequest = {
-      model: this.model,
+      model: setup.model,
       type: "generateContent",
       body: {
         contents: [
@@ -229,45 +303,85 @@ export class AlbumRecognizer extends BaseScriptComponent {
             parts: [{ text: PROMPT }, { inlineData: { mimeType: "image/jpeg", data: jpegBase64 } }],
           },
         ],
-        generationConfig: { responseMimeType: "application/json", temperature: 0 },
+        generationConfig,
       },
     };
-    const response = await Gemini.models(request);
+    const started = getTime();
+    let response: GoogleGenAITypes.Gemini.Models.GenerateContentResponse;
+    try {
+      // A request lost on the network never settles: give up so the scanner keeps going.
+      const answered = await this.within(Gemini.models(request), MODEL_TIMEOUT_SECONDS);
+      if (!answered) throw new Error(`the model didn't answer within ${MODEL_TIMEOUT_SECONDS} s`);
+      response = answered;
+      if (response && response.error) throw response.error;
+    } catch (e) {
+      this.stepDownIfRefused(setup, e);
+      throw e;
+    }
+    const seconds = getTime() - started;
+    this.noteModel(response, setup, seconds);
+
     const text = response?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+    let json: any;
     try {
       // Some replies wrap the JSON in a code fence despite the JSON mime type.
-      const json = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
-      const coverVisible = !!json.cover_visible || !!json.found;
-      if (!json.found) return { seen: null, coverVisible };
-      const seen: Recognition = {
-        artist: String(json.artist || "").trim(),
-        album: String(json.album || "").trim(),
-        track: String(json.track || "").trim(),
-        confidence: Number(json.confidence) || 0,
-      };
-      if (!seen.artist || (!seen.album && !seen.track)) return { seen: null, coverVisible };
-      return { seen, coverVisible: true };
+      json = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
     } catch (e) {
       print(`${LOG_TAG} unexpected model reply: ${text.slice(0, 200)}`);
-      return { seen: null, coverVisible: false };
+      return { seen: null, coverVisible: false, screen: "no_phone", glare: false, visible: [], onScreen: false, seconds };
     }
+    const screen = SCREENS.indexOf(json.screen_type) >= 0 ? String(json.screen_type) : "other";
+    const visible: string[] = Array.isArray(json.visible_text)
+      ? json.visible_text.map((t: unknown) => String(t || "").trim()).filter((t: string) => !!t)
+      : [];
+    const scan: Scan = {
+      seen: null,
+      coverVisible: COVER_SCREENS.indexOf(screen) >= 0,
+      screen,
+      glare: !!json.glare_blocks_text,
+      visible,
+      onScreen: false,
+      seconds,
+    };
+    const evidence = json.evidence === "text_read" || json.evidence === "artwork_only" ? json.evidence : null;
+    const artist = String(json.artist || "").trim();
+    const album = String(json.album || "").trim();
+    // The song counts only where the screen is about one song; elsewhere the album's top song plays.
+    const track = screen === "now_playing" || !album ? String(json.track || "").trim() : "";
+    if (json.status !== "identified" || !evidence || !artist || (!album && !track)) return scan;
+    scan.seen = { artist, album, track, evidence, confidence: evidence === "text_read" ? 1 : 0.75 };
+    scan.onScreen =
+      evidence === "text_read" && artistShown(artist, visible) && (shown(album, visible) || shown(track, visible));
+    return scan;
   }
 
-  private async onScanResult({ seen, coverVisible }: Scan): Promise<void> {
-    this.scans++;
-    if (seen) print(`${LOG_TAG} sees ${seen.track || seen.album} - ${seen.artist} (${seen.confidence.toFixed(2)})`);
-    else if (coverVisible) {
-      print(`${LOG_TAG} sees album art on a screen but can't name it yet (scan ${this.scans})`);
-      this.status("Seeing a cover: hold the phone still, a little closer", FlowStep.Scan, "warn");
-    } else {
-      if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
-      this.status(`Looking for an album... (scan ${this.scans})`);
-    }
+  /** A refused request (bad model name, unknown field) moves to the next setup; a network hiccup doesn't. */
+  private stepDownIfRefused(setup: Setup, e: unknown): void {
+    const reason = describeError(e);
+    const refused = /INVALID_ARGUMENT|NOT_FOUND|not found|not supported|unsupported|Unknown name|Invalid JSON|invalid value|\b40[034]\b/i.test(reason);
+    const list = this.setups();
+    if (!refused || this.setupIndex >= list.length - 1) return;
+    this.setupIndex++;
+    print(`${LOG_TAG} the gateway refused ${describeSetup(setup)} (${reason.slice(0, 160)}); now asking ${describeSetup(list[this.setupIndex])}`);
+  }
 
-    if (seen && seen.confidence < this.minConfidence) {
-      this.status(`Not sure: ${seen.track || seen.album}? (${pct(seen.confidence)})`, FlowStep.Match, "warn");
-    }
-    if (!seen || seen.confidence < this.minConfidence) {
+  /** Prints which model really answered (Google may serve an old name with another model), when it changes. */
+  private noteModel(response: GoogleGenAITypes.Gemini.Models.GenerateContentResponse, setup: Setup, seconds: number): void {
+    const version = String(response?.modelVersion || "(not reported)");
+    if (version === this.answeredBy) return;
+    this.answeredBy = version;
+    const thoughts = response?.usageMetadata?.thoughtsTokenCount;
+    print(
+      `${LOG_TAG} answered by ${version} (asked for ${describeSetup(setup)}) in ${seconds.toFixed(1)} s` +
+        (thoughts !== undefined ? `, ${thoughts} thinking tokens` : "")
+    );
+  }
+
+  private async onScanResult(scan: Scan): Promise<void> {
+    this.scans++;
+    const seen = scan.seen;
+    if (!seen) {
+      this.coach(scan);
       // A blurry or angled frame in between doesn't undo the matches so far; only a
       // different answer does. Too many misses in a row and it starts over.
       this.misses++;
@@ -275,43 +389,76 @@ export class AlbumRecognizer extends BaseScriptComponent {
       return;
     }
     this.misses = 0;
+    const how = scan.onScreen ? "read on screen" : seen.evidence === "text_read" ? "text not all legible" : "from the artwork";
+    print(`${LOG_TAG} sees ${seen.track || seen.album} - ${seen.artist} (${how}, ${scan.screen}, ${scan.seconds.toFixed(1)} s)`);
     // Answers are counted by album: one scan may read the song title ("See You Again") and the
     // next only know the cover ("Flower Boy"); they are the same album and agree.
-    const key = normalize(`${seen.artist}|${seen.album || seen.track}`);
-    if (key === this.playedKey) return; // already playing this one
-    if (key === this.candidateKey) this.candidateHits++;
+    const key = albumKey(seen);
+    if (this.playedKeys.some((played) => sameAlbum(played, key))) return; // already playing this one
+    if (sameAlbum(key, this.candidateKey)) this.candidateHits++;
     else {
       this.candidateKey = key;
       this.candidateHits = 1;
       this.candidateTrack = "";
     }
     if (seen.track) this.candidateTrack = seen.track;
-    const needed = seen.confidence >= this.instantConfidence ? 1 : this.confirmMatches;
+    // A name read off the screen is used at once (once Spotify agrees); a name from the artwork
+    // needs scans in agreement: when the cover is unclear the model names a different famous album each scan.
+    const byText = scan.onScreen && !sameAlbum(key, this.textMismatchKey);
+    const needed = byText ? 1 : Math.max(1, Math.round(this.confirmMatches));
     this.status(
-      `Seeing ${seen.track || seen.album} - ${seen.artist} (${pct(seen.confidence)}, ${this.candidateHits}/${needed})`,
+      `Seeing ${seen.track || seen.album} - ${seen.artist} (${byText ? "read on screen" : "from the cover"}, ${this.candidateHits}/${needed})`,
       FlowStep.Match
     );
-    // An answer has to come back confirmMatches times (or be over instantConfidence, if that is on):
-    // when the cover is unclear the model names a different famous album each scan, all at ~0.9.
-    if (this.candidateHits < this.confirmMatches && seen.confidence < this.instantConfidence) return;
+    if (this.candidateHits < needed) return;
 
     // A song title read by an earlier agreeing answer picks the song; otherwise the album's top hit.
     const best: Recognition = seen.track || !this.candidateTrack ? seen : { ...seen, track: this.candidateTrack };
-    print(`${LOG_TAG} confirmed ${key}${best.track ? ` (song: ${best.track})` : ""} (${seen.confidence.toFixed(2)})`);
+    print(`${LOG_TAG} confirmed ${key}${best.track ? ` (song: ${best.track})` : ""} (${byText ? "read on screen" : `${this.candidateHits} scans agree`})`);
     this.status(`Got it: ${best.track || best.album} - ${best.artist}`, FlowStep.Match, "good");
     this.resetCandidate();
-    await this.onConfirmed(best, key);
+    await this.onConfirmed(best, key, byText);
   }
 
-  private async onConfirmed(seen: Recognition, key: string): Promise<void> {
+  /** Tells the wearer what would help when nothing could be named. */
+  private coach(scan: Scan): void {
+    const read = scan.visible.length ? `; read "${scan.visible.join(" / ").slice(0, 80)}"` : "";
+    if (scan.coverVisible) {
+      print(`${LOG_TAG} sees a cover but can't name it for certain (${scan.screen}${scan.glare ? ", glare" : ""}${read}; scan ${this.scans})`);
+      if (scan.glare) this.status("Glare on the screen: tilt the phone a little", FlowStep.Scan, "warn");
+      else if (scan.screen === "list") this.status("Seeing a list: open the song or album", FlowStep.Scan, "warn");
+      else if (scan.visible.length === 0) this.status("Seeing a cover: hold the phone still, a little closer", FlowStep.Scan, "warn");
+      else this.status("Seeing a cover: hold it still so I can read it", FlowStep.Scan, "warn");
+    } else if (scan.screen === "other") {
+      if (this.scans % 5 === 1) print(`${LOG_TAG} sees a screen without an album (scan ${this.scans}${read})`);
+      this.status("Open a song or album in Spotify on the phone", FlowStep.Scan, "warn");
+    } else {
+      if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
+      this.status(`Looking for an album... (scan ${this.scans})`);
+    }
+  }
+
+  private async onConfirmed(seen: Recognition, key: string, checkSpotify: boolean): Promise<void> {
     if (!this.bridge) this.bridge = findSpotifyClient();
     this.status(`Finding ${seen.track || seen.album} on Spotify...`, FlowStep.Spotify);
     const track = await this.findTrack(seen);
     if (!track) {
-      this.status(`Couldn't find "${seen.track || seen.album}" on Spotify`, FlowStep.Spotify, "error");
+      if (this.bridgeSilent) this.status("Spotify didn't answer: keep showing it", FlowStep.Spotify, "error");
+      else this.status(`Couldn't find "${seen.track || seen.album}" on Spotify`, FlowStep.Spotify, "error");
       return;
     }
-    this.playedKey = key;
+    // One scan is enough only if Spotify's hit is what the screen says; otherwise scans must agree.
+    if (checkSpotify && !matchesSpotify(seen, track)) {
+      print(`${LOG_TAG} Spotify's hit, ${track.name} - ${track.artists} (${track.album}), isn't what the screen says; waiting for scans to agree`);
+      this.textMismatchKey = key;
+      this.candidateKey = key;
+      this.candidateHits = 1;
+      this.candidateTrack = seen.track;
+      this.status(`Checking ${seen.track || seen.album}: hold it still`, FlowStep.Match, "warn");
+      return;
+    }
+    // A later scan may name it by the album or by the song: both mean this one.
+    this.playedKeys = [key, normalize(`${seen.artist}|${track.album}`), normalize(`${seen.artist}|${track.name}`)];
     if (!this.autoPlay) {
       print(`${LOG_TAG} found ${track.name} - ${track.artists} (waiting to play)`);
       if (this.onRecognized) this.onRecognized(seen, track);
@@ -337,10 +484,17 @@ export class AlbumRecognizer extends BaseScriptComponent {
     if (seen.track) queries.push(`track:${seen.track} artist:${seen.artist}`);
     if (seen.album) queries.push(`album:${seen.album} artist:${seen.artist}`);
     queries.push(`${seen.track || seen.album} ${seen.artist}`);
+    this.bridgeSilent = false;
     for (const q of queries) {
       const res = await this.bridge.search(q, 5);
       if (!res.ok) {
-        print(`${LOG_TAG} search failed: ${(res as SpotifyFailure).message}`);
+        const failure = res as SpotifyFailure;
+        print(`${LOG_TAG} search failed: ${failure.message}`);
+        // No answer at all: the next query would wait as long. Scanning goes on and tries again.
+        if (failure.code === "timeout" || failure.code === "offline") {
+          this.bridgeSilent = true;
+          return null;
+        }
         continue;
       }
       const tracks = res.tracks;
@@ -389,10 +543,49 @@ export class AlbumRecognizer extends BaseScriptComponent {
     }
   }
 
+  /** The promise's value, or null if it hasn't settled within `seconds`. */
+  private within<V>(promise: Promise<V>, seconds: number): Promise<V | null> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = this.createEvent("DelayedCallbackEvent");
+      timer.bind(() => {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      });
+      timer.reset(seconds);
+      const finish = () => {
+        settled = true;
+        this.removeEvent(timer);
+      };
+      promise.then(
+        (value) => {
+          if (settled) return;
+          finish();
+          resolve(value);
+        },
+        (e) => {
+          if (settled) return;
+          finish();
+          reject(e);
+        }
+      );
+    });
+  }
+
   private status(message: string, step: FlowStep = FlowStep.Scan, tone: FlowTone = "info"): void {
     if (this.statusText) this.statusText.text = message;
     reportFlow(step, message, tone);
   }
+}
+
+/** Gemini 3 and later: these take a thinking level and ignore temperature. */
+function thinksFirst(model: string): boolean {
+  return /^gemini-([3-9]|\d\d)/.test(model);
+}
+
+function describeSetup(setup: Setup): string {
+  return `${setup.model}${setup.thinking ? ", thinking low" : ""}${setup.schema ? "" : ", no answer schema"}`;
 }
 
 /** A readable reason: gateway errors are often objects, which printed as nothing. */
@@ -407,12 +600,55 @@ function describeError(e: unknown): string {
   }
 }
 
-function pct(confidence: number): string {
-  return `${Math.round(confidence * 100)}%`;
-}
-
 function normalize(s: string): string {
   return s.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9|]+/g, " ").trim();
+}
+
+/** The key answers are counted by: artist and album (the song when no album is known). */
+function albumKey(seen: Recognition): string {
+  return normalize(`${seen.artist}|${seen.album || seen.track}`);
+}
+
+/**
+ * Two keys name the same album: the same title, and one artist list holds the other. A scan may or
+ * may not read the featured artist ("Tyler, The Creator" or "Tyler, The Creator, Kali Uchis"), and
+ * splitting at commas would break names like "Tyler, The Creator".
+ */
+function sameAlbum(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [artistA, titleA] = a.split("|");
+  const [artistB, titleB] = b.split("|");
+  if (!artistA || !artistB || !titleA || titleA !== titleB) return false;
+  return ` ${artistA} `.indexOf(` ${artistB} `) >= 0 || ` ${artistB} `.indexOf(` ${artistA} `) >= 0;
+}
+
+/** Lower-case words with a space on each side, so containment means whole words. */
+function words(s: string): string {
+  const w = s.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  return w ? ` ${w} ` : "";
+}
+
+/** True if the name is in the text the model read. */
+function shown(name: string, visible: string[]): boolean {
+  const n = words(name);
+  return n.length > 3 && words(visible.join(" / ")).indexOf(n) >= 0;
+}
+
+/** The artist, or the first of several ("A & B", "A feat. B"), is in the text the model read. */
+function artistShown(artist: string, visible: string[]): boolean {
+  if (shown(artist, visible)) return true;
+  const first = artist.split(/\s+(?:&|and|feat\.?|ft\.?|x|with)\s+/i)[0];
+  return first !== artist && shown(first, visible);
+}
+
+/** Spotify's hit has the named artist and the named song (or, with no song, the named album). */
+function matchesSpotify(seen: Recognition, track: SpotifyTrack): boolean {
+  const overlap = (a: string, b: string) => !!a && !!b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0);
+  const named = words(seen.artist.split(/\s+(?:&|and|feat\.?|ft\.?|x|with)\s+/i)[0]);
+  const artistOk = overlap(named, words(track.artists)) || overlap(named, words(track.artists.split(",")[0]));
+  const titleOk = seen.track ? overlap(words(seen.track), words(track.name)) : overlap(words(seen.album), words(track.album));
+  return artistOk && titleOk;
 }
 
 function findSpotifyClient(): SpotifyClient | null {

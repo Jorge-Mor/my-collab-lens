@@ -8,6 +8,11 @@
 // wearer. The music plays on the phone or laptop signed in to that Spotify
 // account, not in the glasses. baseUrl must be HTTPS: plain HTTP needs
 // Experimental APIs, and a Lens that uses them can't be published.
+/** How long a GET waits for the bridge before giving up (slow answers on the glasses take ~10 s). */
+const GET_TIMEOUT_SECONDS = 15;
+/** How long a POST (play, pause) waits: on the glasses its answer has come back over 2 minutes late. */
+const POST_TIMEOUT_SECONDS = 10;
+
 export interface SpotifyTrack {
   name: string;
   artists: string;
@@ -50,6 +55,36 @@ export class SpotifyClient extends BaseScriptComponent {
   bridgeKey: string = "";
 
   private internet: InternetModule = require("LensStudio:InternetModule");
+
+  /** The promise's value, or null if it hasn't settled within `seconds`. */
+  private within<V>(promise: Promise<V>, seconds: number): Promise<V | null> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = this.createEvent("DelayedCallbackEvent");
+      timer.bind(() => {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      });
+      timer.reset(seconds);
+      const finish = () => {
+        settled = true;
+        this.removeEvent(timer);
+      };
+      promise.then(
+        (value) => {
+          if (settled) return;
+          finish();
+          resolve(value);
+        },
+        (e) => {
+          if (settled) return;
+          finish();
+          reject(e);
+        },
+      );
+    });
+  }
 
   health(): Promise<SpotifyResult<{ ok: true; signedIn: boolean; user: string | null }>> {
     return this.call("GET", "/api/health");
@@ -96,15 +131,23 @@ export class SpotifyClient extends BaseScriptComponent {
     try {
       // fetch refuses a request whose body is undefined, so a GET has none.
       const headers = { "Content-Type": "application/json", "X-Bridge-Key": this.bridgeKey };
-      const response = await this.internet.fetch(
-        `${this.baseUrl}${path}`,
-        body ? { method, headers, body: JSON.stringify(body) } : { method, headers },
-      );
-      const text = await response.text();
+      const answer = this.internet
+        .fetch(`${this.baseUrl}${path}`, body ? { method, headers, body: JSON.stringify(body) } : { method, headers })
+        .then(async (response) => ({ status: response.status, text: await response.text() }));
+      // On the glasses' network an answer can be lost, or held up for minutes, and whoever waits on
+      // it waits that long. So every request gives up after a while. A GET (search, now playing)
+      // can simply be asked again. A POST (play, pause) may still have reached Spotify: whoever
+      // sent it checks what Spotify holds rather than assuming it failed.
+      const seconds = method === "GET" ? GET_TIMEOUT_SECONDS : POST_TIMEOUT_SECONDS;
+      const got = await this.within(answer, seconds);
+      if (!got) {
+        print(`SpotifyClient: ${method} ${path.split("?")[0]} got no answer in ${seconds} s`);
+        return { ok: false, code: "timeout", message: "The Spotify bridge didn't answer in time." };
+      }
       try {
-        return JSON.parse(text) as SpotifyResult<T>;
+        return JSON.parse(got.text) as SpotifyResult<T>;
       } catch {
-        return { ok: false, code: "bridge_error", message: `The bridge answered HTTP ${response.status}.` };
+        return { ok: false, code: "bridge_error", message: `The bridge answered HTTP ${got.status}.` };
       }
     } catch (e) {
       print(`SpotifyClient: ${method} ${path} failed: ${e}`);

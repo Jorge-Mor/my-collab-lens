@@ -10,15 +10,16 @@ lives in `Assets/Spotify/Scripts/` (`AlbumRecognizer.ts`, `CameraCoverSource.ts`
 |---|---|---|
 | 1 | Launches the lens | **Nothing on screen.** The cover card and Spotify controls are hidden. The camera starts looking for an album. |
 | 2 | Holds up an iPhone showing an album (e.g. Tyler, The Creator) about 30–50 cm in front of the glasses, still, for ~5 s | Gemini reads the cover from the camera and Spotify finds the album. It is loaded into the Spotify account **paused** (there may be a split second of sound). |
-| 3 | — | ~1.5 s later the **card appears** with that album's cover, about 45 cm ahead and a little below eye level (roughly where the phone is held). It doesn't track the phone itself. |
-| 4 | **Pinches** the card | The cover **breaks into pixels** that follow the hand (Jorge's animation). |
-| 5 | Brings it **to their face** and **lets go** | The pixels form Jorge's **immersive room** around them, and **the phone's album starts playing**. |
-| 6 | Pinches the cover inside the room | The room closes and the music pauses; the card comes back. |
+| 3 | Keeps the phone up, its screen toward the glasses | ~1.5 s later the **card appears** with that album's cover. While the glasses can see the cover on the phone, the card sits **on the phone**, at the size of the phone's picture, and moves with it. When they can't (phone lowered, turned away, or never found), it waits about 45 cm ahead, a little below eye level, as before. |
+| 4 | **Pinches** the cover on the phone (thumb and index finger, the other fingers loose) and pulls | The cover **breaks into pixels** that rise from between the fingers and follow the hand (Jorge's animation). The pinch works anywhere in front of the wearer once the card is up: the glasses don't have to know where the phone is. |
+| 5 | Pulls at least 7 cm and **opens the fingers** | The pixels fly into Jorge's **portal**, a soft-edged window on the album's world about 1.8 m ahead, and **the phone's album starts playing**. |
+| 6 | Pinches the card while the portal is open | The portal closes and the music pauses; the card comes back. |
 
 Notes:
-- Letting go anywhere after pulling the card at least 7 cm opens the room. It doesn't have to be at the face (that's Jorge's rule).
-- While the room is open, other albums the camera sees are ignored.
-- Jorge's fist gesture still works too: make a fist at the phone and pull it to your eyes.
+- Opening the fingers after pulling less than 7 cm puts the cover back; nothing opens (that's Jorge's rule).
+- While the portal is open, other albums the camera sees are ignored.
+- Jorge's fist gesture still works too: make a fist at the phone and pull it to your eyes. A fist is never taken for a pinch.
+- The phone is followed by its picture: the glasses track the album cover Spotify sent, wherever it shows on the phone's screen. They work out the phone's distance from how big that picture looks, so **Cover On Phone** on the `CameraCoverSource` object should be the picture's real height on the screen, in cm (6.5 fits Spotify's now-playing screen on an iPhone). Too big a number puts the card behind the phone, too small in front of it.
 - **In the Lens Studio editor/Preview** the card shows from the start (stand-in mode), so Preview behaves as before. The phone flow only runs on Specs. To try camera mode in Preview, untick **Stand In In Editor** on the `CameraCoverSource` object (and tick it back before committing).
 
 ## Setup on OT's Mac (the Spotify server)
@@ -51,7 +52,14 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. |
 | `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or the Spotify app isn't open on the Mac. |
 | `[CameraCover] Card shown: pinch it` | The card is up. Go to step 4. |
-| `[InsideTheTrack] Opening …` | The room is opening and the music should start. |
+| `[PhoneCover] Looking for the picture on a phone…` | The glasses now try to track that album's cover on the phone. |
+| `[PhoneCover] Sees the picture on the phone, N cm away` | The phone is tracked; the card rides on it. If N is far off the real distance, fix **Cover On Phone**. |
+| `[PhoneCover] Can't track this picture: …` | Tracking that cover isn't possible; the card waits ahead of the wearer instead. |
+| `[InsideTheTrack] Cover on the phone` / `Cover off the phone` | The card went onto the phone / back to its place ahead. |
+| `[InsideTheTrack] Carrying: pinch #N, right hand in the air` | The pinch was seen and the cover taken. No line at all when you pinch: the pinching hand is not tracked (out of the glasses' view), or it was a fist, or it opened within a quarter of a second. |
+| `[InsideTheTrack] Pinch in the air ignored: no cover is up to pull yet` | The pinch was seen, but the card is not up: the album was not recognized or Spotify did not load it (see the lines above). |
+| `[InsideTheTrack] Returning: let go N cm from where it was pinched` | The fingers opened before the cover was pulled 7 cm, so it went back. Pinch again and pull further. |
+| `[InsideTheTrack] Opening …` | The portal is opening and the music should start. |
 
 ## If something's off
 

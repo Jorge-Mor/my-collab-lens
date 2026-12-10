@@ -81,6 +81,22 @@ enum Pose {
   Closed,
 }
 
+/** The middle, ring and little fingers of a tracked hand, each measured as CLOSED_BELOW says. */
+function threeFingers(h: TrackedHand): [number, number, number] {
+  const wrist = h.wrist.position
+  const size = Math.max(1, h.middleKnuckle.position.distance(wrist))
+  return [
+    h.middleTip.position.distance(wrist) / size,
+    h.ringTip.position.distance(wrist) / size,
+    h.pinkyTip.position.distance(wrist) / size,
+  ]
+}
+
+/** Whether a tracked hand is a fist right now. A pinch, its three fingers loose, is not. */
+export function isFist(hand: TrackedHand): boolean {
+  return Math.max(...threeFingers(hand)) < CLOSED_BELOW
+}
+
 /** One hand, as this frame shows it. */
 class HandState {
   readonly hand: TrackedHand
@@ -109,11 +125,7 @@ class HandState {
       return null
     }
     const h = this.hand
-    const wrist = h.wrist.position
-    const size = Math.max(1, h.middleKnuckle.position.distance(wrist))
-    const m = h.middleTip.position.distance(wrist) / size
-    const r = h.ringTip.position.distance(wrist) / size
-    const p = h.pinkyTip.position.distance(wrist) / size
+    const [m, r, p] = threeFingers(h)
     this.curl = `${m.toFixed(2)}/${r.toFixed(2)}/${p.toFixed(2)}`
     const raw =
       Math.max(m, r, p) < CLOSED_BELOW ? Pose.Closed : (m + r + p) / 3 > OPEN_ABOVE ? Pose.Open : Pose.Unknown

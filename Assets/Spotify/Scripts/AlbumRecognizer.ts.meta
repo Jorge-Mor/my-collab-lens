@@ -33,9 +33,9 @@
     autoStart: false
     bridge: false
     confirmMatches: false
+    cropToCentre: false
+    fallbackModel: false
     imageSize: false
-    instantConfidence: false
-    minConfidence: false
     model: false
     scanIntervalSeconds: false
     spotify: false
@@ -55,10 +55,10 @@
       autoStart: true
       scanIntervalSeconds: 2.500000
       confirmMatches: !<float> 2.000000
-      minConfidence: 0.600000
-      instantConfidence: 0.850000
       imageSize: !<float> 1024.000000
+      cropToCentre: 0.600000
       model: gemini-2.5-flash
+      fallbackModel: gemini-2.5-flash
       autoPlay: true
   ScriptTypes:
     -
@@ -69,10 +69,9 @@
     - '// @input Component.Text statusText {"hint":"Optional: a Text that shows what the scanner sees."}'
     - '// @input bool autoStart = true {"hint":"Start scanning as soon as the Lens starts."}'
     - '// @input float scanIntervalSeconds = 2.5 {"hint":"Seconds between camera frames sent for recognition."}'
-    - "// @input float confirmMatches = 2 {\"hint\":\"Same answer this many times before playing (stops false triggers). Scans that see nothing in between don't reset it.\"}"
-    - '// @input float minConfidence = 0.5 {"hint":"Minimum model confidence (0..1) that counts as a match."}'
-    - '// @input float instantConfidence = 2 {"hint":"One answer at or above this confidence (0..1) confirms on its own. Above 1 (the default) it is off: the model says 0.9 for wrong guesses too, while right answers come back scan after scan."}'
+    - "// @input float confirmMatches = 2 {\"hint\":\"Scans that must agree on an album named from the artwork alone before it is used. A name read on the screen, and found on Spotify, needs one scan. Scans that see nothing in between don't reset it.\"}"
     - "// @input float imageSize = 756 {\"hint\":\"Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail. SPECS gives at most 756.\"}"
     - "// @input float cropToCentre = 0.6 {\"hint\":\"Share of the frame's width and height sent to the model, from its middle, where the phone is held: the cover gets more of the model's attention. 1 sends the whole frame.\"}"
-    - '// @input string model = "gemini-2.5-flash" {"hint":"Gemini model used through the Remote Service Gateway."}'
-    - '// @input bool autoPlay = true {"hint":"Play the match right away. Off: only find it and fire onRecognized (e.g. for AlbumThrowFlow)."}'
+    - '// @input string model = "gemini-3.6-flash" {"hint":"Gemini model used through the Remote Service Gateway. Gemini 3 and later think briefly (low) before answering."}'
+    - '// @input string fallbackModel = "gemini-2.5-flash" {"hint":"Model used if the gateway refuses Model (the log says why)."}'
+    - '// @input bool autoPlay = true {"hint":"Play the match right away. Off: only find it and fire onRecognized (e.g. for CameraCoverSource)."}'

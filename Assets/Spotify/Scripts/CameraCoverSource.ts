@@ -8,6 +8,11 @@
  * ahead at the phone's distance, the pieces show the real album art, and Jorge's flow plays the
  * song when they land in the glasses.
  *
+ * Once the album's cover has come from Spotify, the glasses also track that picture on the phone
+ * itself (PhoneCover). While it is in view, Jorge's card rides on the phone, at the size of the
+ * phone's picture, so the cover is pinched and pulled off the phone. Out of view, the card waits
+ * before the wearer as before.
+ *
  * With loadIntoSpotify on, a recognized album is also loaded, paused, into the bridge account's
  * Spotify: the card then shows the phone's album, and opening the room plays it instead of what
  * was already playing. (Spotify can't load a track without playing it, so it starts and is
@@ -19,8 +24,10 @@
  * Wire `material` and `cover` in the Inspector: StandInCover loads them by relative path when
  * they are empty, and that path does not resolve from this folder.
  */
+import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {StandInCover} from "../../InsideTheTrack/Scripts/StandInCover"
-import {CoverSpot, Named} from "../../InsideTheTrack/Scripts/SongSource"
+import {CardSpot, CoverSpot, Named} from "../../InsideTheTrack/Scripts/SongSource"
+import {PhoneCover} from "../../InsideTheTrack/Scripts/PhoneCover"
 import {AlbumRecognizer, Recognition} from "./AlbumRecognizer"
 import {SpotifyTrack} from "./SpotifyClient"
 import {SpotifyController} from "./SpotifyController"
@@ -73,6 +80,10 @@ export class CameraCoverSource extends StandInCover {
   @hint("Seconds after Spotify has the album before the card appears, so it already shows the new cover")
   revealDelay: number = 1.5
 
+  @input
+  @hint("Height of the album's picture on the phone's screen, in cm. The phone's distance is measured from it: too big a guess puts the card behind the phone")
+  coverOnPhone: number = 6.5
+
   private useCamera = false
   private track: SpotifyTrack | null = null
   private seen: Recognition | null = null
@@ -85,6 +96,7 @@ export class CameraCoverSource extends StandInCover {
   private loading = false // an album is on its way to Spotify and the card
   private resting = false // the card is up: another album confirmed now swaps it
   private previous: {track: SpotifyTrack; picture: Texture | null; uri: string} | null = null // the card a swap replaces
+  private phone: PhoneCover | null = null // tracks the album's picture on the phone
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -102,6 +114,7 @@ export class CameraCoverSource extends StandInCover {
       if (this.deck) this.deck.enabled = false
       else print(`${LOG_TAG} No CoverDeck found; the card shows from the start`)
     }
+    this.phone = new PhoneCover(WorldCameraFinderProvider.getInstance().getComponent().getSceneObject())
     this.startSilent()
     this.createEvent("UpdateEvent").bind(() => this.watchRoom())
     print(`${LOG_TAG} Show an album on a phone to the glasses`)
@@ -169,6 +182,10 @@ export class CameraCoverSource extends StandInCover {
     if (!this.useCamera) super.setTaken(taken)
   }
 
+  cardAt(): CardSpot | null {
+    return this.useCamera && this.phone ? this.phone.spot() : super.cardAt()
+  }
+
   /**
    * Starts the track and pauses it at once, so Spotify (and the card) show it without it playing,
    * then calls done(true); done(false) if Spotify didn't take it. Requests can take seconds on a
@@ -184,7 +201,7 @@ export class CameraCoverSource extends StandInCover {
       .playUri(track.uri)
       .then((ok) => {
         if (!ok) {
-          done(false)
+          this.settleUnanswered(track, done)
           return
         }
         const later = this.createEvent("DelayedCallbackEvent")
@@ -206,6 +223,22 @@ export class CameraCoverSource extends StandInCover {
         print(`${LOG_TAG} Couldn't load it into Spotify: ${e}`)
         done(false)
       })
+  }
+
+  /**
+   * The play didn't answer, or said no. On the glasses' network the answer is often just lost while
+   * Spotify did start the track, so it may be playing with no wearer action: pause it anyway
+   * (unless the wearer has opened the room), then take the card only if Spotify holds this track.
+   */
+  private settleUnanswered(track: SpotifyTrack, done: (ok: boolean) => void): void {
+    const quiet = this.roomOpen() ? Promise.resolve() : this.spotify.pause().catch(() => {})
+    quiet
+      .then(() => this.spotify.currentUri())
+      .then((uri) => {
+        if (uri === track.uri) print(`${LOG_TAG} Spotify took ${track.name} though its answer was lost`)
+        done(uri === track.uri)
+      })
+      .catch(() => done(false))
   }
 
   /** True once the wearer has taken the card (or the cover) past Ready. */
@@ -239,7 +272,7 @@ export class CameraCoverSource extends StandInCover {
     later.bind(() => {
       if (this.deck) this.deck.enabled = true
       print(`${LOG_TAG} Card shown: pinch it`)
-      reportFlow(FlowStep.Card, "Card ready: pinch it and pull it out", "good")
+      reportFlow(FlowStep.Card, "Pinch the cover on your phone and pull it out", "good")
     })
     later.reset(delay)
   }
@@ -253,8 +286,11 @@ export class CameraCoverSource extends StandInCover {
     }
     // The scanner keeps looking and may name the same cover again, by album or by song: loading
     // it again would restart it, with a burst of sound before the pause.
-    if (track.uri === this.loadedUri) return
-    if (this.resting && this.track && sameAlbum(track, this.track)) return
+    if (track.uri === this.loadedUri || (this.resting && this.track && sameAlbum(track, this.track))) {
+      // The recognizer said "Finding it on Spotify..."; the card it found is already up (or on its way).
+      if (this.resting && this.deck && this.deck.enabled) reportFlow(FlowStep.Card, "Card ready: pinch it and pull it out", "good")
+      return
+    }
     if (this.loading) {
       print(`${LOG_TAG} Saw ${track.name}, but an album is loading; ignoring it`)
       this.recognizer.forgetLastMatch() // so it can be confirmed again once this one is up
@@ -282,6 +318,7 @@ export class CameraCoverSource extends StandInCover {
       (texture) => {
         this.track = track
         this.picture = texture
+        if (this.phone) this.phone.look(texture, this.coverOnPhone)
         print(`${LOG_TAG} Ready to take in: ${track.name} - ${track.artists} (seen as ${seen.album || seen.track})`)
         if (this.loadIntoSpotify) reportFlow(FlowStep.Spotify, `Loading ${track.name} into Spotify...`)
         // The card waits for Spotify: opening it before the album is there would play the old one.
