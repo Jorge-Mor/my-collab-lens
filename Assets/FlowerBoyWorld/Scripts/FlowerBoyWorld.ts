@@ -68,13 +68,17 @@ const SAY_GATHER = "Make a fist to gather the world,\nthen pull it to your eyes 
 const EDGE_WIDTH = 0.09 // radians: the misty edge of the orb
 const MINI_ORB_RADIUS = 6.5 // cm, in place of the card
 
-/** Where each cut-out sits in SunflowerAtlas.png (v from the bottom), and how often it is used. */
+/**
+ * Where each cut-out sits in PaintedSunflowerAtlas.png (v from the bottom), and how often it is
+ * used. The cut-outs are painted clumps of sunflowers in the manner of the cover's own field:
+ * pictures from Lens Studio's texture generator, their plain blue backgrounds keyed out.
+ */
 const SPRITES = [
-  {u0: 0.00098, u1: 0.24902, vTop: 0.99121, vBottom: 0.25195, aspect: 0.6711, weight: 3, scale: 1.0}, // clump
-  {u0: 0.2832, u1: 0.4668, vTop: 0.99805, vBottom: 0.25195, aspect: 0.4921, weight: 2, scale: 1.1}, // turned
-  {u0: 0.5459, u1: 0.7041, vTop: 0.99805, vBottom: 0.25195, aspect: 0.4241, weight: 1, scale: 1.1}, // profile
-  {u0: 0.78174, u1: 0.96826, vTop: 0.99805, vBottom: 0.25195, aspect: 0.5, weight: 3, scale: 1.1}, // front
-  {u0: 0.1416, u1: 0.3584, vTop: 0.24805, vBottom: 0.00195, aspect: 1.7619, weight: 3, scale: 0.55}, // bush
+  {u0: 0.00391, u1: 0.32617, vTop: 0.90723, vBottom: 0.50391, aspect: 0.799, weight: 3, scale: 1.0}, // hedge
+  {u0: 0.33398, u1: 0.65479, vTop: 0.99609, vBottom: 0.50391, aspect: 0.6518, weight: 3, scale: 1.05}, // field
+  {u0: 0.6626, u1: 0.95703, vTop: 0.99609, vBottom: 0.50391, aspect: 0.5982, weight: 2, scale: 0.8}, // mound
+  {u0: 0.00391, u1: 0.32617, vTop: 0.40088, vBottom: 0.00391, aspect: 0.8118, weight: 2, scale: 0.95}, // bush
+  {u0: 0.33398, u1: 0.61182, vTop: 0.49609, vBottom: 0.00391, aspect: 0.5645, weight: 1, scale: 0.95}, // clump
 ]
 const WIND = new vec3(0.8, 0, 0.6)
 
@@ -168,6 +172,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   @input
   @hint("How many painted sunflowers fill the patch")
   cardCount: number = 260
+
+  @input
+  @hint("Also stand the 3D sunflower models among the painted ones")
+  modelSunflowers: boolean = false
 
   @input
   @allowUndefined
@@ -362,7 +370,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   }
 
   private buildFieldMaterial(): void {
-    const atlas = tryAsset(() => requireAsset("../Textures/SunflowerAtlas.png"), "SunflowerAtlas.png") as Texture
+    const atlas = tryAsset(() => requireAsset("../Textures/PaintedSunflowerAtlas.png"), "PaintedSunflowerAtlas.png") as Texture
     if (!atlas) return
     const mat = this.material.clone()
     mat.mainPass.baseTex = atlas
@@ -977,7 +985,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       return {at, far, back: (along + 1) / 2}
     }
     const clear = (p: vec3, room: number) => p.distance(this.tylerTo) < TYLER_ROOM + room // round Tyler
-    this.plantFlowers(head, rand, spot, clear)
+    if (this.modelSunflowers) this.plantFlowers(head, rand, spot, clear)
     this.plantCards(head, rand, spot, clear)
     this.releaseBees(head, rand)
     this.setPhase(Phase.Growing)
