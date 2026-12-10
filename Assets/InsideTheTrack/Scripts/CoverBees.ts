@@ -6,6 +6,10 @@
  * circles the wearer on a loop of its own: wandering nearer and further, rising and
  * dipping, nose into its flight. Called back, it flies into the picture again.
  *
+ * Given a model, each bee is a copy of that instead: a bee in the round, its nose
+ * the way it flies, its wings on the model's own clip. A model needs light, and the
+ * scene has none, so the bees bring two lights that light nothing else.
+ *
  * Out in the room each bee is an Interaction Kit Interactable. Aimed at, it slows
  * almost to a stop and swells a little, so it can be pinched. Pinched, it keeps to
  * the pinch for as long as the pinch is held, and the others leave their loops one
@@ -15,6 +19,7 @@
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import type {Interactor} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import type {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
+import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {handFor, pinchPoint} from "./PinchPoint"
 
 /**
@@ -39,6 +44,15 @@ const TURN_SPEED = 4 // cm/s across the view
 const MAX_TILT = 0.5 // rad, nose up or down
 const WING_BEAT = 80 // rad/s: the squash that stands in for wings
 const Z_AXIS = new vec3(0, 0, 1)
+
+// The bee as a model instead of a picture. It is drawn with its nose along -X, 6.26
+// of its own units long with its wings, its body about MODEL_BODY.
+const MODEL_LENGTH = 6.26
+const MODEL_BODY = new vec3(0.4, 3.1, 0.5)
+const NOSE_FORWARD = quat.angleAxis(Math.PI / 2, vec3.up()) // turns -X to +Z
+const MODEL_TURN = 8 // 1/s: how fast it turns its nose the way it flies
+const MODEL_SPEED = 3 // cm/s: slower than this, it keeps the way it faces
+const WING_SPEED = 3 // times the four beats a second of its clip
 
 // Pinching a bee. Its collider is a ball wider than its picture, so a ray or a
 // fingertip that is a little off still finds it.
@@ -87,7 +101,8 @@ export interface BeeFrame {
 interface Bee {
   object: SceneObject
   transform: Transform
-  sprite: Transform // its picture: turned and flipped inside the bee, so the collider never is
+  sprite: Transform | null // its picture: turned and flipped inside the bee, so the collider never is. Null for a model.
+  heading: vec3 // a model's nose points this way
   collider: ColliderComponent
   interactable: Interactable
   perchU: number
@@ -130,22 +145,39 @@ export class CoverBees {
   private lostPinch = 0
   private lostHand = 0
 
-  /** `material` is used as given: pass a copy this object may change. */
-  constructor(parent: SceneObject, material: Material, sprites: Texture, count: number) {
+  // The models and their lights are on a layer of their own, so the lights fall on
+  // nothing else in the scene: the hands keep their look.
+  private readonly modelLayer: LayerSet | null = null
+
+  /**
+   * `material` is used as given: pass a copy this object may change. With a `model`,
+   * each bee is a copy of it, nose first the way it flies, and not its picture.
+   */
+  constructor(parent: SceneObject, material: Material, sprites: Texture, count: number, model: ObjectPrefab | null = null) {
     const pass = material.mainPass
     pass.baseTex = sprites
     pass.blendMode = BlendMode.PremultipliedAlphaAuto
     pass.depthWrite = false
+    if (model !== null) {
+      this.modelLayer = LayerSet.makeUnique()
+      lightUp(parent, this.modelLayer)
+    }
 
     for (let i = 0; i < count; i++) {
       const cell = i % PERCHES.length
       const object = global.scene.createSceneObject(`Bee${i}`)
       object.setParent(parent)
-      const sprite = global.scene.createSceneObject(`BeeSprite${i}`)
-      sprite.setParent(object)
-      const visual = sprite.createComponent("Component.RenderMeshVisual")
-      visual.mesh = cellQuad(cell, PERCHES.length)
-      visual.mainMaterial = material
+      let picture: Transform | null = null
+      if (model !== null && this.modelLayer !== null) {
+        addModel(model, object, this.modelLayer)
+      } else {
+        const sprite = global.scene.createSceneObject(`BeeSprite${i}`)
+        sprite.setParent(object)
+        const visual = sprite.createComponent("Component.RenderMeshVisual")
+        visual.mesh = cellQuad(cell, PERCHES.length)
+        visual.mainMaterial = material
+        picture = sprite.getTransform()
+      }
       // Collider first, then the Interactable, so IK registers the collider with it.
       const collider = object.createComponent("Physics.ColliderComponent")
       const ball = Shape.createSphereShape()
@@ -160,7 +192,8 @@ export class CoverBees {
       this.bees.push({
         object,
         transform: object.getTransform(),
-        sprite: sprite.getTransform(),
+        sprite: picture,
+        heading: vec3.right(),
         collider,
         interactable,
         perchU: PERCHES[cell][0],
@@ -194,8 +227,15 @@ export class CoverBees {
     }
   }
 
-  /** Starts listening for aims and pinches. Call from OnStartEvent on: IK is not ready before. */
+  /**
+   * Starts listening for aims and pinches, and has the camera draw the models' layer.
+   * Call from OnStartEvent on: IK and its camera are not ready before.
+   */
   listen(): void {
+    if (this.modelLayer !== null) {
+      const camera = WorldCameraFinderProvider.getInstance().getComponent()
+      camera.renderLayer = camera.renderLayer.union(this.modelLayer)
+    }
     for (const bee of this.bees) {
       const control = bee.interactable
       control.onHoverEnter.add(() => bee.aimedAt++)
@@ -321,6 +361,14 @@ export class CoverBees {
 
       if (bee.last !== null && dt > 0) {
         const move = pos.sub(bee.last)
+        if (move.length > MODEL_SPEED * dt) {
+          // Less of its climb than of its way, so it never stands on its tail.
+          const way = new vec3(move.x, move.y * 0.6, move.z).normalize()
+          const turned = vec3.lerp(bee.heading, way, 1 - Math.exp(-MODEL_TURN * dt))
+          if (turned.length > 0.01) {
+            bee.heading = turned.normalize()
+          }
+        }
         const sideways = move.dot(f.camRight) / dt
         const climb = move.dot(f.camUp) / dt
         if (sideways > TURN_SPEED) {
@@ -348,10 +396,14 @@ export class CoverBees {
       const roll = quat.angleAxis(bee.flipped ? bee.tilt : -bee.tilt, Z_AXIS)
       bee.object.enabled = true
       bee.transform.setWorldPosition(shown)
-      bee.transform.setWorldRotation(f.camRot)
       bee.transform.setWorldScale(new vec3(size, size, size))
-      bee.sprite.setLocalRotation(roll)
-      bee.sprite.setLocalScale(new vec3(bee.flipped ? -1 : 1, beat, 1))
+      if (bee.sprite === null) {
+        bee.transform.setWorldRotation(quat.lookAt(bee.heading, vec3.up()))
+      } else {
+        bee.transform.setWorldRotation(f.camRot)
+        bee.sprite.setLocalRotation(roll)
+        bee.sprite.setLocalScale(new vec3(bee.flipped ? -1 : 1, beat, 1))
+      }
     }
   }
 
@@ -436,6 +488,64 @@ function clearOfHead(place: vec3, f: BeeFrame): vec3 {
   // Straight above or below the head there is no way out to take: the wearer's right will do.
   const way = distance > 0.01 ? out.uniformScale(1 / distance) : new vec3(f.camRight.x, 0, f.camRight.z).normalize()
   return place.add(way.uniformScale(HEAD_CLEAR - distance))
+}
+
+/**
+ * Puts a copy of `model` in `bee`: one unit long, its body at the middle, its nose
+ * along the bee's +Z, all of it on `layer`.
+ */
+function addModel(model: ObjectPrefab, bee: SceneObject, layer: LayerSet): void {
+  const body = model.instantiate(bee)
+  onLayer(body, layer)
+  const k = 1 / MODEL_LENGTH
+  const t = body.getTransform()
+  t.setLocalRotation(NOSE_FORWARD)
+  t.setLocalScale(new vec3(k, k, k))
+  t.setLocalPosition(NOSE_FORWARD.multiplyVec3(MODEL_BODY).uniformScale(-k))
+  const wings = findPlayer(body)
+  if (wings !== null) {
+    for (const clip of wings.clips) {
+      clip.playbackSpeed = WING_SPEED * (0.8 + 0.4 * Math.random()) // no two bees beat in time
+    }
+  }
+}
+
+function onLayer(object: SceneObject, layer: LayerSet): void {
+  object.layer = layer
+  for (let i = 0; i < object.getChildrenCount(); i++) {
+    onLayer(object.getChild(i), layer)
+  }
+}
+
+function findPlayer(object: SceneObject): AnimationPlayer | null {
+  const own = object.getComponent("Component.AnimationPlayer")
+  if (own) {
+    return own
+  }
+  for (let i = 0; i < object.getChildrenCount(); i++) {
+    const found = findPlayer(object.getChild(i))
+    if (found !== null) {
+      return found
+    }
+  }
+  return null
+}
+
+/** A model is shaded by the lights of the scene. This scene has none, so the bees bring their own, for `layer` alone. */
+function lightUp(parent: SceneObject, layer: LayerSet): void {
+  const sun = global.scene.createSceneObject("BeeSun")
+  sun.setParent(parent)
+  sun.getTransform().setWorldRotation(quat.fromEulerAngles(-0.7, 0.44, 0))
+  const direct = sun.createComponent("Component.LightSource")
+  direct.lightType = LightType.Directional
+  direct.intensity = 1.6
+  direct.renderLayer = layer
+  const sky = global.scene.createSceneObject("BeeSky")
+  sky.setParent(parent)
+  const ambient = sky.createComponent("Component.LightSource")
+  ambient.lightType = LightType.Ambient
+  ambient.intensity = 0.9
+  ambient.renderLayer = layer
 }
 
 /** A 1 x 1 square facing +Z that shows one square of a strip of `cells`. */
