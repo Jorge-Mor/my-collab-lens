@@ -520,7 +520,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         break
       case Phase.Open:
       case Phase.Gathering:
-        if (stage !== "Inside" || !ours) this.startCollapse()
+        // Growing gives way to Open after GROW_MAX_S even if the card is still Opening: that is
+        // no reason to close, or the world shuts and reopens before the wearer is let in.
+        if ((stage !== "Inside" && stage !== "Opening") || !ours) this.startCollapse()
         else if (!this.said && this.revealTime > 4) {
           // Shown in Jorge's line above the card, as his own news is.
           this.said = true
