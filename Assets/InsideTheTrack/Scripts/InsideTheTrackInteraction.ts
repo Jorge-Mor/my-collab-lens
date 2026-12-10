@@ -15,6 +15,11 @@
  * Cancel (IK canceled event, lost hand, lost trigger) takes Carrying back to Ready
  * and is never treated as a release. Only one release per grab is accepted, whether
  * the pinch ends inside or outside the cover. Only state transitions are logged.
+ *
+ * Hooks for other scripts (e.g. AlbumThrowFlow): onGrabbed / onReleased / onCanceled / onReset,
+ * coverObject / carryObject, showDropMarker and reset(). onReleased reports whether the release
+ * was a throw at the wearer's glasses: a flick toward the head, or opening the fingers right at
+ * the face. A mouse or ray release (Preview) always counts as a throw, since it can't be flicked.
  */
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {Interactor, InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
@@ -54,6 +59,12 @@ const LOST_HAND_GRACE_S = 0.5
 
 const HOVER_SCALE = 1.06
 
+// Throw at the glasses: speed toward the head at release, or a release close to the face.
+const THROW_MIN_SPEED = 50 // cm/s along the direction to the head
+const THROW_MAX_ANGLE_DEG = 50 // between the hand's motion and the direction to the head
+const THROW_NEAR_HEAD = 22 // cm: opening the fingers this close to the eyes also counts
+const VELOCITY_SMOOTH_RATE = 25 // 1/s, smoothing of the hand velocity
+
 const COVER_COLOR = new vec4(1.0, 0.55, 0.1, 1)
 const COVER_ART_COLOR = new vec4(1.0, 0.85, 0.2, 1)
 const CARRY_COLOR = new vec4(1.0, 0.65, 0.15, 1)
@@ -79,6 +90,29 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private lostTriggerTime = 0
   private lostHandTime = 0
   private camera: Camera | null = null
+  private lastRawTarget: vec3 | null = null
+  private velocity = vec3.zero()
+
+  /** Fired when the cover is pinched (Ready -> Carrying). */
+  public onGrabbed: (() => void) | null = null
+  /** Fired once per grab on release, with the drop point, hand velocity (cm/s) and whether it was a throw at the glasses. */
+  public onReleased: ((position: vec3, velocity: vec3, thrownAtWearer: boolean) => void) | null = null
+  /** Fired when a carry is canceled (Carrying -> Ready). */
+  public onCanceled: (() => void) | null = null
+  /** Fired when reset() runs (the reset button, or from code). */
+  public onReset: (() => void) | null = null
+  /** Show the drop disc where the cover was released. */
+  public showDropMarker = true
+
+  /** The pinchable cover card (its colliders stay active even if its visuals are hidden). */
+  get coverObject(): SceneObject {
+    return this.cover
+  }
+
+  /** The object that follows the pinch while carrying. */
+  get carryObject(): SceneObject {
+    return this.carryCloud
+  }
 
   onAwake(): void {
     this.material = loadSharedMaterial()
@@ -128,12 +162,17 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.carryPos = coverPos
     this.lostTriggerTime = 0
     this.lostHandTime = 0
+    this.lastRawTarget = null
+    this.velocity = vec3.zero()
     this.setCoverHover(false)
 
     this.carryCloud.getTransform().setWorldPosition(this.carryPos)
     this.carryCloud.enabled = true
     this.state = CarryState.Carrying
     print(`${LOG_TAG} Grab #${this.grabId} by ${inputName(interactor)}: Carrying`)
+    if (this.onGrabbed) {
+      this.onGrabbed()
+    }
   }
 
   private onRelease(e: InteractorEvent, endedInside: boolean): void {
@@ -143,16 +182,43 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
     // Freeze the last valid world pose into the independent ReleaseBase root.
     const dropPos = this.carryPos
+    const thrown = this.isThrowAtWearer(e.interactor, dropPos)
     const baseT = this.releaseBase.getTransform()
     baseT.setWorldPosition(dropPos)
     baseT.setWorldRotation(this.yawFacingWearer(dropPos))
-    this.releaseBase.enabled = true
+    this.releaseBase.enabled = this.showDropMarker
     this.carryCloud.enabled = false
     this.resetButton.enabled = true
     this.grabInteractor = null
     this.state = CarryState.Released
     const where = endedInside ? "on the cover" : "outside the cover"
-    print(`${LOG_TAG} Release #${this.grabId} (${where}) at ${fmt(dropPos)}: Released`)
+    const kind = thrown ? "thrown at the glasses" : "dropped"
+    print(`${LOG_TAG} Release #${this.grabId} (${where}, ${kind}, ${this.velocity.length.toFixed(0)} cm/s) at ${fmt(dropPos)}: Released`)
+    if (this.onReleased) {
+      this.onReleased(dropPos, this.velocity, thrown)
+    }
+  }
+
+  /** A flick toward the head, or opening the fingers right at the face. Mouse / ray: always. */
+  private isThrowAtWearer(interactor: Interactor, dropPos: vec3): boolean {
+    if (!handFor(interactor)) {
+      return true
+    }
+    if (!this.camera) {
+      return false
+    }
+    const toHead = this.camera.getSceneObject().getTransform().getWorldPosition().sub(dropPos)
+    if (toHead.length < THROW_NEAR_HEAD) {
+      return true
+    }
+    const dir = toHead.normalize()
+    const speedToHead = this.velocity.dot(dir)
+    const speed = this.velocity.length
+    if (speed < 0.001) {
+      return false
+    }
+    const angle = Math.acos(Math.min(1, Math.max(-1, speedToHead / speed))) * MathUtils.RadToDeg
+    return speedToHead >= THROW_MIN_SPEED && angle <= THROW_MAX_ANGLE_DEG
   }
 
   private onIkCancel(e: InteractorEvent): void {
@@ -166,9 +232,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.grabInteractor = null
     this.state = CarryState.Ready
     print(`${LOG_TAG} Canceled #${this.grabId} (${reason}): back to Ready, try again`)
+    if (this.onCanceled) {
+      this.onCanceled()
+    }
   }
 
-  private reset(): void {
+  /** Back to Ready: hides the drop marker and reset button. Also fires onReset. */
+  reset(): void {
     this.carryCloud.enabled = false
     this.releaseBase.enabled = false
     this.resetButton.enabled = false
@@ -176,6 +246,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.setCoverHover(false)
     this.state = CarryState.Ready
     print(`${LOG_TAG} Reset: Ready`)
+    if (this.onReset) {
+      this.onReset()
+    }
   }
 
   // ---------------------------------------------------------------- carry
@@ -204,6 +277,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (target === null) {
       return // hold still for this frame; never drop on missing data
     }
+    // Hand velocity from the raw pinch point, smoothed, for throw detection on release.
+    if (this.lastRawTarget !== null && dt > 0) {
+      const raw = target.sub(this.lastRawTarget).uniformScale(1 / dt)
+      this.velocity = vec3.lerp(this.velocity, raw, 1 - Math.exp(-VELOCITY_SMOOTH_RATE * dt))
+    }
+    this.lastRawTarget = target
     const t = 1 - Math.exp(-CARRY_FOLLOW_RATE * dt)
     this.carryPos = vec3.lerp(this.carryPos, target, t)
     this.carryCloud.getTransform().setWorldPosition(this.carryPos)

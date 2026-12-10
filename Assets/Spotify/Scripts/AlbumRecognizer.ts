@@ -5,7 +5,10 @@
 // Everything after that already exists: playback lands on the bridge's "Specs" speaker and
 // SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
-// Needs the Snap token in RemoteServiceGatewayCredentials, and SPECS (or Preview with a camera).
+// With autoPlay off, it stops after finding the track and only fires onRecognized (AlbumThrowFlow
+// then plays it when the cover is thrown at the glasses).
+// Needs the Google token in RemoteServiceGatewayCredentials (Gemini uses it), and SPECS (or Preview
+// with a camera).
 // Camera frames only go to the Remote Service Gateway, the path SPECS allows for camera + AI.
 
 import { Gemini } from "RemoteServiceGateway.lspkg/HostedExternal/Gemini";
@@ -67,7 +70,11 @@ export class AlbumRecognizer extends BaseScriptComponent {
   @hint("Gemini model used through the Remote Service Gateway.")
   model: string = "gemini-2.5-flash";
 
-  // Fired once a match is confirmed and playback was requested.
+  @input
+  @hint("Play the match right away. Off: only find it and fire onRecognized (e.g. for AlbumThrowFlow).")
+  autoPlay: boolean = true;
+
+  // Fired once a match is confirmed and found on Spotify (and, with autoPlay, playback was requested).
   public onRecognized: ((seen: Recognition, track: SpotifyTrack) => void) | null = null;
 
   private cameraModule: CameraModule = require("LensStudio:CameraModule");
@@ -111,6 +118,12 @@ export class AlbumRecognizer extends BaseScriptComponent {
   // Lets the same album play again (e.g. after a reset in the demo).
   public forgetLastMatch(): void {
     this.playedKey = "";
+  }
+
+  // Treats `seen` as a confirmed match, without the camera (testing in Preview).
+  public async injectRecognition(seen: Recognition): Promise<void> {
+    print(`${LOG_TAG} injected: ${seen.track || seen.album} - ${seen.artist}`);
+    await this.onConfirmed(seen, normalize(`${seen.artist}|${seen.track || seen.album}`));
   }
 
   private tick(): void {
@@ -194,12 +207,22 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
     print(`${LOG_TAG} confirmed ${key} (${seen.confidence.toFixed(2)})`);
     this.resetCandidate();
+    await this.onConfirmed(seen, key);
+  }
+
+  private async onConfirmed(seen: Recognition, key: string): Promise<void> {
+    if (!this.bridge) this.bridge = findSpotifyClient();
     const track = await this.findTrack(seen);
     if (!track) {
       this.status(`Couldn't find "${seen.track || seen.album}" on Spotify`);
       return;
     }
     this.playedKey = key;
+    if (!this.autoPlay) {
+      print(`${LOG_TAG} found ${track.name} - ${track.artists} (waiting to play)`);
+      if (this.onRecognized) this.onRecognized(seen, track);
+      return;
+    }
     this.status(`Playing ${track.name} - ${track.artists}`);
     await this.spotify.playUri(track.uri);
     // Give Spotify a moment to switch, then push the new album art to the 3D spatializer now

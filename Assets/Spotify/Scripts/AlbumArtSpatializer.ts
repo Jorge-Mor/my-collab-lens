@@ -24,6 +24,13 @@ export class AlbumArtSpatializer extends BaseScriptComponent {
   @hint("Seconds between now-playing checks.")
   pollSeconds: number = 5;
 
+  @input
+  @hint("Show whatever Spotify is playing. Off: only covers passed to showCover() (e.g. by AlbumThrowFlow).")
+  followNowPlaying: boolean = true;
+
+  // Fired with each downloaded cover texture, before it is spatialized.
+  public onCoverTexture: ((texture: Texture) => void) | null = null;
+
   private internetModule: InternetModule = require("LensStudio:InternetModule");
   private remoteMediaModule: RemoteMediaModule = require("LensStudio:RemoteMediaModule");
   private lastUrl: string = "";
@@ -36,7 +43,9 @@ export class AlbumArtSpatializer extends BaseScriptComponent {
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
-      this.spotify.onNowPlaying = (_title, _artist, _playing, url) => this.onTrack(url);
+      this.spotify.onNowPlaying = (_title, _artist, _playing, url) => {
+        if (this.followNowPlaying) this.onTrack(url);
+      };
       const spatializer: any = this.spatializer;
       spatializer.onLoaded.add((status: number) => {
         this.loaded = status === 1;
@@ -54,11 +63,16 @@ export class AlbumArtSpatializer extends BaseScriptComponent {
         }
       }
       this.elapsed += getDeltaTime();
-      if (this.elapsed >= this.pollSeconds) {
+      if (this.followNowPlaying && this.elapsed >= this.pollSeconds) {
         this.elapsed = 0;
         if (this.spotify.isLoggedIn()) this.spotify.refreshNowPlaying();
       }
     });
+  }
+
+  // Downloads this cover and spatializes it, whatever is playing.
+  public showCover(url: string): void {
+    this.onTrack(url);
   }
 
   private onTrack(url: string): void {
@@ -75,6 +89,7 @@ export class AlbumArtSpatializer extends BaseScriptComponent {
     this.remoteMediaModule.loadResourceAsImageTexture(
       resource,
       (texture) => {
+        if (this.onCoverTexture) this.onCoverTexture(texture);
         const swapper: any = this.swapper;
         const spatializer: any = this.spatializer;
         swapper.setImage(texture);

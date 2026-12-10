@@ -246,6 +246,7 @@
     confirmMatches: true
     minConfidence: true
     model: true
+    autoPlay: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -258,6 +259,7 @@
       confirmMatches: !<float> 2.000000
       minConfidence: 0.600000
       model: gemini-2.5-flash
+      autoPlay: true
   ScriptTypes:
     "":
       {}
@@ -349,6 +351,38 @@
     []
   Components:
     - !<own> 73bbe539-5d28-4c4b-af70-feff3bbd7e00
+- !<ScriptComponent/40e9728d-46a5-4b7e-86eb-b80ecff29ddd>
+  PrefabRemaps:
+    []
+  Name: AlbumThrowFlow
+  Enabled: true
+  ScriptAsset: !<reference> 2cd34d32-a082-4302-adcb-a34ca5178348
+  ScriptInputsDefault:
+    statusText: true
+    landingWidth: true
+    landingDistance: true
+    handCloudSize: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      recognizer: !<MappingBased.AssignableType_1> 1face967-49c2-438c-bee5-133ff6c7c27d
+      interaction: !<MappingBased.AssignableType_2> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
+      artSpatializer: !<MappingBased.AssignableType_3> 765a0c65-e1f8-4227-a0b7-3ea787152477
+      particles: !<MappingBased.AssignableType_4> edaba7ef-8a06-4128-9672-e6e9006d8b5f
+      immersion: !<MappingBased.AssignableType_5> f1bce6ef-8cde-496d-acb1-8cf7882178e6
+      spotify: !<MappingBased.AssignableType_6> 7714fa48-e566-4261-a3df-61a45f3541da
+      flatImage: !<reference.Image> 77564cfd-98a4-4fbc-8a84-05e2c47bf57c
+      burstVfxSource: !<reference.VFXComponent> 715f79d7-3c95-45e1-bf81-6202892b1381
+      cloudVfxSource: !<reference.VFXComponent> 740d8276-abd3-45ad-b6af-fa0b7943adad
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+      landingWidth: !<float> 30.000000
+      landingDistance: !<float> 90.000000
+      handCloudSize: !<float> 9.000000
+      previewTestAlbum: "CHROMAKOPIA | Tyler, The Creator"
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/4190eef7-57ee-4f12-b5f7-12e67f31827a>
   PrefabRemaps:
     []
@@ -820,6 +854,7 @@
   ScriptAsset: !<reference> f0fc5cf8-179d-449a-a959-8180d662ed5d
   ScriptInputsDefault:
     pollSeconds: true
+    followNowPlaying: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -828,6 +863,7 @@
       spatializer: !<reference.ScriptComponent> 03e450fe-5c42-4b1c-90f1-b144d0c17463
       swapper: !<reference.ScriptComponent> 4190eef7-57ee-4f12-b5f7-12e67f31827a
       pollSeconds: !<float> 5.000000
+      followNowPlaying: true
   ScriptTypes:
     "":
       {}
@@ -981,6 +1017,7 @@
     []
   Components:
     - !<own> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
+    - !<own> 40e9728d-46a5-4b7e-86eb-b80ecff29ddd
 - !<SceneObject/8d46471b-2533-4cd9-a9af-473b86bfe11e>
   PrefabRemaps:
     []
@@ -1701,6 +1738,7 @@
   ScriptInputsDefault:
     duration: true
     playOnStart: true
+    playOnSpatialized: true
     ambientDelay: true
     ambientLift: true
     ambientLifetime: true
@@ -1716,6 +1754,7 @@
       immersion: !<MappingBased.AssignableType_1> f1bce6ef-8cde-496d-acb1-8cf7882178e6
       immersionDelay: 0.900000
       playOnStart: false
+      playOnSpatialized: true
       ambientVfx: !<reference.VFXComponent> 740d8276-abd3-45ad-b6af-fa0b7943adad
       ambientDelay: !<float> 1.000000
       ambientLift: !<float> 30.000000

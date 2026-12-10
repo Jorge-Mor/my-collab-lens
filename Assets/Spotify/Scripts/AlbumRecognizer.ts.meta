@@ -29,6 +29,7 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    autoPlay: false
     autoStart: false
     bridge: false
     confirmMatches: false
@@ -54,6 +55,7 @@
       confirmMatches: !<float> 2.000000
       minConfidence: 0.600000
       model: gemini-2.5-flash
+      autoPlay: true
   ScriptTypes:
     -
       {}
@@ -66,3 +68,4 @@
     - '// @input float confirmMatches = 2 {"hint":"Same answer this many scans in a row before playing (stops false triggers)."}'
     - '// @input float minConfidence = 0.6 {"hint":"Minimum model confidence (0..1) that counts as a match."}'
     - '// @input string model = "gemini-2.5-flash" {"hint":"Gemini model used through the Remote Service Gateway."}'
+    - '// @input bool autoPlay = true {"hint":"Play the match right away. Off: only find it and fire onRecognized (e.g. for AlbumThrowFlow)."}'

@@ -38,6 +38,7 @@
     immersion: false
     immersionDelay: false
     lift: false
+    playOnSpatialized: false
     playOnStart: false
     spatializer: false
     vfx: false
@@ -58,6 +59,7 @@
       immersion: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       immersionDelay: !<float> 1.000000
       playOnStart: false
+      playOnSpatialized: true
       ambientVfx: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
       ambientDelay: !<float> 1.000000
       ambientLift: !<float> 30.000000
@@ -74,6 +76,7 @@
     - '// @input AssignableType_1 immersion {"hint":"Optional: brings the image in around the wearer after the particles"}'
     - '// @input float immersionDelay = 1 {"hint":"Seconds after the burst starts before the image flies in"}'
     - '// @input bool playOnStart {"hint":"Fire once at Lens start, for testing without a spatialization"}'
+    - '// @input bool playOnSpatialized = true {"hint":"Fire as soon as the spatial image finishes loading. Off: only when play() is called (e.g. by AlbumThrowFlow)."}'
     - '// @input Component.VFXComponent ambientVfx {"hint":"Optional: the CoverAmbientParticles VFX; keeps dust peeling off the 3D cover after the burst"}'
     - '// @input float ambientDelay = 1 {"hint":"Seconds after the burst starts before the ambient dust begins (overlaps the burst fade)"}'
     - '// @input float ambientLift = 30 {"hint":"How far the ambient dust drifts toward the viewer over its life (cm, at cover size)"}'

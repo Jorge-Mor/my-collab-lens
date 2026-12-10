@@ -52,6 +52,10 @@ export class CoverParticleTransition extends BaseScriptComponent {
   playOnStart: boolean = false
 
   @input
+  @hint("Fire as soon as the spatial image finishes loading. Off: only when play() is called (e.g. by AlbumThrowFlow).")
+  playOnSpatialized: boolean = true
+
+  @input
   @allowUndefined
   @hint("Optional: the CoverAmbientParticles VFX; keeps dust peeling off the 3D cover after the burst")
   ambientVfx: VFXComponent
@@ -127,7 +131,7 @@ export class CoverParticleTransition extends BaseScriptComponent {
     }
     if (this.spatializer) {
       this.spatializer.onLoaded.add((status: number) => {
-        if (status === 1) {
+        if (status === 1 && this.playOnSpatialized) {
           this.play()
         }
       })

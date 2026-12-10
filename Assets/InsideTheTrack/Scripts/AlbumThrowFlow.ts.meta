@@ -1,0 +1,86 @@
+- !<AssetImportMetadata/9567a287-51f6-4c4d-9f84-b1ff84254b3a>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 2cd34d32-a082-4302-adcb-a34ca5178348
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 2cd34d32-a082-4302-adcb-a34ca5178348
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 21b96d9b-d028-4d05-abc0-86395c774866
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/21b96d9b-d028-4d05-abc0-86395c774866>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: bc0f63e8-ff06-4ee0-b26b-ca96bf704d65
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    artSpatializer: false
+    burstVfxSource: false
+    cloudVfxSource: false
+    flatImage: false
+    handCloudSize: false
+    immersion: false
+    interaction: false
+    landingDistance: false
+    landingWidth: false
+    particles: false
+    previewTestAlbum: false
+    recognizer: false
+    spotify: false
+    statusText: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - recognizer: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      interaction: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      artSpatializer: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      particles: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      immersion: !<MappingBased.AssignableType_5> 00000000-0000-0000-0000-000000000000
+      spotify: !<MappingBased.AssignableType_6> 00000000-0000-0000-0000-000000000000
+      flatImage: !<reference.Image> 00000000-0000-0000-0000-000000000000
+      burstVfxSource: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
+      cloudVfxSource: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+      landingWidth: !<float> 30.000000
+      landingDistance: !<float> 90.000000
+      handCloudSize: !<float> 9.000000
+      previewTestAlbum: ""
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input AssignableType_1 recognizer {"hint":"Finds the album on the phone screen and on Spotify"}'
+    - '// @input AssignableType_2 interaction {"hint":"The pinch / carry / release interaction (gives grab, release and throw)"}'
+    - '// @input AssignableType_3 artSpatializer {"hint":"Downloads the cover and makes the 3D spatial image"}'
+    - '// @input AssignableType_4 particles {"hint":"The particle burst that brings the 3D image in around the wearer"}'
+    - '// @input AssignableType_5 immersion {"hint":"Moves the spatial image around the wearer; its target is hidden until the throw"}'
+    - "// @input AssignableType_6 spotify {\"hint\":\"Plays the track (through the bridge on OT's Mac)\"}"
+    - "// @input Component.Image flatImage {\"hint\":\"The spatial image's flat Image; its material is reused for the card art\"}"
+    - '// @input Component.VFXComponent burstVfxSource {"hint":"The CoverToDepthParticles VFX; a copy of its effect pixelates the card on grab"}'
+    - '// @input Component.VFXComponent cloudVfxSource {"hint":"The CoverAmbientParticles VFX; a copy of its effect is the pixel cloud in the hand"}'
+    - '// @input Component.Text statusText {"hint":"Optional: a Text for short instructions"}'
+    - '// @input float landingWidth = 30 {"hint":"Width of the spatial image when the throw lands, before it flies in (cm)"}'
+    - '// @input float landingDistance = 90 {"hint":"Distance from the eyes where the thrown cover lands (cm)"}'
+    - '// @input float handCloudSize = 9 {"hint":"Size of the pixel cloud held in the hand (cm)"}'
+    - "// @input string previewTestAlbum {\"hint\":\"Preview only: fake a recognition, 'Album | Artist'. Ignored on Specs.\"}"
