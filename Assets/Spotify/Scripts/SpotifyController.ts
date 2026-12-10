@@ -57,6 +57,15 @@ export class SpotifyController extends BaseScriptComponent {
     return !!this.bridge || this.accessToken.length > 0;
   }
 
+  /** The URI of the track Spotify holds now, playing or paused; null if unknown (no bridge, no answer). */
+  public async currentUri(): Promise<string | null> {
+    if (!this.bridge) return null;
+    const res = await this.bridge.nowPlaying();
+    if (!res.ok) return null;
+    const r = res as NowPlaying;
+    return r.track ? r.track.uri : null;
+  }
+
   public async refreshNowPlaying(): Promise<void> {
     if (this.bridge) {
       const res = await this.bridge.nowPlaying();
