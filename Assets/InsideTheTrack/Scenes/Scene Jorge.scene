@@ -7,6 +7,8 @@
     - !<own> cd55e26b-9753-472a-a3e1-adaf0af3d7a8
     - !<own> 1cbd9989-1adc-47e5-877a-c203e6eaa351
     - !<own> 2ba1eaac-2bcc-4950-8113-d431f88b66ed
+    - !<own> afc9e6fd-9bd1-47ce-8618-abce2a9450fb
+    - !<own> 03352f85-d274-42ab-9e63-03ed290c169b
   layers: !<Layers/f416cdad-cd71-43b0-abea-c5da98a3cab6>
     userLayers:
       - id: 1
@@ -50,6 +52,22 @@
     - !<own> 968a1331-d137-415c-9534-a9c1bf0d2197
   Components:
     - !<own> 9295dadc-f9af-4894-8f5f-d91bd6c51360
+- !<SceneObject/03352f85-d274-42ab-9e63-03ed290c169b>
+  PrefabRemaps:
+    []
+  Name: AiPreviewAgent Handler
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> c230356a-16fe-475a-92ce-37fa9e8e72dd
+    - !<own> 82f64b6e-fab6-432c-8a1b-e5e416d4e597
 - !<SceneObject/04730ec1-6fee-4293-a45a-313585747940>
   PrefabRemaps:
     []
@@ -164,6 +182,21 @@
     []
   Components:
     []
+- !<SceneObject/0f1045ac-d689-4180-b27d-0dc3c49db34d>
+  PrefabRemaps:
+    []
+  Name: SpotifyPanel
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 5618e009-1f17-4d04-b8f0-3ab51e6f1471
 - !<SceneObject/1051c6b4-d667-4776-945a-a2e11df90e33>
   PrefabRemaps:
     []
@@ -571,6 +604,23 @@
     - !<own> bb71c811-6817-4985-9178-a51a3817a3d9
   Components:
     []
+- !<ScriptComponent/2d890299-3d03-4bfa-b324-62d7b0666fab>
+  PrefabRemaps:
+    []
+  Name: SpotifyClient
+  Enabled: true
+  ScriptAsset: !<reference> c037632d-a228-42e3-8bac-528689ae01e1
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      baseUrl: "https://followed-identical-symptoms-mediterranean.trycloudflare.com"
+      bridgeKey: b30fffd7cfd40fbd6f9e9309
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/2e01d665-5e09-4852-b95f-32528c11b428>
   PrefabRemaps:
     []
@@ -884,6 +934,24 @@
     - !<own> 2e01d665-5e09-4852-b95f-32528c11b428
   Components:
     []
+- !<ScriptComponent/5618e009-1f17-4d04-b8f0-3ab51e6f1471>
+  PrefabRemaps:
+    []
+  Name: SpotifyPanel
+  Enabled: true
+  ScriptAsset: !<reference> 569108c9-ea66-4407-b5d8-0ebceeeb3bed
+  ScriptInputsDefault:
+    spotify: true
+    login: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      login: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/59a96473-ab73-4eb0-9abf-942f5d14245c>
   PrefabRemaps:
     []
@@ -1170,6 +1238,22 @@
     []
   Components:
     []
+- !<ScriptComponent/82f64b6e-fab6-432c-8a1b-e5e416d4e597>
+  PrefabRemaps:
+    []
+  Name: AgentInteractScript
+  Enabled: true
+  ScriptAsset: !<reference> 29091811-e792-46be-bfa4-28ddec5f11be
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/8375e669-b8d9-472b-9963-a2a03707c25f>
   PrefabRemaps:
     []
@@ -1841,6 +1925,21 @@
     Fingers_length: 0.000000
     Thumb_inflate: 0.000000
     Thumb_length: 0.000000
+- !<SceneObject/afc9e6fd-9bd1-47ce-8618-abce2a9450fb>
+  PrefabRemaps:
+    []
+  Name: Spotify
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 0f1045ac-d689-4180-b27d-0dc3c49db34d
+  Components:
+    - !<own> 2d890299-3d03-4bfa-b324-62d7b0666fab
 - !<SceneObject/b10714fe-6def-4e28-b08c-86b3f5ce0bf5>
   PrefabRemaps:
     []
@@ -2007,6 +2106,22 @@
     - !<own> 8cc98aae-9cb8-4eee-beb5-57ce1dbb7315
   Components:
     []
+- !<ScriptComponent/c230356a-16fe-475a-92ce-37fa9e8e72dd>
+  PrefabRemaps:
+    []
+  Name: AgentInspectScript
+  Enabled: true
+  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/ca311c46-0192-41d9-b862-519f6cce842c>
   PrefabRemaps:
     []
