@@ -10,8 +10,8 @@
  *            music starts.
  * Inside     the room stays where it was dropped. A new track re-skins it. On the
  *            Flower Boy cover, its bees fly out of the picture and round the wearer.
- *            Close a hand in the air and the nearest bee is caught in it; the others
- *            follow it for as long as the hand stays closed (HandHold, CoverBees).
+ *            Pinch a bee and it stays in the pinch; the others follow it for as long
+ *            as the pinch is held (CoverBees).
  * Closing    pinch the empty cover: everything flies back, and the music goes back
  *            to how it was.
  * Returning  a pinch that is lost, or let go where it began, sends the cloud home
@@ -43,7 +43,6 @@
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {Interactor, InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
 import type {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
-import {IK} from "InteractionKit.lspkg/IK"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {AlbumArtSpatializer} from "../../Spotify/Scripts/AlbumArtSpatializer"
 import {SpotifyController} from "../../Spotify/Scripts/SpotifyController"
@@ -51,8 +50,8 @@ import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
 import {CoverDust, DustFrame, DustPlace} from "./CoverDust"
 import {BeeFrame, CoverBees} from "./CoverBees"
 import {CoverParticleTransition} from "./CoverParticleTransition"
-import {HandHold} from "./HandHold"
 import {HandReach, Reach, ReachEnd} from "./HandReach"
+import {handFor, pinchPoint} from "./PinchPoint"
 import {CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
@@ -175,7 +174,7 @@ const DEPTH_RETRIES = 4
 const HINT_READY = "Pinch the cover and pull it out"
 const HINT_CARRYING = "Open your fingers to let it out"
 const HINT_INSIDE = "Pinch here to put it back"
-const SAY_BEES = "Close your hand on a bee to catch it"
+const SAY_BEES = "Pinch a bee to catch it"
 const SAY_BEE_CAUGHT = "Move it slowly: the others follow"
 
 // Taking a song in from the world and letting it out again. The gestures themselves,
@@ -334,7 +333,6 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   // Reaching past the card: null until a song source is wired.
   private source: SongSource | null = null
   private reach: HandReach | null = null
-  private hold: HandHold | null = null // a hand closed on thin air: it catches a bee
   private beeCaught = false
   private reachHint: Text
   private away: CoverSpot | null = null // the cover out in the world whose pieces are out
@@ -442,7 +440,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.source = this.standInCover
     this.source.activate()
     this.reach = new HandReach()
-    this.hold = new HandHold()
+    if (this.bees) {
+      this.bees.listen()
+    }
 
     this.placeDeck(true)
     this.hideHero()
@@ -838,19 +838,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         this.say(SAY_BEES, SAY_S * 2)
       }
       this.bees.out = out
-      // A bee is caught only once the room has opened and the bees are out in it.
-      const grip = this.hold ? this.hold.update(dt, this.stage === Stage.Inside && out) : null
-      this.bees.update(dt, this.beeFrame(grip))
+      this.bees.update(dt, this.beeFrame())
       if (this.bees.caught !== this.beeCaught) {
         this.beeCaught = this.bees.caught
-        if (this.beeCaught && grip !== null) {
-          print(`${LOG_TAG} Bee caught at ${fmt(grip)}`)
+        print(`${LOG_TAG} ${this.beeCaught ? "Bee caught" : "Bee let go"}`)
+        if (this.beeCaught) {
           this.say(SAY_BEE_CAUGHT)
-        } else {
-          print(`${LOG_TAG} Bee let go`)
-          if (this.sayText === SAY_BEE_CAUGHT) {
-            this.sayTime = 0 // the words were about carrying it
-          }
+        } else if (this.sayText === SAY_BEE_CAUGHT) {
+          this.sayTime = 0 // the words were about carrying it
         }
       }
     }
@@ -873,30 +868,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.sendHome("hand lost")
       return
     }
-    const target = this.carryTarget(interactor)
+    const target = pinchPoint(interactor, this.grabDistance)
     if (target === null) {
       return // hold still for this frame; never drop on missing data
     }
     this.pinchedAt = this.pinchedAt ?? target
     this.handAt = target
     this.carryPos = vec3.lerp(this.carryPos, target, 1 - Math.exp(-CARRY_FOLLOW_RATE * dt))
-  }
-
-  /** Pinch midpoint for a hand; the interactor ray at the grab distance otherwise (mouse). */
-  private carryTarget(interactor: Interactor): vec3 | null {
-    const hand = handFor(interactor)
-    if (hand) {
-      if (!hand.isTracked()) {
-        return null
-      }
-      return hand.thumbTip.position.add(hand.indexTip.position).uniformScale(0.5)
-    }
-    const start = interactor.startPoint
-    const dir = interactor.direction
-    if (start === null || dir === null) {
-      return null
-    }
-    return start.add(dir.normalize().uniformScale(this.grabDistance))
   }
 
   private updateOpening(): void {
@@ -981,7 +959,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   /** The bees' picture is the cover in depth, wherever it is and however big it has grown. */
-  private beeFrame(grip: vec3 | null): BeeFrame {
+  private beeFrame(): BeeFrame {
     const height = HERO_UNIT * this.heroT.getWorldScale().y
     return {
       centre: this.roomPos,
@@ -994,7 +972,6 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       camRot: this.camT.getWorldRotation(),
       camRight: this.camT.right,
       camUp: this.camT.up,
-      grip,
     }
   }
 
@@ -1407,16 +1384,6 @@ function tiledSquare(tiles: number, fill: number, shrink: number, sample: number
   builder.appendIndices(indices)
   builder.updateMesh()
   return builder.getMesh()
-}
-
-function handFor(interactor: Interactor) {
-  if (interactor.inputType === InteractorInputType.LeftHand) {
-    return IK.HandInputData.getHand("left")
-  }
-  if (interactor.inputType === InteractorInputType.RightHand) {
-    return IK.HandInputData.getHand("right")
-  }
-  return null
 }
 
 function inputName(interactor: Interactor): string {

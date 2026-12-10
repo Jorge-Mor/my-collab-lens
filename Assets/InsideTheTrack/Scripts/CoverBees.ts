@@ -6,11 +6,16 @@
  * circles the wearer on a loop of its own: wandering nearer and further, rising and
  * dipping, nose into its flight. Called back, it flies into the picture again.
  *
- * A hand that closes in the room catches the nearest bee. It keeps to the hand for as
- * long as the hand stays closed, and the others leave their loops one after another
- * and gather beyond it, trailing after it as it is moved. When the hand opens they
- * all go back to their loops.
+ * Out in the room each bee is an Interaction Kit Interactable. Aimed at, it slows
+ * almost to a stop and swells a little, so it can be pinched. Pinched, it keeps to
+ * the pinch for as long as the pinch is held, and the others leave their loops one
+ * after another and gather beyond it, trailing after it as it is moved. When the
+ * pinch opens they all go back to their loops.
  */
+import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
+import type {Interactor} from "InteractionKit.lspkg/Core/Interactor/Interactor"
+import type {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
+import {handFor, pinchPoint} from "./PinchPoint"
 
 /**
  * Where each bee of the sprite strip sits in the cover, from the left and from the
@@ -35,13 +40,22 @@ const MAX_TILT = 0.5 // rad, nose up or down
 const WING_BEAT = 80 // rad/s: the squash that stands in for wings
 const Z_AXIS = new vec3(0, 0, 1)
 
-// Catching a bee. Most of the loops pass further out than a hand reaches, so the hand
-// need not touch one: the nearest bee within CATCH_CM of it comes to it.
-const CATCH_CM = 70
-const CATCH_S = 0.3 // from its loop into the hand
-const HOLD_RATE = 14 // 1/s: how closely the caught bee keeps to the hand
-const HELD_SIZE = 8 // cm: small enough to sit in a hand
+// Pinching a bee. Its collider is a ball wider than its picture, so a ray or a
+// fingertip that is a little off still finds it.
+const PINCH_ROOM = 0.75 // the ball's radius, as a part of the bee's size
+const AIMED_SLOW = 0.9 // aimed at, it loses this much of its speed
+const AIMED_GROW = 0.15 // and swells by this much
+const CALM_RATE = 6 // 1/s: how fast it slows and speeds up again
+// A ray shakes with the hand, and slips off a bee for a moment: it stays slowed this
+// long after the aim has left it, so it is still there for the pinch.
+const AIM_LINGER_S = 0.8
+const CATCH_S = 0.3 // from its loop into the pinch
+const HOLD_RATE = 14 // 1/s: how closely the caught bee keeps to the pinch
+const HELD_SIZE = 8 // cm: small enough to sit between two fingers
 const HELD_SHIVER = 0.25 // cm: it struggles a little
+// As with the cover: a pinch or a hand lost for a moment is not a let-go.
+const LOST_PINCH_S = 0.3
+const LOST_HAND_S = 0.5
 
 // The others following it.
 const JOIN_STAGGER_S = 0.06 // between one bee turning to follow and the next, nearest first
@@ -68,13 +82,14 @@ export interface BeeFrame {
   camRot: quat
   camRight: vec3
   camUp: vec3
-  /** Where a closed hand holds, to catch a bee and carry it; null when no hand holds. */
-  grip: vec3 | null
 }
 
 interface Bee {
   object: SceneObject
   transform: Transform
+  sprite: Transform // its picture: turned and flipped inside the bee, so the collider never is
+  collider: ColliderComponent
+  interactable: Interactable
   perchU: number
   perchV: number
   radius: number
@@ -88,16 +103,20 @@ interface Bee {
   size: number
   wait: number // seconds until it leaves the picture
   presence: number // 0 in the picture, 1 on its loop
+  time: number // its own clock along its loop: it runs slow while the bee is aimed at
   last: vec3 | null
   flipped: boolean // painted facing left; flipped, it faces right
   tilt: number
+  aimedAt: number // how many interactors are aimed at it
+  linger: number // seconds it stays slowed once nothing is aimed at it
+  calm: number // 0 flying, 1 slowed for a pinch
   swarmDepth: number // cm it keeps beyond the caught bee, away from the wearer
   swarmSpread: number // cm to the side of the line from the wearer to the caught bee
   chaseRate: number // 1/s: how eagerly it follows
   joinWait: number // seconds until it turns to follow
-  pull: number // 0 on its loop, 1 in the hand or in the swarm
+  pull: number // 0 on its loop, 1 in the pinch or in the swarm
   inHand: number // 0 free, 1 caught
-  chase: vec3 // its place while pulled, eased toward the hand or the swarm
+  chase: vec3 // its place while pulled, eased toward the pinch or the swarm
 }
 
 export class CoverBees {
@@ -105,7 +124,11 @@ export class CoverBees {
   private wanted = false
   private clock = 0
   private held: Bee | null = null
-  private hadGrip = false
+  private holder: Interactor | null = null
+  private holdDistance = 0 // for the mouse: how far along its ray the bee is kept
+  private grip = vec3.zero()
+  private lostPinch = 0
+  private lostHand = 0
 
   /** `material` is used as given: pass a copy this object may change. */
   constructor(parent: SceneObject, material: Material, sprites: Texture, count: number) {
@@ -118,13 +141,28 @@ export class CoverBees {
       const cell = i % PERCHES.length
       const object = global.scene.createSceneObject(`Bee${i}`)
       object.setParent(parent)
-      const visual = object.createComponent("Component.RenderMeshVisual")
+      const sprite = global.scene.createSceneObject(`BeeSprite${i}`)
+      sprite.setParent(object)
+      const visual = sprite.createComponent("Component.RenderMeshVisual")
       visual.mesh = cellQuad(cell, PERCHES.length)
       visual.mainMaterial = material
+      // Collider first, then the Interactable, so IK registers the collider with it.
+      const collider = object.createComponent("Physics.ColliderComponent")
+      const ball = Shape.createSphereShape()
+      ball.radius = PINCH_ROOM
+      collider.shape = ball
+      collider.fitVisual = false
+      collider.enabled = false
+      const interactable = object.createComponent(Interactable.getTypeName())
+      interactable.targetingMode = 3 // Direct + Indirect
+      interactable.allowMultipleInteractors = false
       object.enabled = false
       this.bees.push({
         object,
         transform: object.getTransform(),
+        sprite: sprite.getTransform(),
+        collider,
+        interactable,
         perchU: PERCHES[cell][0],
         perchV: PERCHES[cell][1],
         radius: 55 + 65 * Math.random(),
@@ -138,9 +176,13 @@ export class CoverBees {
         size: 9 + 6 * Math.random(),
         wait: 0,
         presence: 0,
+        time: 0,
         last: null,
         flipped: false,
         tilt: 0,
+        aimedAt: 0,
+        linger: 0,
+        calm: 0,
         swarmDepth: 15 + (SWARM_DEEP - 15) * Math.random(),
         swarmSpread: 6 + 14 * Math.random(),
         chaseRate: 1.6 + 2 * Math.random(),
@@ -149,6 +191,19 @@ export class CoverBees {
         inHand: 0,
         chase: vec3.zero(),
       })
+    }
+  }
+
+  /** Starts listening for aims and pinches. Call from OnStartEvent on: IK is not ready before. */
+  listen(): void {
+    for (const bee of this.bees) {
+      const control = bee.interactable
+      control.onHoverEnter.add(() => bee.aimedAt++)
+      control.onHoverExit.add(() => (bee.aimedAt = Math.max(0, bee.aimedAt - 1)))
+      control.onTriggerStart.add((e) => this.pinched(bee, e))
+      control.onTriggerEnd.add((e) => this.letGo(e))
+      control.onTriggerEndOutside.add((e) => this.letGo(e))
+      control.onTriggerCanceled.add((e) => this.letGo(e))
     }
   }
 
@@ -164,7 +219,7 @@ export class CoverBees {
     this.wanted = value
   }
 
-  /** Whether a hand has a bee. */
+  /** Whether a bee is held in a pinch. */
   get caught(): boolean {
     return this.held !== null
   }
@@ -172,12 +227,15 @@ export class CoverBees {
   /** Puts every bee back in the picture at once. */
   hide(): void {
     this.wanted = false
-    this.held = null
+    this.free()
     for (const bee of this.bees) {
       bee.presence = 0
       bee.pull = 0
       bee.inHand = 0
+      bee.calm = 0
+      bee.aimedAt = 0
       bee.last = null
+      bee.collider.enabled = false
       bee.object.enabled = false
     }
   }
@@ -185,7 +243,7 @@ export class CoverBees {
   update(dt: number, f: BeeFrame): void {
     this.clock += dt
     const t = this.clock
-    this.updateHold(f)
+    this.keepHold(dt)
     const held = this.held
     for (const bee of this.bees) {
       if (this.wanted) {
@@ -196,25 +254,36 @@ export class CoverBees {
       } else {
         bee.presence = Math.max(0, bee.presence - dt / BACK_S)
       }
+      // It can be aimed at and pinched only once it is out on its loop.
+      bee.collider.enabled = this.wanted && bee.presence >= 1
       if (bee.presence <= 0) {
         bee.object.enabled = false
         bee.pull = 0
         bee.inHand = 0
+        bee.calm = 0
+        bee.aimedAt = 0
         bee.last = null
         continue
       }
       const e = smooth(bee.presence)
 
+      // Aimed at or caught, it all but stops on its loop: there it is when it is let go.
+      bee.linger = bee.aimedAt > 0 ? AIM_LINGER_S : bee.linger - dt
+      const calm = bee.linger > 0 || bee === held ? 1 : 0
+      bee.calm += (calm - bee.calm) * (1 - Math.exp(-CALM_RATE * dt))
+      bee.time += dt * (1 - AIMED_SLOW * bee.calm)
+      const at = bee.time
+
       // Its place on its loop round the wearer.
-      const angle = bee.phase + bee.turn * t + 0.5 * Math.sin(0.4 * t + bee.phase * 2)
-      const r = bee.radius + bee.radiusSwing * Math.sin(bee.radiusRate * t + bee.phase)
+      const angle = bee.phase + bee.turn * at + 0.5 * Math.sin(0.4 * at + bee.phase * 2)
+      const r = bee.radius + bee.radiusSwing * Math.sin(bee.radiusRate * at + bee.phase)
       const loop = new vec3(
         f.centre.x + Math.cos(angle) * r,
-        f.centre.y + bee.height + bee.heightSwing * Math.sin(bee.heightRate * t + bee.phase * 3),
+        f.centre.y + bee.height + bee.heightSwing * Math.sin(bee.heightRate * at + bee.phase * 3),
         f.centre.z + Math.sin(angle) * r,
       )
 
-      // Caught, it keeps to the hand; with one caught, the others gather beyond it.
+      // Caught, it keeps to the pinch; with one caught, the others gather beyond it.
       if (held !== null) {
         bee.joinWait -= dt
       }
@@ -229,8 +298,8 @@ export class CoverBees {
       } else {
         let target = loop
         let rate = RETURN_RATE
-        if (held !== null && bee === held && f.grip !== null) {
-          target = f.grip
+        if (held !== null && bee === held) {
+          target = this.grip
           rate = HOLD_RATE
         } else if (held !== null && pulled) {
           target = swarmPlace(bee, held.chase, f, t)
@@ -264,44 +333,77 @@ export class CoverBees {
       }
       bee.last = pos
 
-      // In the hand it is smaller, and shivers; the shiver is kept out of `last`, so it
-      // does not read as flying to and fro.
+      // In the pinch it is smaller, and shivers; the shiver is kept out of `last`, so
+      // it does not read as flying to and fro. Aimed at, it swells.
       const caught = smooth(bee.inHand)
       const shiver = HELD_SHIVER * caught
       const shown = pos
         .add(f.camRight.uniformScale(Math.sin(t * 37 + bee.phase) * shiver))
         .add(f.camUp.uniformScale(Math.cos(t * 43 + bee.phase) * shiver))
-      const size = (bee.size + (HELD_SIZE - bee.size) * caught) * (0.2 + 0.8 * e)
+      const free = bee.size * (1 + AIMED_GROW * bee.calm)
+      const size = (free + (HELD_SIZE - free) * caught) * (0.2 + 0.8 * e)
       const beat = 1 + 0.07 * Math.sin(t * WING_BEAT + bee.phase)
       // Seen by the wearer, a positive turn about the axis toward them lifts the right
       // end of the square: the nose of a bee that faces right.
       const roll = quat.angleAxis(bee.flipped ? bee.tilt : -bee.tilt, Z_AXIS)
       bee.object.enabled = true
       bee.transform.setWorldPosition(shown)
-      bee.transform.setWorldRotation(f.camRot.multiply(roll))
-      bee.transform.setWorldScale(new vec3(bee.flipped ? -size : size, size * beat, size))
+      bee.transform.setWorldRotation(f.camRot)
+      bee.transform.setWorldScale(new vec3(size, size, size))
+      bee.sprite.setLocalRotation(roll)
+      bee.sprite.setLocalScale(new vec3(bee.flipped ? -1 : 1, beat, 1))
     }
   }
 
-  /**
-   * A hand that closes takes the nearest bee within reach, and the others are told
-   * when to turn after it, nearest first. When the hand lets go, the bee is free.
-   */
-  private updateHold(f: BeeFrame): void {
-    const grip = this.wanted ? f.grip : null
-    if (grip === null) {
-      this.held = null
-    } else if (!this.hadGrip) {
-      const near = this.bees
-        .filter((bee) => bee.presence >= 1 && bee.last !== null)
-        .map((bee) => ({bee, distance: bee.last.distance(grip)}))
-        .sort((a, b) => a.distance - b.distance)
-      if (near.length > 0 && near[0].distance <= CATCH_CM) {
-        this.held = near[0].bee
-        near.forEach((one, rank) => (one.bee.joinWait = rank * JOIN_STAGGER_S))
-      }
+  /** A pinch on a bee that is out catches it, and tells the others when to turn after it, nearest first. */
+  private pinched(bee: Bee, e: InteractorEvent): void {
+    const at = bee.last
+    if (this.held !== null || !this.wanted || bee.presence < 1 || at === null) {
+      return
     }
-    this.hadGrip = grip !== null
+    this.held = bee
+    this.holder = e.interactor
+    const from = e.interactor.startPoint
+    this.holdDistance = from ? from.distance(at) : 0
+    this.grip = at
+    this.lostPinch = 0
+    this.lostHand = 0
+    this.bees
+      .filter((other) => other !== bee && other.last !== null)
+      .map((other) => ({other, distance: other.last.distance(at)}))
+      .sort((a, b) => a.distance - b.distance)
+      .forEach((one, rank) => (one.other.joinWait = (rank + 1) * JOIN_STAGGER_S))
+  }
+
+  private letGo(e: InteractorEvent): void {
+    if (e.interactor === this.holder) {
+      this.free()
+    }
+  }
+
+  private free(): void {
+    this.held = null
+    this.holder = null
+  }
+
+  /** Keeps the caught bee's place at the pinch, and frees it if the pinch is gone without a word. */
+  private keepHold(dt: number): void {
+    const holder = this.holder
+    if (holder === null) {
+      return
+    }
+    if (!this.wanted) {
+      this.free()
+      return
+    }
+    this.lostPinch = holder.isTriggering ? 0 : this.lostPinch + dt
+    const hand = handFor(holder)
+    this.lostHand = hand !== null && !hand.isTracked() ? this.lostHand + dt : 0
+    if (this.lostPinch > LOST_PINCH_S || this.lostHand > LOST_HAND_S) {
+      this.free()
+      return
+    }
+    this.grip = pinchPoint(holder, this.holdDistance) ?? this.grip // hold still on missing data
   }
 }
 
