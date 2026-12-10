@@ -871,12 +871,30 @@
   Enabled: true
   ScriptAsset: !<reference> 0409a315-defa-4713-b7cb-f1f3cf00ae2a
   ScriptInputsDefault:
-    {}
+    coverMaterial: true
+    fallbackCover: true
+    spotify: true
+    spatialImage: true
+    controls: true
+    worldHeight: true
+    tilesPerSide: true
+    beeSprites: true
+    beeAlbum: true
+    standInCover: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
-      {}
+      coverMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      fallbackCover: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      spatialImage: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      worldHeight: !<float> 170.000000
+      tilesPerSide: !<float> 20.000000
+      beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      beeAlbum: Flower Boy
+      standInCover: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     "":
       {}
