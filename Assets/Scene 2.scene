@@ -228,6 +228,8 @@
     fillAngle: true
     depthBoost: true
     duration: true
+    exitOnPinch: true
+    exitStepBack: true
   ScriptTypesDefault:
     SpatialImage: true
   ScriptInputs:
@@ -241,6 +243,8 @@
       fillAngle: !<float> 140.000000
       depthBoost: 1.300000
       duration: 2.500000
+      exitOnPinch: true
+      exitStepBack: !<float> 40.000000
   ScriptTypes:
     "":
       SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000
@@ -352,6 +356,40 @@
   ScriptTypes:
     "":
       SpatialImage: !<reference.ScriptAsset> e436ba89-4c78-4f4d-bf1d-a2865c4cf8a0
+- !<ScriptComponent/43ca1051-0f23-4a0d-a6c8-cc7c71b84121>
+  PrefabRemaps:
+    []
+  Name: AlbumArtAlive
+  Enabled: true
+  ScriptAsset: !<reference> 8fd1ffe1-c750-4156-be58-38b46bcbbd9d
+  ScriptInputsDefault:
+    breatheAmount: true
+    breathePeriod: true
+    parallaxAmount: true
+    parallaxPeriod: true
+    swayDegrees: true
+    bobAmount: true
+    swayPeriod: true
+    fadeInSeconds: true
+    insideAmount: true
+  ScriptTypesDefault:
+    SpatialImage: true
+  ScriptInputs:
+    "":
+      spatializer: !<Typename.SpatialImage> 03e450fe-5c42-4b1c-90f1-b144d0c17463
+      immersion: !<MappingBased.AssignableType_1> 27070ae7-c34a-4274-a482-445845a7ad66
+      breatheAmount: 0.150000
+      breathePeriod: 4.500000
+      parallaxAmount: !<float> 35.000000
+      parallaxPeriod: !<float> 9.000000
+      swayDegrees: 2.500000
+      bobAmount: 0.800000
+      swayPeriod: !<float> 7.000000
+      fadeInSeconds: 1.500000
+      insideAmount: 0.300000
+  ScriptTypes:
+    "":
+      SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000
 - !<ScriptComponent/46a3b74c-4f1e-418b-b3e7-33ab27ea8533>
   PrefabRemaps:
     []
@@ -992,6 +1030,7 @@
     - !<own> f4b3a1ed-2a9e-4802-b7d7-cde21e17c01d
     - !<own> 8105d423-519a-4795-8d2d-737a5b367310
     - !<own> 4190eef7-57ee-4f12-b5f7-12e67f31827a
+    - !<own> 43ca1051-0f23-4a0d-a6c8-cc7c71b84121
 - !<SceneObject/9149eec1-cde7-4a6e-a4c1-ea669a3f0b60>
   PrefabRemaps:
     []

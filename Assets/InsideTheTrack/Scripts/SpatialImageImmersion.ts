@@ -7,7 +7,12 @@
  * Wiring: `target` is the object holding the spatial image (moved, turned and scaled as one),
  * `flatImage` the flat placeholder used to find the image's center and size. The depth animator
  * and angle validator are optional; with them the depth deepens and does not flatten while inside.
+ *
+ * Leaving: a pinch (or click in Preview) that is not aimed at any interactive object, or stepping
+ * back `exitStepBack` cm, sends the image back. exit() does the same from code.
  */
+import {Interactor, InteractorInputType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
+import {IK} from "InteractionKit.lspkg/IK"
 import {SpatialImageAngleValidator} from "SpatialImage.lspkg/Scripts/SpatialImageAngleValidator"
 import {SpatialImageDepthAnimator} from "SpatialImage.lspkg/Scripts/SpatialImageDepthAnimator"
 
@@ -21,6 +26,8 @@ enum ImmersionState {
 const LOG_TAG = "[Immersion]"
 // While inside, any head direction counts as a valid viewing angle.
 const INSIDE_VALID_ANGLE = 89
+// A pinch still held from before the image arrived must not count as the exit pinch.
+const EXIT_PINCH_GRACE_S = 0.5
 
 @component
 export class SpatialImageImmersion extends BaseScriptComponent {
@@ -64,7 +71,20 @@ export class SpatialImageImmersion extends BaseScriptComponent {
   @hint("Seconds to fly in, and to fly back out")
   duration: number = 2.5
 
+  @input
+  @hint("Leave with a pinch that is not aimed at any interactive object")
+  exitOnPinch: boolean = true
+
+  @input
+  @hint("Leave by stepping back this far from where you were when inside (cm, 0 = off)")
+  exitStepBack: number = 40
+
   private state = ImmersionState.Outside
+  private insideTime = 0
+  private insideEye = vec3.zero()
+  private insideForward = new vec3(0, 0, -1)
+  private interactors: Interactor[] = []
+  private wasTriggering: boolean[] = []
   private progress = 0
   private camera: Camera | null = null
   private baseDepth = 0
@@ -130,6 +150,7 @@ export class SpatialImageImmersion extends BaseScriptComponent {
     const centerOffset = this.outsideRot.invert().multiplyVec3(center.sub(this.outsidePos))
     const insideCenter = eye.add(forward.uniformScale(this.distance))
     this.toPos = insideCenter.sub(this.toRot.multiplyVec3(centerOffset.uniformScale(grow)))
+    this.insideForward = forward
 
     this.fromPos = this.outsidePos
     this.fromRot = this.outsideRot
@@ -144,7 +165,7 @@ export class SpatialImageImmersion extends BaseScriptComponent {
   }
 
   /** Sends the image back to where it was before enter(). Ignored unless inside. */
-  exit(): void {
+  exit(reason: string = "exit()"): void {
     if (this.state !== ImmersionState.Inside) {
       return
     }
@@ -157,10 +178,14 @@ export class SpatialImageImmersion extends BaseScriptComponent {
     this.toScale = this.outsideScale
     this.progress = 0
     this.state = ImmersionState.Exiting
-    print(`${LOG_TAG} Exiting`)
+    print(`${LOG_TAG} Exiting (${reason})`)
   }
 
   private onUpdate(): void {
+    if (this.state === ImmersionState.Inside) {
+      this.checkExitTriggers()
+      return
+    }
     if (this.state !== ImmersionState.Entering && this.state !== ImmersionState.Exiting) {
       return
     }
@@ -180,6 +205,7 @@ export class SpatialImageImmersion extends BaseScriptComponent {
     if (this.progress >= 1) {
       if (entering) {
         this.state = ImmersionState.Inside
+        this.startWatchingExits()
         print(`${LOG_TAG} Inside`)
       } else {
         if (this.angleValidator) {
@@ -187,6 +213,42 @@ export class SpatialImageImmersion extends BaseScriptComponent {
         }
         this.state = ImmersionState.Outside
         print(`${LOG_TAG} Outside`)
+      }
+    }
+  }
+
+  private startWatchingExits(): void {
+    this.insideTime = 0
+    this.insideEye = this.camera ? this.camera.getSceneObject().getTransform().getWorldPosition() : vec3.zero()
+    // Re-read the interactors each time: hands can register after the Lens starts.
+    this.interactors = IK.InteractionManager.getInteractorsByType(InteractorInputType.All)
+    this.wasTriggering = this.interactors.map((interactor) => interactor.isTriggering)
+  }
+
+  private checkExitTriggers(): void {
+    this.insideTime += getDeltaTime()
+
+    if (this.exitStepBack > 0 && this.camera) {
+      const moved = this.camera.getSceneObject().getTransform().getWorldPosition().sub(this.insideEye)
+      // Away from the image is against the direction the wearer faced when the image arrived.
+      if (moved.dot(this.insideForward) < -this.exitStepBack) {
+        this.exit("stepped back")
+        return
+      }
+    }
+
+    if (!this.exitOnPinch) {
+      return
+    }
+    for (let i = 0; i < this.interactors.length; i++) {
+      const interactor = this.interactors[i]
+      const triggering = interactor.isTriggering
+      const pinchStarted = triggering && !this.wasTriggering[i]
+      this.wasTriggering[i] = triggering
+      // Only a new pinch aimed at nothing interactive, so UI pinches (like the Spotify panel) still work.
+      if (pinchStarted && this.insideTime > EXIT_PINCH_GRACE_S && !interactor.currentInteractable) {
+        this.exit("pinch")
+        return
       }
     }
   }

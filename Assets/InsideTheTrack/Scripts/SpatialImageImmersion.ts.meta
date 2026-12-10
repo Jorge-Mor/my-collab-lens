@@ -34,6 +34,8 @@
     depthBoost: false
     distance: false
     duration: false
+    exitOnPinch: false
+    exitStepBack: false
     fillAngle: false
     flatImage: false
     spatializer: false
@@ -56,6 +58,8 @@
       fillAngle: !<float> 140.000000
       depthBoost: 1.300000
       duration: 2.500000
+      exitOnPinch: true
+      exitStepBack: !<float> 40.000000
   ScriptTypes:
     - SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000
   InputLines:
@@ -69,3 +73,5 @@
     - '// @input float fillAngle = 140 {"hint":"How much of the horizontal view the image spans when inside (degrees)"}'
     - '// @input float depthBoost = 1.3 {"hint":"Extra depth while inside, on top of the growth (1 = none)"}'
     - '// @input float duration = 2.5 {"hint":"Seconds to fly in, and to fly back out"}'
+    - '// @input bool exitOnPinch = true {"hint":"Leave with a pinch that is not aimed at any interactive object"}'
+    - '// @input float exitStepBack = 40 {"hint":"Leave by stepping back this far from where you were when inside (cm, 0 = off)"}'
