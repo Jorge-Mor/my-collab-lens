@@ -191,7 +191,9 @@ const SAY_BEE_CAUGHT = "Move it slowly: the others follow"
 const AIR_NEAR = 12 // cm from the eyes: nearer is a hand at the face
 const AIR_FAR = 75 // an arm's length
 const AIR_CONE = 0.7 // cosine: within about 45 degrees of where the wearer looks
-const AIR_HOLD_S = 0.1 // held this long, so a flicker of the tracking or a closing fist is no pinch
+// Held this long before it counts. By then a hand that was closing into a fist is a
+// fist, and a pinch on the card itself has been taken by the card (onPinch).
+const AIR_HOLD_S = 0.25
 const AIR_OPEN_S = 0.12 // and open this long to count as letting go
 const AIR_COVER_SIZE = 6.5 // cm: the pieces start as a cover of this size, about a cover on a phone
 const AIR_ON_CARD = 0.75 // of the card's size: a pinch this near its middle takes the pieces from the card itself
@@ -345,7 +347,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private handAt: vec3 | null = null // where it is now
   private lostTriggerTime = 0
   private lostHandTime = 0
-  private airHands: {hand: TrackedHand; held: number}[] = [] // both hands, and how long each has pinched
+  // Both hands: how long each has pinched, and whether the glasses say it holds a phone.
+  private airHands: {hand: TrackedHand; held: number; holdsPhone: boolean}[] = []
   private airHand: TrackedHand | null = null // the hand that took the cover by a pinch in the air
   private airHome: Home | null = null // where its pieces rose from, when not from the card
   private airOpenTime = 0
@@ -561,7 +564,16 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.cardInteractable.onTriggerEnd.add((e) => this.onLetGo(e))
     this.cardInteractable.onTriggerEndOutside.add((e) => this.onLetGo(e))
     this.cardInteractable.onTriggerCanceled.add((e) => this.onPinchLost(e))
-    this.airHands = [IK.HandInputData.getHand("right"), IK.HandInputData.getHand("left")].map((hand) => ({hand, held: 0}))
+    this.airHands = [IK.HandInputData.getHand("right"), IK.HandInputData.getHand("left")].map((hand) => {
+      const each = {hand, held: 0, holdsPhone: false}
+      hand.onPhoneInHandBegin.add(() => {
+        each.holdsPhone = true
+      })
+      hand.onPhoneInHandEnd.add(() => {
+        each.holdsPhone = false
+      })
+      return each
+    })
 
     print(`${LOG_TAG} Ready: cover at ${fmt(this.deckT.getWorldPosition())}`)
   }
@@ -589,24 +601,38 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
    * A pinch in the air takes the cover, while one waits to be pulled: the wearer
    * pinches at the phone in their other hand, and the glasses need not know where
    * that phone is. Not a fist (that is the take-in gesture), and held a moment.
+   *
+   * The hand that holds the phone grips it between thumb and fingers, which can read
+   * as a pinch: it is left out. Only when the glasses say one hand alone holds a
+   * phone, though. Should they say it of both, the pinching hand is among them, and
+   * leaving that one out would leave the wearer with no way to pull.
    */
   private watchAirPinch(dt: number): void {
     const eye = this.camT.getWorldPosition()
+    const oneHolds = this.airHands[0].holdsPhone !== this.airHands[1].holdsPhone
     for (const each of this.airHands) {
       const hand = each.hand
-      if (!hand.isTracked() || !hand.isPinching() || isFist(hand)) {
+      if ((each.holdsPhone && oneHolds) || !hand.isTracked() || !hand.isPinching() || isFist(hand)) {
         each.held = 0
         continue
       }
       const before = each.held
       each.held += dt
-      // Once for each pinch, when it has held; and only while a cover is showing to be pulled.
-      if (before >= AIR_HOLD_S || each.held < AIR_HOLD_S || this.stage !== Stage.Ready || !this.deck.enabled) {
+      // Once for each pinch, when it has held. A pinch that takes nothing says why in the
+      // log: on the glasses that is the only way to tell an unseen pinch from a refused one.
+      if (before >= AIR_HOLD_S || each.held < AIR_HOLD_S || this.stage !== Stage.Ready) {
+        continue
+      }
+      if (!this.deck.enabled) {
+        print(`${LOG_TAG} Pinch in the air ignored: no cover is up to pull yet`)
         continue
       }
       const at = tipsOf(hand)
       const to = at.sub(eye)
-      if (to.length < AIR_NEAR || to.length > AIR_FAR || to.normalize().dot(this.camT.back) < AIR_CONE) {
+      const aim = to.normalize().dot(this.camT.back)
+      if (to.length < AIR_NEAR || to.length > AIR_FAR || aim < AIR_CONE) {
+        const off = Math.acos(Math.min(1, aim)) * MathUtils.RadToDeg
+        print(`${LOG_TAG} Pinch in the air ignored: ${to.length.toFixed(0)} cm out, ${off.toFixed(0)} deg off the line of sight`)
         continue
       }
       // Near the card the pieces rise from the card. Anywhere else, from between the
