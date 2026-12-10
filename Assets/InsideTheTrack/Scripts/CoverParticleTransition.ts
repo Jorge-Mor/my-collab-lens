@@ -19,6 +19,7 @@ export class CoverParticleTransition extends BaseScriptComponent {
   spatializer: any
 
   @input
+  @allowUndefined
   @hint("The flat placeholder Image; its texture and size seed the particles")
   flatImage: Image
 
@@ -28,7 +29,7 @@ export class CoverParticleTransition extends BaseScriptComponent {
 
   @input
   @hint("How far toward the viewer the brightest particles travel (cm)")
-  lift: number = 12
+  lift: number = 20
 
   @input
   @hint("Seconds until the last particle has faded")
@@ -66,6 +67,10 @@ export class CoverParticleTransition extends BaseScriptComponent {
 
   /** Breaks the current flat cover into particles at its exact place and size. */
   play(): void {
+    if (!this.flatImage) {
+      print("[CoverParticles] No flat image wired; skipped")
+      return
+    }
     const texture = this.flatImage.mainMaterial.mainPass.baseTex
     if (!texture) {
       print("[CoverParticles] No cover texture on the flat image; skipped")

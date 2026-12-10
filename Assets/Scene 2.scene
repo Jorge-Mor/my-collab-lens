@@ -242,7 +242,7 @@
   Enabled: true
   ScriptAsset: !<reference> 1352c1f2-25e1-47cc-8e93-9b75a1f52119
   ScriptInputsDefault:
-    lift: true
+    {}
   ScriptTypesDefault:
     SpatialImage: true
   ScriptInputs:
@@ -250,7 +250,7 @@
       spatializer: !<Typename.SpatialImage> 03e450fe-5c42-4b1c-90f1-b144d0c17463
       flatImage: !<reference.Image> 77564cfd-98a4-4fbc-8a84-05e2c47bf57c
       vfx: !<reference.VFXComponent> d19074d5-d85b-4666-8dbe-b6dd2176a3c2
-      lift: !<float> 12.000000
+      lift: !<float> 20.000000
       duration: !<float> 30.000000
       playOnStart: true
   ScriptTypes:

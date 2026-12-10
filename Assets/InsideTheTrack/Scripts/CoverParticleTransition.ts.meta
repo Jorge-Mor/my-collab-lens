@@ -57,6 +57,6 @@
     - '// @input SpatialImage spatializer {"hint":"The Spatial Image component whose successful load fires the effect"}'
     - '// @input Component.Image flatImage {"hint":"The flat placeholder Image; its texture and size seed the particles"}'
     - '// @input Component.VFXComponent vfx {"hint":"The CoverToDepthParticles VFX"}'
-    - '// @input float lift = 12 {"hint":"How far toward the viewer the brightest particles travel (cm)"}'
+    - '// @input float lift = 20 {"hint":"How far toward the viewer the brightest particles travel (cm)"}'
     - '// @input float duration = 1.6 {"hint":"Seconds until the last particle has faded"}'
     - '// @input bool playOnStart {"hint":"Fire once at Lens start, for testing without a spatialization"}'
