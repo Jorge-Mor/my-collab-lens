@@ -8,6 +8,11 @@
  * ahead at the phone's distance, the pieces show the real album art, and Jorge's flow plays the
  * song when they land in the glasses.
  *
+ * With loadIntoSpotify on, a recognized album is also loaded, paused, into the bridge account's
+ * Spotify: the card then shows the phone's album, and opening the room plays it instead of what
+ * was already playing. (Spotify can't load a track without playing it, so it starts and is
+ * paused right away: there may be a split second of sound.)
+ *
  * In the Lens Studio editor it behaves exactly like the StandInCover it extends (the cover across
  * the room and its song), so Preview and the LEAF scenarios work as before.
  *
@@ -18,6 +23,7 @@ import {StandInCover} from "../../InsideTheTrack/Scripts/StandInCover"
 import {CoverSpot, Named} from "../../InsideTheTrack/Scripts/SongSource"
 import {AlbumRecognizer, Recognition} from "./AlbumRecognizer"
 import {SpotifyTrack} from "./SpotifyClient"
+import {SpotifyController} from "./SpotifyController"
 
 const LOG_TAG = "[CameraCover]"
 
@@ -42,6 +48,15 @@ export class CameraCoverSource extends StandInCover {
   @input
   @hint("In the Lens Studio editor, act as the plain stand-in cover across the room")
   standInInEditor: boolean = true
+
+  @input
+  @allowUndefined
+  @hint("Plays through the bridge; used to load the recognized album, paused")
+  spotify: SpotifyController
+
+  @input
+  @hint("Load the recognized album into Spotify, paused, so the card shows it and opening plays it")
+  loadIntoSpotify: boolean = true
 
   private useCamera = false
   private track: SpotifyTrack | null = null
@@ -93,6 +108,25 @@ export class CameraCoverSource extends StandInCover {
     if (!this.useCamera) super.setTaken(taken)
   }
 
+  /** Starts the track and pauses it at once, so Spotify (and the card) show it without it playing. */
+  private loadPaused(track: SpotifyTrack): void {
+    if (!this.loadIntoSpotify || !this.spotify || !this.spotify.isLoggedIn()) return
+    this.spotify
+      .playUri(track.uri)
+      .then(() => {
+        const later = this.createEvent("DelayedCallbackEvent")
+        later.bind(() => {
+          this.spotify
+            .pause()
+            .then(() => this.spotify.refreshNowPlaying())
+            .catch((e) => print(`${LOG_TAG} pause failed: ${e}`))
+        })
+        later.reset(0.4)
+        print(`${LOG_TAG} Loaded into Spotify, paused: ${track.name}`)
+      })
+      .catch((e) => print(`${LOG_TAG} Couldn't load it into Spotify: ${e}`))
+  }
+
   private onFound(seen: Recognition, track: SpotifyTrack): void {
     this.seen = seen
     const resource = this.internetModule.makeResourceFromUrl(track.imageUrl)
@@ -102,6 +136,7 @@ export class CameraCoverSource extends StandInCover {
         this.track = track
         this.picture = texture
         print(`${LOG_TAG} Ready to take in: ${track.name} - ${track.artists} (seen as ${seen.album || seen.track})`)
+        this.loadPaused(track)
       },
       (err) => print(`${LOG_TAG} Cover download failed: ${err}`),
     )
