@@ -8,9 +8,11 @@
  * ahead at the phone's distance, the pieces show the real album art, and Jorge's flow plays the
  * song when they land in the glasses.
  *
- * Once the album's cover has come from Spotify, the glasses also track that picture on the phone
- * itself (PhoneCover). While it is in view, Jorge's card rides on the phone, at the size of the
- * phone's picture, so the cover is pinched and pulled off the phone. Out of view, the card waits
+ * Jorge's card rides on the phone, so the cover is pinched and pulled off the phone. Where the
+ * phone is comes from two places. An on-device model finds the phone itself in the camera's
+ * picture from the first frames, whatever is on its screen (PhoneFinder). And once the album's
+ * cover has come from Spotify, the glasses track that picture on the phone (PhoneCover), which
+ * is surer and gives the cover's own place and size. With no phone in view, the card waits
  * before the wearer as before.
  *
  * With loadIntoSpotify on, a recognized album is also loaded, paused, into the bridge account's
@@ -28,6 +30,7 @@ import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProv
 import {StandInCover} from "../../InsideTheTrack/Scripts/StandInCover"
 import {CardSpot, CoverSpot, Named} from "../../InsideTheTrack/Scripts/SongSource"
 import {PhoneCover} from "../../InsideTheTrack/Scripts/PhoneCover"
+import {PhoneFinder} from "../../InsideTheTrack/Scripts/PhoneFinder"
 import {AlbumRecognizer, Recognition} from "./AlbumRecognizer"
 import {SpotifyTrack} from "./SpotifyClient"
 import {SpotifyController} from "./SpotifyController"
@@ -97,6 +100,7 @@ export class CameraCoverSource extends StandInCover {
   private resting = false // the card is up: another album confirmed now swaps it
   private previous: {track: SpotifyTrack; picture: Texture | null; uri: string} | null = null // the card a swap replaces
   private phone: PhoneCover | null = null // tracks the album's picture on the phone
+  private finder: PhoneFinder | null = null // finds the phone itself in the camera's picture
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -182,8 +186,29 @@ export class CameraCoverSource extends StandInCover {
     if (!this.useCamera) super.setTaken(taken)
   }
 
+  /**
+   * Where the card rides. The album's own picture, tracked on the phone, is the surest
+   * place; but the glasses take a while to find it, and some covers they never do. Until
+   * then the phone itself is found in the camera's picture, which is quick and needs
+   * no cover: the card sits on its middle.
+   */
   cardAt(): CardSpot | null {
-    return this.useCamera && this.phone ? this.phone.spot() : super.cardAt()
+    if (!this.useCamera) return super.cardAt()
+    const tracked = this.phone ? this.phone.spot() : null
+    if (tracked) return tracked
+    const finder = this.phoneFinder()
+    const found = finder ? finder.spot() : null
+    return found ? {position: found, size: this.coverOnPhone} : null
+  }
+
+  /** The finder starts once the recognizer has the camera's picture: both look at the same frames. */
+  private phoneFinder(): PhoneFinder | null {
+    const frame = this.recognizer ? this.recognizer.cameraFrame : null
+    if (this.finder === null && frame) {
+      const camera = WorldCameraFinderProvider.getInstance().getComponent()
+      this.finder = new PhoneFinder(this.getSceneObject(), camera, frame)
+    }
+    return this.finder
   }
 
   /**

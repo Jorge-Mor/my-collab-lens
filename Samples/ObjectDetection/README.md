@@ -1,8 +1,9 @@
 # Object detection: what Snap already ships
 
 Ready-made pieces for finding a real object (for us: the phone) with the Specs, pulled
-in so we don't write our own. Nothing here is wired into the Lens yet, and nothing in
-the scene uses it.
+in so we don't write our own. Two are in use: `PhoneFinder.ts` runs the Household
+Objects model on a strip of the camera's picture cut with Crop Camera Texture, and
+reads its answer the way the Object Detection package does. The rest is not wired in.
 
 ## Installed in the project (Asset Library)
 

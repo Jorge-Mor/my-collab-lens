@@ -190,6 +190,11 @@ export class AlbumRecognizer extends BaseScriptComponent {
     this.createEvent("UpdateEvent").bind(() => this.tick());
   }
 
+  /** The camera's picture, once scanning has asked for it. Whatever else looks at the same frames shares it. */
+  public get cameraFrame(): Texture | null {
+    return this.cameraTexture;
+  }
+
   // Start looking for album art. Safe to call more than once.
   public start(): void {
     if (!this.cameraTexture) {
