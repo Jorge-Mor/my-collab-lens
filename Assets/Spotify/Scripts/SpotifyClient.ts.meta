@@ -1,0 +1,50 @@
+- !<AssetImportMetadata/320566a2-19d5-409a-a84e-2236feceaf5f>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> c037632d-a228-42e3-8bac-528689ae01e1
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> c037632d-a228-42e3-8bac-528689ae01e1
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> fab81cdc-c055-436f-a3ec-b93c1b7dfaf4
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/fab81cdc-c055-436f-a3ec-b93c1b7dfaf4>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 34ebf462-5734-4248-9ea5-f852b88c086e
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    baseUrl: false
+    bridgeKey: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - baseUrl: ""
+      bridgeKey: ""
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input string baseUrl {"hint":"HTTPS address of the Spotify bridge (its tunnel), no trailing slash"}'
+    - '// @input string bridgeKey {"hint":"The bridge key the bridge prints when it starts"}'
