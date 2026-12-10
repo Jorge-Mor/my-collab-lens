@@ -54,6 +54,10 @@ export class CoverParticleTransition extends BaseScriptComponent {
   private enterEvent: DelayedCallbackEvent
 
   onAwake(): void {
+    // The VFX component can lose its asset link when the scene reloads; load the graph directly then.
+    if (!this.vfx.asset) {
+      this.vfx.asset = requireAsset("../VFX/CoverToDepthParticles.graphVfx") as VFXAsset
+    }
     // Each instance gets its own copy so properties set here never leak into another one.
     this.vfx.asset = this.vfx.asset.clone()
     this.vfx.getSceneObject().enabled = false
