@@ -11,6 +11,7 @@
     - !<own> 84351e99-2f2b-468a-9d9f-a1b7d7b3a6a2
     - !<own> 4acae8ab-2d03-4e22-8e58-178edff1f788
     - !<own> 48efaf9b-df45-470a-89fe-8997d648ed2a
+    - !<own> 8e596d50-8324-4cdf-aaf2-edb702534ec6
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -1003,6 +1004,21 @@
     - !<own> f4b3a1ed-2a9e-4802-b7d7-cde21e17c01d
     - !<own> 8105d423-519a-4795-8d2d-737a5b367310
     - !<own> 4190eef7-57ee-4f12-b5f7-12e67f31827a
+- !<SceneObject/8e596d50-8324-4cdf-aaf2-edb702534ec6>
+  PrefabRemaps:
+    []
+  Name: CameraCoverSource
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> dd858a97-e00d-47c4-96de-be5957803f4a
 - !<SceneObject/9149eec1-cde7-4a6e-a4c1-ea669a3f0b60>
   PrefabRemaps:
     []
@@ -1040,12 +1056,29 @@
   Enabled: true
   ScriptAsset: !<reference> 0409a315-defa-4713-b7cb-f1f3cf00ae2a
   ScriptInputsDefault:
-    {}
+    coverMaterial: true
+    fallbackCover: true
+    spotify: true
+    spatialImage: true
+    controls: true
+    worldHeight: true
+    tilesPerSide: true
+    beeSprites: true
+    beeAlbum: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
-      {}
+      coverMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      fallbackCover: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      spatialImage: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      worldHeight: !<float> 170.000000
+      tilesPerSide: !<float> 20.000000
+      beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      beeAlbum: Flower Boy
+      standInCover: !<MappingBased.AssignableType_2> dd858a97-e00d-47c4-96de-be5957803f4a
   ScriptTypes:
     "":
       {}
@@ -1607,6 +1640,45 @@
   ScriptTypes:
     "":
       {}
+- !<ScriptComponent/dd858a97-e00d-47c4-96de-be5957803f4a>
+  PrefabRemaps:
+    []
+  Name: CameraCoverSource
+  Enabled: true
+  ScriptAsset: !<reference> 015111c9-3f57-45f2-81e7-c64b5ba8acdb
+  ScriptInputsDefault:
+    song: true
+    album: true
+    size: true
+    distance: true
+    right: true
+    above: true
+    aimCone: true
+    phoneDistance: true
+    phoneBelow: true
+    phoneSize: true
+    standInInEditor: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      material: !<reference.Material> e10ed3ed-4baf-49f5-b957-e706642cb139
+      cover: !<reference.Texture> 5cae68f9-e2cf-42dd-9c0b-1bf567c008c7
+      song: "track:See You Again artist:Tyler, The Creator"
+      album: Flower Boy
+      size: !<float> 14.000000
+      distance: !<float> 180.000000
+      right: !<float> 12.000000
+      above: !<float> 36.000000
+      aimCone: !<float> 16.000000
+      recognizer: !<MappingBased.AssignableType_1> 1face967-49c2-438c-bee5-133ff6c7c27d
+      phoneDistance: !<float> 40.000000
+      phoneBelow: !<float> 8.000000
+      phoneSize: !<float> 10.000000
+      standInInEditor: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/df6a0aa6-054d-4772-aaa7-32e580aaaa0a>
   PrefabRemaps:
     []
@@ -1722,7 +1794,6 @@
   ScriptInputsDefault:
     duration: true
     playOnStart: true
-    playOnSpatialized: true
     ambientDelay: true
     ambientLift: true
     ambientLifetime: true
@@ -1738,7 +1809,6 @@
       immersion: !<MappingBased.AssignableType_1> f1bce6ef-8cde-496d-acb1-8cf7882178e6
       immersionDelay: 0.900000
       playOnStart: false
-      playOnSpatialized: true
       ambientVfx: !<reference.VFXComponent> 740d8276-abd3-45ad-b6af-fa0b7943adad
       ambientDelay: !<float> 1.000000
       ambientLift: !<float> 30.000000
