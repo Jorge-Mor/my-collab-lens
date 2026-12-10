@@ -226,7 +226,6 @@
     shuffle: true
     autoAdvance: true
     advanceDelay: true
-    enableLogging: true
     enableLoggingLifecycle: true
   ScriptTypesDefault:
     {}
@@ -240,7 +239,7 @@
       autoAdvance: false
       advanceDelay: !<float> 5.000000
       loop: false
-      enableLogging: false
+      enableLogging: true
       enableLoggingLifecycle: false
   ScriptTypes:
     "":
@@ -312,7 +311,6 @@
   Enabled: true
   ScriptAsset: !<reference> 1bfa4523-8f05-4492-b285-19802d71533a
   ScriptInputsDefault:
-    enableLogging: true
     enableLoggingLifecycle: true
   ScriptTypesDefault:
     {}
@@ -321,7 +319,7 @@
       spatializer: !<Typename.SpatialImage> 03e450fe-5c42-4b1c-90f1-b144d0c17463
       flatImage: !<reference.Image> 77564cfd-98a4-4fbc-8a84-05e2c47bf57c
       autoSwapToSpatialized: true
-      enableLogging: false
+      enableLogging: true
       enableLoggingLifecycle: false
   ScriptTypes:
     "":
