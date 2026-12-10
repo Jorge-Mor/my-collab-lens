@@ -448,7 +448,7 @@
     scanIntervalSeconds: true
     confirmMatches: true
     minConfidence: true
-    instantConfidence: true
+    cropToCentre: true
     model: true
     autoPlay: true
   ScriptTypesDefault:
@@ -462,8 +462,9 @@
       scanIntervalSeconds: 2.500000
       confirmMatches: !<float> 2.000000
       minConfidence: 0.600000
-      instantConfidence: 0.850000
-      imageSize: !<float> 512.000000
+      instantConfidence: !<float> 2.000000
+      imageSize: !<float> 756.000000
+      cropToCentre: 0.600000
       model: gemini-2.5-flash
       autoPlay: true
   ScriptTypes:
@@ -1760,6 +1761,7 @@
     tilesPerSide: true
     beeSprites: true
     beeAlbum: true
+    paintedBees: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -1773,6 +1775,7 @@
       tilesPerSide: !<float> 20.000000
       beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       beeAlbum: Flower Boy
+      paintedBees: false
       standInCover: !<MappingBased.AssignableType_2> dd858a97-e00d-47c4-96de-be5957803f4a
   ScriptTypes:
     "":

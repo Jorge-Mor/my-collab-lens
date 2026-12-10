@@ -71,7 +71,8 @@
     - '// @input float scanIntervalSeconds = 2.5 {"hint":"Seconds between camera frames sent for recognition."}'
     - "// @input float confirmMatches = 2 {\"hint\":\"Same answer this many times before playing (stops false triggers). Scans that see nothing in between don't reset it.\"}"
     - '// @input float minConfidence = 0.5 {"hint":"Minimum model confidence (0..1) that counts as a match."}'
-    - '// @input float instantConfidence = 0.85 {"hint":"One answer at or above this confidence (0..1) confirms on its own."}'
-    - "// @input float imageSize = 512 {\"hint\":\"Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail.\"}"
+    - '// @input float instantConfidence = 2 {"hint":"One answer at or above this confidence (0..1) confirms on its own. Above 1 (the default) it is off: the model says 0.9 for wrong guesses too, while right answers come back scan after scan."}'
+    - "// @input float imageSize = 756 {\"hint\":\"Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail. SPECS gives at most 756.\"}"
+    - "// @input float cropToCentre = 0.6 {\"hint\":\"Share of the frame's width and height sent to the model, from its middle, where the phone is held: the cover gets more of the model's attention. 1 sends the whole frame.\"}"
     - '// @input string model = "gemini-2.5-flash" {"hint":"Gemini model used through the Remote Service Gateway."}'
     - '// @input bool autoPlay = true {"hint":"Play the match right away. Off: only find it and fire onRecognized (e.g. for AlbumThrowFlow)."}'
