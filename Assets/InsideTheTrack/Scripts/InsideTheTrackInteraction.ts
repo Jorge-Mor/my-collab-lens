@@ -12,6 +12,8 @@
  *            Flower Boy cover, its bees fly out of the picture and round the wearer.
  *            Pinch a bee and it stays in the pinch; the others follow it for as long
  *            as the pinch is held (CoverBees).
+ *            Pinch the picture itself and push: it moves away, or pull: it comes
+ *            nearer. It stays there, and the next room opens with it there.
  * Closing    pinch the empty cover: everything flies back, and the music goes back
  *            to how it was.
  * Returning  a pinch that is lost, or let go where it began, sends the cloud home
@@ -177,6 +179,20 @@ const HINT_INSIDE = "Pinch here to put it back"
 const SAY_BEES = "Pinch a bee to catch it"
 const SAY_BEE_CAUGHT = "Move it slowly: the others follow"
 
+// Pushing the picture away, or pulling it nearer: pinch it and move the hand out or
+// in. The picture goes much further than the hand: each PUSH_FOLD cm takes it 2.7
+// times as far, or as near, so an arm's reach covers the whole range. It follows
+// slowly, so the hand's shake does not show as the picture swelling and shrinking.
+const PUSH_FOLD = 22
+// The hand may move this far before the picture does: a tap, or a pinch that was
+// meant for a bee, moves nothing.
+const PUSH_SLACK = 2
+const PICTURE_NEAREST = 100 // cm from the middle of the room
+const PICTURE_FURTHEST = 600 // there the whole picture is a small part of the view
+const PUSH_FOLLOW_RATE = 6 // 1/s
+const PICTURE_THICK = 2 // of its collider, in the picture's own units
+const SAY_PUSH = "Pinch the picture to push it away\nor pull it closer"
+
 // Taking a song in from the world and letting it out again. The gestures themselves,
 // with their distances and times, are in HandReach.
 // The pieces go into the glasses, and come out of them, at this point before the eyes.
@@ -278,6 +294,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private heroT: Transform
   private heroFlat: SceneObject
   private walls: Transform[] = []
+  private heroCollider: ColliderComponent
   private spatial: SpatialImageComponent | null = null
   private caption: Text
   private captionT: Transform
@@ -299,6 +316,15 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   private roomPos = vec3.zero()
   private roomReach = 0
+  private roomOut = new vec3(0, 0, -1) // level, from the middle of the room to the picture
+  private pictureReach = 0 // cm from the middle of the room to the picture
+  private pictureKept: number | null = null // where the wearer left it: the next room opens with it there
+  private pusher: Interactor | null = null
+  private pushAxis = vec3.zero() // level, from the eye to the picture when it was pinched
+  private pushFrom: vec3 | null = null // where the pinch was when it began
+  private pushReach = 0 // the picture's reach when it was pinched
+  private pushGrab = 0 // for the mouse: how far along its ray the pinch is
+  private pushed = false // the wearer has moved the picture once: no need to say how
   private heroFromPos = vec3.zero()
   private heroToPos = vec3.zero()
   private heroScale = 1
@@ -389,6 +415,15 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.hero = this.child("TrackWorld", this.sceneObject)
     this.heroT = this.hero.getTransform()
     this.heroFlat = this.quad("FlatCover", this.hero, quad, this.heroMat)
+    // The picture is pinched to push it away, while the room is open. showCover gives
+    // its collider the picture's shape.
+    const heroInteractable = addInteractable(this.hero, new vec3(HERO_UNIT, HERO_UNIT, PICTURE_THICK))
+    heroInteractable.onTriggerStart.add((e) => this.onPicturePinch(e))
+    heroInteractable.onTriggerEnd.add((e) => this.onPictureLetGo(e, "let go"))
+    heroInteractable.onTriggerEndOutside.add((e) => this.onPictureLetGo(e, "let go"))
+    heroInteractable.onTriggerCanceled.add((e) => this.onPictureLetGo(e, "pinch canceled"))
+    this.heroCollider = this.hero.getComponent("Physics.ColliderComponent")
+    this.heroCollider.enabled = false
     const room = this.child("TrackRoom", this.sceneObject)
     const mosaic = tiledSquare(WALL_TILES, WALL_TILE_FILL, WALL_TILE_SHRINK, WALL_TILE_SAMPLE)
     for (let i = 1; i < ROOM_SIDES; i++) {
@@ -530,8 +565,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     const reach = this.wallWidth * WALL_REACH
     this.roomPos = head
     this.roomReach = reach * 0.95
+    this.roomOut = out
+    this.pictureReach = this.pictureKept ?? reach
     this.heroFromPos = drop
-    this.heroToPos = centre.add(out.uniformScale(reach))
+    this.heroToPos = centre.add(out.uniformScale(this.pictureReach))
     this.heroT.setWorldRotation(facingBack(out))
 
     // The other walls go round from the cover. Every second one is mirrored, so the
@@ -545,15 +582,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       wall.getSceneObject().enabled = false
     }
 
-    const captionDistance = reach - CAPTION_NEARER
-    this.captionT.setWorldPosition(
-      new vec3(
-        head.x + out.x * captionDistance,
-        head.y + captionDistance * CAPTION_RISE,
-        head.z + out.z * captionDistance,
-      ),
-    )
-    this.captionT.setWorldRotation(facingBack(out))
+    this.placeCaption()
 
     this.dust.begin(DustPlace.Room, BURST_S, BURST_STAGGER_S)
     this.hint.text = ""
@@ -593,8 +622,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private setStage(stage: Stage, why: string): void {
+    if (stage !== Stage.Inside) {
+      this.endPush("the room is closing")
+    }
     this.stage = stage
     this.stageTime = 0
+    this.heroCollider.enabled = stage === Stage.Inside
     this.applyHover()
     print(`${LOG_TAG} ${stage}${why ? ": " + why : ""}`)
   }
@@ -767,6 +800,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       words = this.sayText
     } else if (this.stage === Stage.Ready) {
       words = this.tookIn ? REACH_LET : REACH_TAKE
+    } else if (this.stage === Stage.Inside && !this.pushed) {
+      words = SAY_PUSH
     }
     if (this.reachHint.text !== words) {
       this.reachHint.text = words
@@ -801,6 +836,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
           this.hint.text = HINT_INSIDE
           this.setStage(Stage.Inside, "")
         }
+        break
+      case Stage.Inside:
+        this.updatePush(dt)
         break
       case Stage.Closing:
         this.updateClosing()
@@ -904,6 +942,95 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private poseHero(position: vec3, scale: number): void {
     this.heroT.setWorldPosition(position)
     this.heroT.setWorldScale(new vec3(scale, scale, scale))
+  }
+
+  // ---------------------------------------------------------------- pushing the picture away
+
+  /** How far the picture is from the middle of the room, in cm. */
+  get pictureDistance(): number {
+    return this.pictureReach
+  }
+
+  private onPicturePinch(e: InteractorEvent): void {
+    if (this.stage !== Stage.Inside || this.pusher !== null) {
+      return
+    }
+    const pictureAt = this.heroT.getWorldPosition()
+    const axis = flat(pictureAt.sub(this.camT.getWorldPosition()))
+    this.pusher = e.interactor
+    this.pushAxis = axis.length > 1 ? axis.normalize() : this.roomOut
+    this.pushFrom = null
+    this.pushReach = this.pictureReach
+    this.pushGrab = e.interactor.startPoint ? e.interactor.startPoint.distance(pictureAt) : this.pictureReach
+    this.lostTriggerTime = 0
+    this.lostHandTime = 0
+    print(`${LOG_TAG} Picture pinched ${this.pictureReach.toFixed(0)} cm away, ${inputName(e.interactor)}`)
+  }
+
+  private onPictureLetGo(e: InteractorEvent, why: string): void {
+    if (e.interactor === this.pusher) {
+      this.endPush(why)
+    }
+  }
+
+  /** The picture stays where it is, and the next room opens with it there. */
+  private endPush(why: string): void {
+    if (this.pusher === null) {
+      return
+    }
+    this.pusher = null
+    this.pictureKept = this.pictureReach
+    print(`${LOG_TAG} Picture left ${this.pictureReach.toFixed(0)} cm away: ${why}`)
+  }
+
+  /** While the picture is pinched it goes out or comes in with the hand, much further than the hand does. */
+  private updatePush(dt: number): void {
+    const pusher = this.pusher
+    if (pusher === null) {
+      return
+    }
+    // As with the cover: a pinch or a hand lost for a moment is not a let-go.
+    this.lostTriggerTime = pusher.isTriggering ? 0 : this.lostTriggerTime + dt
+    const hand = handFor(pusher)
+    this.lostHandTime = hand && !hand.isTracked() ? this.lostHandTime + dt : 0
+    if (this.lostHandTime > LOST_HAND_GRACE_S) {
+      this.endPush("hand lost")
+      return
+    }
+    if (this.lostTriggerTime > LOST_TRIGGER_GRACE_S) {
+      this.endPush("pinch lost")
+      return
+    }
+    const at = pinchPoint(pusher, this.pushGrab)
+    if (at === null) {
+      return // hold still for this frame
+    }
+    this.pushFrom = this.pushFrom ?? at
+    // A hand pushes along the line to the picture. A mouse has no depth: up is away.
+    const moved = hand ? at.sub(this.pushFrom).dot(this.pushAxis) : at.y - this.pushFrom.y
+    const past = Math.sign(moved) * Math.max(0, Math.abs(moved) - PUSH_SLACK)
+    if (past !== 0) {
+      this.pushed = true
+    }
+    const wanted = Math.min(PICTURE_FURTHEST, Math.max(PICTURE_NEAREST, this.pushReach * Math.exp(past / PUSH_FOLD)))
+    this.pictureReach += (wanted - this.pictureReach) * (1 - Math.exp(-PUSH_FOLLOW_RATE * dt))
+    const centre = new vec3(this.roomPos.x, this.roomPos.y - HERO_BELOW_EYE, this.roomPos.z)
+    this.heroT.setWorldPosition(centre.add(this.roomOut.uniformScale(this.pictureReach)))
+    this.focusHero() // its depth is drawn for where the wearer sees it from now
+    this.placeCaption()
+  }
+
+  /** The caption keeps a little nearer than the picture, above the eye line. */
+  private placeCaption(): void {
+    const distance = this.pictureReach - CAPTION_NEARER
+    this.captionT.setWorldPosition(
+      new vec3(
+        this.roomPos.x + this.roomOut.x * distance,
+        this.roomPos.y + distance * CAPTION_RISE,
+        this.roomPos.z + this.roomOut.z * distance,
+      ),
+    )
+    this.captionT.setWorldRotation(facingBack(this.roomOut))
   }
 
   /**
@@ -1087,6 +1214,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.wallMat.mainPass.baseTex = texture
     const aspect = texture.getWidth() / Math.max(1, texture.getHeight())
     this.heroFlat.getTransform().setLocalScale(new vec3(HERO_UNIT * aspect, HERO_UNIT, 1))
+    const shape = Shape.createBoxShape()
+    shape.size = new vec3(HERO_UNIT * aspect, HERO_UNIT, PICTURE_THICK)
+    this.heroCollider.shape = shape
   }
 
   /** Asks for the depth version of the picture now showing; the flat one stands in meanwhile. */
