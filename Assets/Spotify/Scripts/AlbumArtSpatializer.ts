@@ -28,12 +28,31 @@ export class AlbumArtSpatializer extends BaseScriptComponent {
   private remoteMediaModule: RemoteMediaModule = require("LensStudio:RemoteMediaModule");
   private lastUrl: string = "";
   private elapsed: number = 0;
+  private loaded: boolean = false;
+  private waited: number = 0;
+  private retries: number = 0;
+  private readonly timeoutSeconds = 45;
+  private readonly maxRetries = 3;
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
       this.spotify.onNowPlaying = (_title, _artist, _playing, url) => this.onTrack(url);
+      const spatializer: any = this.spatializer;
+      spatializer.onLoaded.add((status: number) => {
+        this.loaded = status === 1;
+        print("[AlbumArt] spatial image loaded status=" + status);
+      });
     });
     this.createEvent("UpdateEvent").bind(() => {
+      // The package gives up silently after its own retries (flat cover stays): try again with a fresh download.
+      if (this.lastUrl && !this.loaded) {
+        this.waited += getDeltaTime();
+        if (this.waited > this.timeoutSeconds && this.retries < this.maxRetries) {
+          this.retries++;
+          print("[AlbumArt] 3D not ready, retry " + this.retries);
+          this.download(this.lastUrl);
+        }
+      }
       this.elapsed += getDeltaTime();
       if (this.elapsed >= this.pollSeconds) {
         this.elapsed = 0;
@@ -45,6 +64,13 @@ export class AlbumArtSpatializer extends BaseScriptComponent {
   private onTrack(url: string): void {
     if (!url || url === this.lastUrl) return;
     this.lastUrl = url;
+    this.retries = 0;
+    this.download(url);
+  }
+
+  private download(url: string): void {
+    this.loaded = false;
+    this.waited = 0;
     const resource = this.internetModule.makeResourceFromUrl(url);
     this.remoteMediaModule.loadResourceAsImageTexture(
       resource,
