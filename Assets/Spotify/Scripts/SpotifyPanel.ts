@@ -43,6 +43,8 @@ const BUTTON_W = (W - 2) / 3;
 const H = CAPTION_H + TITLE_H + LINE_H + BUTTON_H + LINE_H + GAP * 4;
 
 type Command = "play" | "pause" | "next" | "previous";
+// Seconds Spotify may take to report a device it has just started playing on.
+const SPOTIFY_CATCH_UP = 5;
 
 @component
 export class SpotifyPanel extends BaseScriptComponent {
@@ -69,6 +71,9 @@ export class SpotifyPanel extends BaseScriptComponent {
   private busy = false;
   private checking = false;
   private sinceCheck = 0;
+  // Until this time the panel keeps the play state the last tap set: Spotify
+  // takes a few seconds to report a device it has just started playing on.
+  private trustTapUntil = 0;
 
   onAwake() {
     const root = obj(this.getSceneObject(), "SpotifyFrame");
@@ -118,11 +123,17 @@ export class SpotifyPanel extends BaseScriptComponent {
     }
     print(`SpotifyPanel: ${command}`);
     this.status.text = "";
-    if (command === "play" || command === "pause") this.setPlaying(command === "play");
-    // Spotify takes a moment to switch tracks; look again shortly.
-    const again = this.createEvent("DelayedCallbackEvent");
-    again.bind(() => this.check());
-    again.reset(0.8);
+    if (command === "play" || command === "pause") {
+      this.setPlaying(command === "play");
+      this.trustTapUntil = getTime() + SPOTIFY_CATCH_UP;
+    }
+    // Spotify takes a moment to switch tracks or start a device; look again
+    // shortly, and once more when it has caught up.
+    for (const delay of [1.5, SPOTIFY_CATCH_UP + 0.5]) {
+      const again = this.createEvent("DelayedCallbackEvent");
+      again.bind(() => this.check());
+      again.reset(delay);
+    }
   }
 
   private async check() {
@@ -138,10 +149,16 @@ export class SpotifyPanel extends BaseScriptComponent {
       this.setPlaying(false);
       return;
     }
-    if (!this.busy && this.status.text !== "…") this.status.text = now.track ? "" : "Nothing playing. Pinch Play to resume.";
-    this.title.text = now.track ? now.track.name : "Spotify";
-    this.artist.text = now.track ? `${now.track.artists}${now.device ? " · on " + now.device.name : ""}` : "";
-    this.setPlaying(now.playing);
+    const settling = getTime() < this.trustTapUntil;
+    if (!this.busy && this.status.text !== "…" && !settling) this.status.text = now.track ? "" : "Nothing playing. Pinch Play to resume.";
+    if (now.track) {
+      this.title.text = now.track.name;
+      this.artist.text = `${now.track.artists}${now.device ? " · on " + now.device.name : ""}`;
+    } else if (!settling) {
+      this.title.text = "Spotify";
+      this.artist.text = "";
+    }
+    if (!settling) this.setPlaying(now.playing);
   }
 
   private setPlaying(playing: boolean) {

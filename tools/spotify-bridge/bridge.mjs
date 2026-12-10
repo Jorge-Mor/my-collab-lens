@@ -154,12 +154,19 @@ async function pickDevice() {
 }
 
 // Playback commands. When nothing is active, the command is sent again to a
-// device picked from the account's list.
-async function control(method, pathname, body) {
+// device picked from the account's list. Spotify refuses (403, "Restriction
+// violated") to resume what is already playing or pause what is paused; when
+// `done` says the player is already in the wanted state, that counts as done,
+// so a second tap from the Lens isn't an error.
+async function control(method, pathname, body, done) {
   let r = await spotify(method, pathname, body);
   if (r.status === 404 || (r.json && r.json.error && r.json.error.reason === "NO_ACTIVE_DEVICE")) {
     const d = await pickDevice();
     if (d) r = await spotify(method, `${pathname}${pathname.includes("?") ? "&" : "?"}device_id=${encodeURIComponent(d.id)}`, body);
+  }
+  if (r.status === 403 && done && !(r.json && r.json.error && r.json.error.reason === "PREMIUM_REQUIRED")) {
+    const p = await spotify("GET", "/me/player");
+    if (p.status === 200 && p.json && done(p.json)) return { status: 200, body: { ok: true } };
   }
   return r.status >= 200 && r.status < 300 ? { status: 200, body: { ok: true } } : fail(r);
 }
@@ -198,9 +205,9 @@ const routes = {
   "POST /api/play": async (body) => {
     const payload = body.uri ? { uris: [body.uri] } : body.contextUri ? { context_uri: body.contextUri } : undefined;
     const where = body.deviceId ? `?device_id=${encodeURIComponent(body.deviceId)}` : "";
-    return control("PUT", `/me/player/play${where}`, payload);
+    return control("PUT", `/me/player/play${where}`, payload, payload ? null : (p) => p.is_playing);
   },
-  "POST /api/pause": async () => control("PUT", "/me/player/pause"),
+  "POST /api/pause": async () => control("PUT", "/me/player/pause", undefined, (p) => !p.is_playing),
   "POST /api/next": async () => control("POST", "/me/player/next"),
   "POST /api/previous": async () => control("POST", "/me/player/previous"),
 };
