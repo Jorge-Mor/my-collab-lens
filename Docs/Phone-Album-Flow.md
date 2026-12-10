@@ -27,10 +27,10 @@ Notes:
 2. Start the bridge: `node tools/spotify-bridge/bridge.mjs`
    - First time: open `http://127.0.0.1:8888/login` and sign in to Spotify (Premium).
    - Note the **bridge key** it prints (stored in `tools/spotify-bridge/.bridge-key`, never commit it).
-3. Open a tunnel: `ssh -p 443 -R0:localhost:8888 free.pinggy.io` and copy the `https://…pinggy…` address.
+3. Open the tunnel: `tools/spotify-bridge/tunnel.sh` (needs `PINGGY_TOKEN=<token>` in `tools/spotify-bridge/.env`; with a Pinggy Pro persistent subdomain the address never changes). Without Pro: `ssh -p 443 -R0:localhost:8888 free.pinggy.io` (the address changes every time).
 4. In Lens Studio, on **SpotifyBridgeClient**: set **Base Url** to the tunnel address and **Bridge Key** to your key.
 5. On **RemoteServiceGatewayCredentials**: make sure the **Google Token** is set (needed for recognizing the album).
-6. Optional, for sound in the glasses: `brew install librespot`, and restart the bridge. While the glasses are connected, the bridge plays to its "Specs" speaker automatically. Without it, music plays on whatever Spotify device is active.
+6. Sound in the glasses: `brew install blackhole-2ch ffmpeg`, set the Spotify Mac app's output (or System Settings > Sound > Output) to **BlackHole 2ch**, and run the bridge from Terminal (allow microphone access the first time). Without this, music plays out of the Mac's Spotify app only.
 7. Push the lens to the Specs.
 
 ## Camera permission (most likely reason recognition "does nothing")
@@ -49,7 +49,7 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[AlbumRecognizer] sees <album> - <artist> (0.xx)` | Recognized. It needs a couple of matching scans to confirm. |
 | `Proxy error: token is not valid` | Google token wrong or revoked. Fix it on RemoteServiceGatewayCredentials. |
 | `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. |
-| `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or no active Spotify device. |
+| `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or the Spotify app isn't open on the Mac. |
 | `[CameraCover] Card shown: pinch it` | The card is up. Go to step 4. |
 | `[InsideTheTrack] Opening …` | The room is opening and the music should start. |
 
@@ -57,5 +57,5 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 
 - **Plays the wrong song (whatever was already on):** the album never loaded. Look for the `[CameraCover]` lines above.
 - **Card never appears:** no recognition yet. Check the AlbumRecognizer lines.
-- **No sound in the glasses:** librespot isn't running. Music goes to the account's active device instead.
-- **Bridge unreachable:** pinggy free tunnels expire, so restart the tunnel and update Base Url.
+- **No sound in the glasses:** Spotify on the Mac isn't playing into BlackHole 2ch, or ffmpeg isn't installed (the bridge logs \"sound in the glasses is off\").
+- **Bridge unreachable:** the tunnel dropped. `tunnel.sh` reconnects on its own; free pinggy tunnels expire, so restart and update Base Url.
