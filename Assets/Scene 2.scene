@@ -8,6 +8,7 @@
     - !<own> be1a0859-7294-4ddf-af8d-703da6c843b0
     - !<own> 13dabed8-52e8-4471-b41a-6226e743123b
     - !<own> 84351e99-2f2b-468a-9d9f-a1b7d7b3a6a2
+    - !<own> e4d2d5d6-e22a-4a76-8efe-9fe05c78d4db
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -34,6 +35,23 @@
     []
   Components:
     - !<own> 7b208662-3c78-45b2-bf1a-a6788fab5af3
+- !<ScriptComponent/03266ca5-d018-4eb3-a459-b14e254bca10>
+  PrefabRemaps:
+    []
+  Name: SpotifyClient
+  Enabled: true
+  ScriptAsset: !<reference> c037632d-a228-42e3-8bac-528689ae01e1
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      baseUrl: "https://jifjn-213-214-42-42.free.pinggy.net"
+      bridgeKey: b30fffd7cfd40fbd6f9e9309
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/03e450fe-5c42-4b1c-90f1-b144d0c17463>
   PrefabRemaps:
     []
@@ -721,6 +739,7 @@
   ScriptInputs:
     "":
       accessToken: ""
+      bridge: !<MappingBased.AssignableType_1> 03266ca5-d018-4eb3-a459-b14e254bca10
   ScriptTypes:
     "":
       {}
@@ -1458,6 +1477,21 @@
     []
   Components:
     - !<own> 46a3b74c-4f1e-418b-b3e7-33ab27ea8533
+- !<SceneObject/e4d2d5d6-e22a-4a76-8efe-9fe05c78d4db>
+  PrefabRemaps:
+    []
+  Name: SpotifyBridgeClient
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 03266ca5-d018-4eb3-a459-b14e254bca10
 - !<SceneObject/e741a96e-2101-4cb9-9e2e-6f1ac516744a>
   PrefabRemaps:
     []

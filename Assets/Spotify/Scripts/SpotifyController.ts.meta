@@ -30,6 +30,7 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     accessToken: false
+    bridge: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -40,8 +41,10 @@
     []
   DefaultScriptInputs:
     - accessToken: ""
+      bridge: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
   InputLines:
     - '// @input string accessToken {"hint":"Spotify user access token from the login step. Leave empty here."}'
+    - '// @input AssignableType_1 bridge {"hint":"Optional: SpotifyClient for the laptop bridge. When set, playback goes through it and no login is needed."}'

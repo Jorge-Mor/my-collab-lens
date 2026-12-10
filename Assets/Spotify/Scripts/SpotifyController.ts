@@ -2,6 +2,10 @@
 // Controls playback on the user's active Spotify Connect device (e.g. the paired iPhone).
 // It does NOT stream audio into the Lens. Requires a user access token (see accessToken).
 // Scopes needed: user-read-playback-state, user-modify-playback-state, user-read-currently-playing.
+// When `bridge` is set, every call goes through the laptop's Spotify bridge
+// (tools/spotify-bridge) instead, which holds the sign-in, so no access token is needed.
+
+import { NowPlaying, SpotifyClient, SpotifyFailure, SpotifyTrack } from "./SpotifyClient";
 
 @component
 export class SpotifyController extends BaseScriptComponent {
@@ -9,6 +13,11 @@ export class SpotifyController extends BaseScriptComponent {
   @input
   @hint("Spotify user access token from the login step. Leave empty here.")
   accessToken: string = "";
+
+  @input
+  @allowUndefined
+  @hint("Optional: SpotifyClient for the laptop bridge. When set, playback goes through it and no login is needed.")
+  bridge: SpotifyClient;
 
   private internetModule: InternetModule = require("LensStudio:InternetModule");
   private readonly baseUrl = "https://api.spotify.com/v1";
@@ -19,7 +28,9 @@ export class SpotifyController extends BaseScriptComponent {
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
-      if (!this.accessToken) {
+      if (this.bridge) {
+        this.status("Spotify: using laptop bridge");
+      } else if (!this.accessToken) {
         this.status("Spotify: not logged in");
       }
     });
@@ -31,10 +42,18 @@ export class SpotifyController extends BaseScriptComponent {
   }
 
   public isLoggedIn(): boolean {
-    return this.accessToken.length > 0;
+    return !!this.bridge || this.accessToken.length > 0;
   }
 
   public async refreshNowPlaying(): Promise<void> {
+    if (this.bridge) {
+      const res = await this.bridge.nowPlaying();
+      if (!res.ok) return this.status("Spotify: " + (res as SpotifyFailure).message);
+      const r = res as NowPlaying;
+      if (!r.track) return this.status("Spotify: nothing playing (open Spotify on your phone and play a song)");
+      if (this.onNowPlaying) this.onNowPlaying(r.track.name, r.track.artists, r.playing, r.track.imageUrl);
+      return;
+    }
     const res = await this.call("GET", "/me/player/currently-playing");
     if (!res) return;
     if (res.status === 204) {
@@ -52,26 +71,39 @@ export class SpotifyController extends BaseScriptComponent {
   }
 
   public async play(): Promise<void> {
+    if (this.bridge) return this.bridgeResult(await this.bridge.play());
     await this.call("PUT", "/me/player/play");
   }
 
   public async playUri(trackUri: string): Promise<void> {
+    if (this.bridge) return this.bridgeResult(await this.bridge.play(trackUri));
     await this.call("PUT", "/me/player/play", JSON.stringify({ uris: [trackUri] }));
   }
 
   public async pause(): Promise<void> {
+    if (this.bridge) return this.bridgeResult(await this.bridge.pause());
     await this.call("PUT", "/me/player/pause");
   }
 
   public async next(): Promise<void> {
+    if (this.bridge) return this.bridgeResult(await this.bridge.next());
     await this.call("POST", "/me/player/next");
   }
 
   public async previous(): Promise<void> {
+    if (this.bridge) return this.bridgeResult(await this.bridge.previous());
     await this.call("POST", "/me/player/previous");
   }
 
   public async searchTrack(query: string): Promise<{ name: string; artist: string; uri: string }[]> {
+    if (this.bridge) {
+      const r = await this.bridge.search(query);
+      if (!r.ok) {
+        this.status("Spotify: " + (r as SpotifyFailure).message);
+        return [];
+      }
+      return (r as { ok: true; tracks: SpotifyTrack[] }).tracks.map((t) =>({ name: t.name, artist: t.artists, uri: t.uri }));
+    }
     const res = await this.call("GET", "/search?type=track&limit=5&q=" + encodeURIComponent(query));
     if (!res || res.status !== 200) return [];
     const json = await res.json();
@@ -100,6 +132,10 @@ export class SpotifyController extends BaseScriptComponent {
       this.status("Spotify: network error " + e);
       return null;
     }
+  }
+
+  private bridgeResult(r: { ok: boolean; message?: string }): void {
+    if (!r.ok) this.status("Spotify: " + r.message);
   }
 
   private status(message: string): void {
