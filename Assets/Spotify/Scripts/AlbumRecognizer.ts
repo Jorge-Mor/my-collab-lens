@@ -1,7 +1,8 @@
 // Recognizes the album or song showing on someone's phone and plays it in the glasses.
 // Flow: SPECS color camera -> a JPEG every few seconds -> Gemini (through the Remote Service
 // Gateway) names the artist / album / track it sees -> once the same answer comes back
-// `confirmMatches` times in a row, search Spotify through the bridge and play the best hit.
+// `confirmMatches` times (or once, at instantConfidence), search Spotify through the bridge and
+// play the best hit. Frames are 1024 px, high-quality JPEG: a phone at arm's length is small.
 // Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
 // streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
@@ -18,14 +19,32 @@ import { SpotifyController } from "./SpotifyController";
 
 const LOG_TAG = "[AlbumRecognizer]";
 
-const PROMPT = `You are looking through smart glasses. Is there a phone, screen or printed item in view
-showing music: an album cover, or a music player's now-playing screen?
+const PROMPT = `This photo is from the camera of smart glasses. The wearer is holding up a phone
+(usually an iPhone) whose screen shows an album cover, about an arm's length away.
+
+Expect the phone to be small in the frame, tilted, partly covered by fingers, and the screen to
+have glare, reflections, moire or a dark border. The cover may fill the screen, or sit inside a
+music app (Spotify, Apple Music, a now-playing screen, a search result or a photo of the cover).
+Treat any square artwork on a phone or screen as a likely album cover.
+
+Identify the album from the artwork itself: you know the covers of well-known albums, so name it
+even when no text is readable. Use any readable text (artist, album or song title) to confirm.
+
 Answer with JSON only:
-{"found": boolean, "artist": string, "album": string, "track": string, "confidence": number}
-- "track" only if a song title is actually readable on screen (a now-playing screen); otherwise "".
-- "album" is the album the cover belongs to, if you can read or recognize it; otherwise "".
-- "confidence" is 0..1 for the artist + album/track being right.
-- If there is no music artwork in view, return {"found": false, "artist": "", "album": "", "track": "", "confidence": 0}.`;
+{"cover_visible": boolean, "found": boolean, "artist": string, "album": string, "track": string, "confidence": number}
+- "cover_visible": true if any album artwork is visible on a phone or screen, even if you can't name it.
+- "found": true if you can name the artist and the album (or the song).
+- "album": the album the cover belongs to; "" if unknown.
+- "track": only if a song title is readable on screen; otherwise "".
+- "confidence": 0..1 that the artist and album/track are right. Give your best guess with an honest
+  confidence rather than "found": false when you are fairly sure.
+- No artwork in view: {"cover_visible": false, "found": false, "artist": "", "album": "", "track": "", "confidence": 0}.`;
+
+/** Scans that see nothing usable before the matches so far are dropped. */
+const MAX_MISSES = 3;
+
+/** One scan: what it named, if anything, and whether album art was in view at all. */
+type Scan = { seen: Recognition | null; coverVisible: boolean };
 
 export interface Recognition {
   artist: string;
@@ -59,12 +78,20 @@ export class AlbumRecognizer extends BaseScriptComponent {
   scanIntervalSeconds: number = 2.5;
 
   @input
-  @hint("Same answer this many scans in a row before playing (stops false triggers).")
+  @hint("Same answer this many times before playing (stops false triggers). Scans that see nothing in between don't reset it.")
   confirmMatches: number = 2;
 
   @input
   @hint("Minimum model confidence (0..1) that counts as a match.")
-  minConfidence: number = 0.6;
+  minConfidence: number = 0.5;
+
+  @input
+  @hint("One answer at or above this confidence (0..1) confirms on its own.")
+  instantConfidence: number = 0.85;
+
+  @input
+  @hint("Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail.")
+  imageSize: number = 1024;
 
   @input
   @hint("Gemini model used through the Remote Service Gateway.")
@@ -88,6 +115,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private frames = 0;
   private noFrameWait = 0;
   private scans = 0;
+  private misses = 0; // scans in a row with no usable answer since the last match
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
@@ -102,7 +130,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
     if (!this.cameraTexture) {
       const request = CameraModule.createCameraRequest();
       request.cameraId = CameraModule.CameraId.Default_Color;
-      request.imageSmallerDimension = 512; // enough to read a cover; keeps the upload small
+      // A phone held at arm's length covers a small part of the frame: at 512 its cover was
+      // about 100 px, too little to recognize. 1024 keeps it readable.
+      request.imageSmallerDimension = this.imageSize;
       this.cameraTexture = this.cameraModule.requestCamera(request);
       // Scan only real frames. On Specs a Lens that also uses the internet gets no camera frames
       // until the wearer allows it (permission prompt, or Extended Permissions in the Spectacles app).
@@ -163,19 +193,19 @@ export class AlbumRecognizer extends BaseScriptComponent {
         }
         this.recognize(jpeg)
           .then((seen) => this.onScanResult(seen))
-          .catch((e) => print(`${LOG_TAG} recognition failed: ${e}`))
+          .catch((e) => print(`${LOG_TAG} recognition failed: ${describeError(e)}`))
           .then(() => (this.busy = false));
       },
       () => {
         print(`${LOG_TAG} could not encode camera frame`);
         this.busy = false;
       },
-      CompressionQuality.IntermediateQuality,
+      CompressionQuality.HighQuality, // the screen's artwork survives; intermediate smeared it
       EncodingType.Jpg
     );
   }
 
-  private async recognize(jpegBase64: string): Promise<Recognition | null> {
+  private async recognize(jpegBase64: string): Promise<Scan> {
     const request: GoogleGenAITypes.Gemini.Models.GenerateContentRequest = {
       model: this.model,
       type: "generateContent",
@@ -192,30 +222,40 @@ export class AlbumRecognizer extends BaseScriptComponent {
     const response = await Gemini.models(request);
     const text = response?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
     try {
-      const json = JSON.parse(text);
-      if (!json.found) return null;
+      // Some replies wrap the JSON in a code fence despite the JSON mime type.
+      const json = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+      const coverVisible = !!json.cover_visible || !!json.found;
+      if (!json.found) return { seen: null, coverVisible };
       const seen: Recognition = {
         artist: String(json.artist || "").trim(),
         album: String(json.album || "").trim(),
         track: String(json.track || "").trim(),
         confidence: Number(json.confidence) || 0,
       };
-      if (!seen.artist || (!seen.album && !seen.track)) return null;
-      return seen;
+      if (!seen.artist || (!seen.album && !seen.track)) return { seen: null, coverVisible };
+      return { seen, coverVisible: true };
     } catch (e) {
       print(`${LOG_TAG} unexpected model reply: ${text.slice(0, 200)}`);
-      return null;
+      return { seen: null, coverVisible: false };
     }
   }
 
-  private async onScanResult(seen: Recognition | null): Promise<void> {
+  private async onScanResult({ seen, coverVisible }: Scan): Promise<void> {
     this.scans++;
     if (seen) print(`${LOG_TAG} sees ${seen.track || seen.album} - ${seen.artist} (${seen.confidence.toFixed(2)})`);
-    else if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
+    else if (coverVisible) {
+      print(`${LOG_TAG} sees album art on a screen but can't name it yet (scan ${this.scans})`);
+      this.status("Seeing a cover: hold the phone still and a little closer");
+    } else if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
+
     if (!seen || seen.confidence < this.minConfidence) {
-      this.resetCandidate();
+      // A blurry or angled frame in between doesn't undo the matches so far; only a
+      // different answer does. Too many misses in a row and it starts over.
+      this.misses++;
+      if (this.misses >= MAX_MISSES) this.resetCandidate();
       return;
     }
+    this.misses = 0;
     const key = normalize(`${seen.artist}|${seen.track || seen.album}`);
     if (key === this.playedKey) return; // already playing this one
     if (key === this.candidateKey) this.candidateHits++;
@@ -224,7 +264,8 @@ export class AlbumRecognizer extends BaseScriptComponent {
       this.candidateHits = 1;
     }
     this.status(`Seeing: ${seen.track || seen.album} - ${seen.artist}`);
-    if (this.candidateHits < this.confirmMatches) return;
+    // A very sure answer confirms at once; otherwise it has to come back confirmMatches times.
+    if (this.candidateHits < this.confirmMatches && seen.confidence < this.instantConfidence) return;
 
     print(`${LOG_TAG} confirmed ${key} (${seen.confidence.toFixed(2)})`);
     this.resetCandidate();
@@ -282,10 +323,23 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private resetCandidate(): void {
     this.candidateKey = "";
     this.candidateHits = 0;
+    this.misses = 0;
   }
 
   private status(message: string): void {
     if (this.statusText) this.statusText.text = message;
+  }
+}
+
+/** A readable reason: gateway errors are often objects, which printed as nothing. */
+function describeError(e: unknown): string {
+  if (e instanceof Error) return e.message || String(e);
+  if (typeof e === "string") return e || "(empty error)";
+  try {
+    const json = JSON.stringify(e);
+    return json && json !== "{}" ? json : String(e);
+  } catch {
+    return String(e);
   }
 }
 
