@@ -50,6 +50,18 @@ To obtain the project folder, clone the repository.
 
 The project is pre-configured to get you started without any additional steps. Open `BaseTemplate.esproj` in Lens Studio. If you encounter issues in the Logger Panel, please ensure your Lens Studio environment is set up for [SPECS](https://developers.snap.com/spectacles/get-started/start-buiding/preview-panel).
 
+## Spotify MCP (AI agents)
+
+This project uses the Spotify MCP server so Claude Code, Cursor and Codex can search Spotify while we build. MCP config files are gitignored (each machine has its own Lens Studio token), so each collaborator runs this once:
+
+```bash
+./tools/setup-spotify-mcp.sh
+```
+
+Restart your agent and sign in to Spotify when it asks. Search works on any account; generating playlists requires Spotify Premium.
+
+> This connects your **coding agent** to Spotify. It is not a Spotify connection inside the running Lens.
+
 ## Testing the Lens
 
 ### In Lens Studio Editor
