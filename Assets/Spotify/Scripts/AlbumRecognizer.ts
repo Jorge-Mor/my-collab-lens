@@ -1,5 +1,5 @@
 // Recognizes the album or song showing on someone's phone and plays it in the glasses.
-// Flow: SPECS color camera -> the middle of a frame every few seconds, as a JPEG -> Gemini (through the
+// Flow: SPECS color camera -> the middle of a frame, scan after scan, as a JPEG -> Gemini (through the
 // Remote Service Gateway) says what kind of screen it sees, copies the text it can read on it, and
 // names the artist / album / song -> search Spotify through the bridge and play the best hit.
 // Evidence decides, not the model's confidence (it said 0.9 for wrong guesses too): a name read off
@@ -7,6 +7,8 @@
 // alone needs `confirmMatches` scans in agreement, because an unsure model guesses famous albums.
 // The song is used only from a now-playing screen; on an album page or a list it plays the album's
 // top song, so a list doesn't pick a different song each scan.
+// Spotify is searched as soon as a scan names something, while the next scans decide, and each
+// answer is kept for the session: a confirmed album is then usually found already.
 // Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
 // streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
@@ -82,8 +84,14 @@ const ANSWER_SCHEMA: GoogleGenAITypes.Common.Schema = {
 /** Scans that see nothing usable before the matches so far are dropped. */
 const MAX_MISSES = 3;
 
-/** How long a scan waits for the model before giving up (answers take 2-6 s). */
-const MODEL_TIMEOUT_SECONDS = 20;
+/**
+ * How long a scan waits for the model before giving up. Answers took 1.6-6.4 s on the glasses; one
+ * lost on the network never comes, and the next scan asks again sooner than a long wait would.
+ */
+const MODEL_TIMEOUT_SECONDS = 8;
+
+/** Spotify searches kept for the session, by the names they looked for. */
+const MAX_LOOKUPS = 30;
 
 /** One scan: what it named, if anything, and what it saw on the way. */
 type Scan = {
@@ -99,6 +107,9 @@ type Scan = {
 /** How a request is made: the model, its thinking, and the answer schema. A refused one steps down. */
 type Setup = { model: string; thinking: boolean; schema: boolean };
 
+/** A Spotify search's answer; `silent` means the bridge didn't answer at all. */
+type Lookup = { track: SpotifyTrack | null; silent: boolean };
+
 export interface Recognition {
   artist: string;
   album: string;
@@ -106,6 +117,10 @@ export interface Recognition {
   /** 1 when read on screen, 0.75 from the artwork alone. */
   confidence: number;
   evidence?: "text_read" | "artwork_only";
+  /** getTime() when the scans confirmed it, for the timing log. */
+  confirmedAt?: number;
+  /** Seconds the confirm waited for Spotify's search (about 0 when an earlier scan had already asked). */
+  searchSeconds?: number;
 }
 
 @component
@@ -129,8 +144,8 @@ export class AlbumRecognizer extends BaseScriptComponent {
   autoStart: boolean = true;
 
   @input
-  @hint("Seconds between camera frames sent for recognition.")
-  scanIntervalSeconds: number = 2.5;
+  @hint("Seconds from one scan's answer to the next frame sent. Answers take 2-4 s on the glasses, so a short pause keeps scans back to back.")
+  scanIntervalSeconds: number = 0.3;
 
   @input
   @hint("Scans that must agree on an album named from the artwork alone before it is used. A name read on the screen, and found on Spotify, needs one scan. Scans that see nothing in between don't reset it.")
@@ -156,8 +171,15 @@ export class AlbumRecognizer extends BaseScriptComponent {
   @hint("Play the match right away. Off: only find it and fire onRecognized (e.g. for CameraCoverSource).")
   autoPlay: boolean = true;
 
+  @input
+  @hint("Print how long each scan took on the glasses: crop and encode, the JPEG's size, the model's answer and its tokens.")
+  logTimings: boolean = true;
+
   // Fired once a match is confirmed and found on Spotify (and, with autoPlay, playback was requested).
   public onRecognized: ((seen: Recognition, track: SpotifyTrack) => void) | null = null;
+
+  // Fired when a scan's name is found on Spotify, before it is confirmed (e.g. to download its cover early).
+  public onLookedUp: ((track: SpotifyTrack) => void) | null = null;
 
   private cameraModule: CameraModule = require("LensStudio:CameraModule");
   private cameraTexture: Texture | null = null;
@@ -181,6 +203,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private setupList: Setup[] = [];
   private setupIndex = 0;
   private answeredBy = ""; // the model version last printed
+  private candidateSince = 0; // getTime() when the scan that started the current candidate answered
+  private sent = 0; // frames sent to the model, for the timing log
+  private lookups = new Map<string, Promise<Lookup>>(); // Spotify searches, asked or on their way
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
@@ -249,6 +274,8 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
   private scanFrame(): void {
     this.busy = true;
+    this.sent++;
+    const began = getTime();
     Base64.encodeTextureAsync(
       this.frameToSend(),
       (jpeg) => {
@@ -256,7 +283,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
           this.busy = false;
           return;
         }
-        this.recognize(jpeg)
+        this.recognize(jpeg, getTime() - began)
           .then((scan) => this.onScanResult(scan))
           .catch((e) => {
             print(`${LOG_TAG} recognition failed: ${describeError(e)}`);
@@ -286,7 +313,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
     return this.setupList;
   }
 
-  private async recognize(jpegBase64: string): Promise<Scan> {
+  private async recognize(jpegBase64: string, encodeSeconds: number): Promise<Scan> {
     const setup = this.setups()[this.setupIndex];
     const generationConfig: { [key: string]: any } = { responseMimeType: "application/json" };
     if (setup.schema) generationConfig.responseSchema = ANSWER_SCHEMA;
@@ -311,7 +338,10 @@ export class AlbumRecognizer extends BaseScriptComponent {
     try {
       // A request lost on the network never settles: give up so the scanner keeps going.
       const answered = await this.within(Gemini.models(request), MODEL_TIMEOUT_SECONDS);
-      if (!answered) throw new Error(`the model didn't answer within ${MODEL_TIMEOUT_SECONDS} s`);
+      if (!answered) {
+        this.noteTiming(encodeSeconds, jpegBase64.length, null, null);
+        throw new Error(`the model didn't answer within ${MODEL_TIMEOUT_SECONDS} s`);
+      }
       response = answered;
       if (response && response.error) throw response.error;
     } catch (e) {
@@ -320,6 +350,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
     }
     const seconds = getTime() - started;
     this.noteModel(response, setup, seconds);
+    this.noteTiming(encodeSeconds, jpegBase64.length, seconds, response);
 
     const text = response?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
     let json: any;
@@ -377,6 +408,27 @@ export class AlbumRecognizer extends BaseScriptComponent {
     );
   }
 
+  /**
+   * One line per scan, timed on the glasses. The log's own times are when Lens Studio received a
+   * line, and the glasses send lines in batches, so only these numbers time the steps.
+   */
+  private noteTiming(
+    encodeSeconds: number,
+    base64Length: number,
+    seconds: number | null,
+    response: GoogleGenAITypes.Gemini.Models.GenerateContentResponse | null
+  ): void {
+    if (!this.logTimings) return;
+    const usage = response ? response.usageMetadata : undefined;
+    const tokens = usage
+      ? `; tokens ${usage.promptTokenCount ?? "?"} in, ${usage.candidatesTokenCount ?? "?"} out, ${usage.thoughtsTokenCount ?? 0} thinking`
+      : "";
+    const answer = seconds === null ? `no answer in ${MODEL_TIMEOUT_SECONDS} s` : `answered in ${seconds.toFixed(2)} s`;
+    print(
+      `${LOG_TAG} timing, frame ${this.sent}: crop and encode ${encodeSeconds.toFixed(2)} s, sent ${Math.round(base64Length / 1024)} KB, ${answer}${tokens}`
+    );
+  }
+
   private async onScanResult(scan: Scan): Promise<void> {
     this.scans++;
     const seen = scan.seen;
@@ -400,8 +452,11 @@ export class AlbumRecognizer extends BaseScriptComponent {
       this.candidateKey = key;
       this.candidateHits = 1;
       this.candidateTrack = "";
+      this.candidateSince = getTime();
     }
     if (seen.track) this.candidateTrack = seen.track;
+    // Ask Spotify now, while the next scans decide: a confirm then finds the answer ready.
+    this.prefetch(seen);
     // A name read off the screen is used at once (once Spotify agrees); a name from the artwork
     // needs scans in agreement: when the cover is unclear the model names a different famous album each scan.
     const byText = scan.onScreen && !sameAlbum(key, this.textMismatchKey);
@@ -414,7 +469,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
     // A song title read by an earlier agreeing answer picks the song; otherwise the album's top hit.
     const best: Recognition = seen.track || !this.candidateTrack ? seen : { ...seen, track: this.candidateTrack };
-    print(`${LOG_TAG} confirmed ${key}${best.track ? ` (song: ${best.track})` : ""} (${byText ? "read on screen" : `${this.candidateHits} scans agree`})`);
+    best.confirmedAt = getTime();
+    const since = this.candidateHits > 1 ? `, ${(best.confirmedAt - this.candidateSince).toFixed(1)} s after the first of them` : "";
+    print(`${LOG_TAG} confirmed ${key}${best.track ? ` (song: ${best.track})` : ""} (${byText ? "read on screen" : `${this.candidateHits} scans agree${since}`})`);
     this.status(`Got it: ${best.track || best.album} - ${best.artist}`, FlowStep.Match, "good");
     this.resetCandidate();
     await this.onConfirmed(best, key, byText);
@@ -441,7 +498,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private async onConfirmed(seen: Recognition, key: string, checkSpotify: boolean): Promise<void> {
     if (!this.bridge) this.bridge = findSpotifyClient();
     this.status(`Finding ${seen.track || seen.album} on Spotify...`, FlowStep.Spotify);
+    const searchStarted = getTime();
     const track = await this.findTrack(seen);
+    seen.searchSeconds = getTime() - searchStarted;
     if (!track) {
       if (this.bridgeSilent) this.status("Spotify didn't answer: keep showing it", FlowStep.Spotify, "error");
       else this.status(`Couldn't find "${seen.track || seen.album}" on Spotify`, FlowStep.Spotify, "error");
@@ -454,13 +513,14 @@ export class AlbumRecognizer extends BaseScriptComponent {
       this.candidateKey = key;
       this.candidateHits = 1;
       this.candidateTrack = seen.track;
+      this.candidateSince = getTime();
       this.status(`Checking ${seen.track || seen.album}: hold it still`, FlowStep.Match, "warn");
       return;
     }
     // A later scan may name it by the album or by the song: both mean this one.
     this.playedKeys = [key, normalize(`${seen.artist}|${track.album}`), normalize(`${seen.artist}|${track.name}`)];
     if (!this.autoPlay) {
-      print(`${LOG_TAG} found ${track.name} - ${track.artists} (waiting to play)`);
+      print(`${LOG_TAG} found ${track.name} - ${track.artists} (waiting to play; ${(seen.searchSeconds || 0).toFixed(1)} s waiting for Spotify's search)`);
       if (this.onRecognized) this.onRecognized(seen, track);
       return;
     }
@@ -474,36 +534,74 @@ export class AlbumRecognizer extends BaseScriptComponent {
     if (this.onRecognized) this.onRecognized(seen, track);
   }
 
-  // Most specific query first; falls back to looser ones.
+  /** Spotify's best track for `seen`; an earlier scan with the same names may already have asked. */
   private async findTrack(seen: Recognition): Promise<SpotifyTrack | null> {
+    const found = await this.lookUp(seen);
+    this.bridgeSilent = found.silent;
+    return found.track;
+  }
+
+  /** Starts finding `seen` on Spotify without waiting for it. */
+  private prefetch(seen: Recognition): void {
+    this.lookUp(seen);
+  }
+
+  /**
+   * The Spotify search for these names, asked once: later calls share the answer, for the rest of
+   * the session. One that found nothing, or got no answer, is asked again next time.
+   */
+  private lookUp(seen: Recognition): Promise<Lookup> {
+    const key = lookupKey(seen);
+    const known = this.lookups.get(key);
+    if (known) return known;
+    let asked: Promise<Lookup> | null = null;
+    const forget = () => {
+      if (this.lookups.get(key) === asked) this.lookups.delete(key);
+    };
+    asked = this.search(seen).then(
+      (found) => {
+        if (!found.track) forget();
+        else if (this.onLookedUp) this.onLookedUp(found.track);
+        return found;
+      },
+      (e) => {
+        print(`${LOG_TAG} search failed: ${describeError(e)}`);
+        forget();
+        return { track: null, silent: true };
+      }
+    );
+    this.lookups.set(key, asked);
+    if (this.lookups.size > MAX_LOOKUPS) this.lookups.delete(this.lookups.keys().next().value as string);
+    return asked;
+  }
+
+  // Most specific query first; falls back to looser ones.
+  private async search(seen: Recognition): Promise<Lookup> {
+    if (!this.bridge) this.bridge = findSpotifyClient();
     if (!this.bridge) {
       print(`${LOG_TAG} no SpotifyClient (bridge) in the scene`);
-      return null;
+      return { track: null, silent: false };
     }
     const queries: string[] = [];
     if (seen.track) queries.push(`track:${seen.track} artist:${seen.artist}`);
     if (seen.album) queries.push(`album:${seen.album} artist:${seen.artist}`);
     queries.push(`${seen.track || seen.album} ${seen.artist}`);
-    this.bridgeSilent = false;
     for (const q of queries) {
       const res = await this.bridge.search(q, 5);
       if (!res.ok) {
         const failure = res as SpotifyFailure;
         print(`${LOG_TAG} search failed: ${failure.message}`);
         // No answer at all: the next query would wait as long. Scanning goes on and tries again.
-        if (failure.code === "timeout" || failure.code === "offline") {
-          this.bridgeSilent = true;
-          return null;
-        }
+        if (failure.code === "timeout" || failure.code === "offline") return { track: null, silent: true };
         continue;
       }
       const tracks = res.tracks;
       if (tracks.length === 0) continue;
       // For an album cover, prefer a track that is actually on that album.
       const onAlbum = seen.album ? tracks.find((t) => normalize(t.album) === normalize(seen.album)) : undefined;
-      return onAlbum || tracks[0];
+      return { track: onAlbum || tracks[0], silent: false };
     }
-    return null;
+    return { track: null, silent: false };
   }
 
   private resetCandidate(): void {
@@ -607,6 +705,11 @@ function normalize(s: string): string {
 /** The key answers are counted by: artist and album (the song when no album is known). */
 function albumKey(seen: Recognition): string {
   return normalize(`${seen.artist}|${seen.album || seen.track}`);
+}
+
+/** What a Spotify search looks for: the same names, give or take case and "(feat. ...)", give the same search. */
+function lookupKey(seen: Recognition): string {
+  return `${normalize(seen.artist)}|${normalize(seen.album)}|${normalize(seen.track)}`;
 }
 
 /**

@@ -458,7 +458,7 @@
       bridge: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
       statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
       autoStart: true
-      scanIntervalSeconds: 2.500000
+      scanIntervalSeconds: 0.300000
       confirmMatches: !<float> 2.000000
       imageSize: !<float> 756.000000
       cropToCentre: 0.600000
@@ -2630,7 +2630,7 @@
       loadIntoSpotify: true
       insideTheTrack: !<MappingBased.AssignableType_3> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
       hideUntilFound: true
-      revealDelay: 1.500000
+      revealDelay: 0.300000
   ScriptTypes:
     "":
       {}

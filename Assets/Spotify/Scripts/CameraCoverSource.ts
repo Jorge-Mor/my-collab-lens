@@ -77,8 +77,8 @@ export class CameraCoverSource extends StandInCover {
   hideUntilFound: boolean = true
 
   @input
-  @hint("Seconds after Spotify has the album before the card appears, so it already shows the new cover")
-  revealDelay: number = 1.5
+  @hint("Seconds after Spotify has the album before the card appears. The card is handed the album's cover as soon as it is found, so it has been downloading meanwhile")
+  revealDelay: number = 0.3
 
   @input
   @hint("Height of the album's picture on the phone's screen, in cm. The phone's distance is measured from it: too big a guess puts the card behind the phone")
@@ -90,6 +90,7 @@ export class CameraCoverSource extends StandInCover {
   private picture: Texture | null = null
   private internetModule: InternetModule = require("LensStudio:InternetModule")
   private remoteMediaModule: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
+  private covers = new Map<string, Promise<Texture>>() // album covers by address, downloaded or on their way
   private deck: SceneObject | null = null
   private loadedUri = "" // the song on the card (or on its way): seeing it again changes nothing
   private scannerPaused = false // the wearer has the card: the scanner waits until it is back in Ready
@@ -108,6 +109,10 @@ export class CameraCoverSource extends StandInCover {
     }
     this.recognizer.autoPlay = false
     this.recognizer.onRecognized = (seen, track) => this.onFound(seen, track)
+    // A name a scan finds on Spotify gets its cover downloaded at once, before the scans confirm it.
+    this.recognizer.onLookedUp = (track) => {
+      if (track.imageUrl) this.coverFor(track.imageUrl).catch(() => {})
+    }
     if (this.hideUntilFound && this.insideTheTrack) {
       // Jorge's card (and the controls under it) lives on "CoverDeck"; his script never toggles it.
       this.deck = findChild(this.insideTheTrack.getSceneObject(), "CoverDeck")
@@ -213,9 +218,14 @@ export class CameraCoverSource extends StandInCover {
           }
           this.spotify
             .pause()
-            .then(() => this.spotify.refreshNowPlaying())
             .catch((e) => print(`${LOG_TAG} pause failed: ${e}`))
-            .then(() => done(true))
+            .then(() => {
+              // The card shows this album now. Spotify's own report follows in the background: on
+              // the glasses' network it can take seconds, or never come, and the card needn't wait.
+              if (!this.roomOpen()) this.showOnCard(track)
+              this.spotify.refreshNowPlaying().catch(() => {})
+              done(true)
+            })
         })
         later.reset(0.4)
       })
@@ -262,19 +272,57 @@ export class CameraCoverSource extends StandInCover {
     this.loadedUri = before.uri
     this.resting = true
     print(`${LOG_TAG} Swap failed: the card is ${before.track.name} again`)
+    this.showOnCard(before.track) // it was handed the new album's cover when that was found
     this.reveal(0)
   }
 
   /** Shows Jorge's card, a moment after Spotify has the album, so the card shows its cover. */
-  private reveal(delay: number): void {
-    if (!this.deck || this.deck.enabled) return
+  private reveal(delay: number, timing?: CardTiming): void {
+    const ready = () => {
+      if (!timing) return
+      print(
+        `${LOG_TAG} timing: card up ${(getTime() - timing.confirmedAt).toFixed(1)} s after the confirm ` +
+          `(waited ${timing.search.toFixed(1)} s for Spotify's search, ${timing.cover.toFixed(1)} s for the cover, ` +
+          `${timing.load.toFixed(1)} s to load it into Spotify, then ${delay.toFixed(1)} s)`,
+      )
+    }
+    if (!this.deck || this.deck.enabled) {
+      ready()
+      return
+    }
     const later = this.createEvent("DelayedCallbackEvent")
     later.bind(() => {
       if (this.deck) this.deck.enabled = true
       print(`${LOG_TAG} Card shown: pinch it`)
+      ready()
       reportFlow(FlowStep.Card, "Pinch the cover on your phone and pull it out", "good")
     })
     later.reset(delay)
+  }
+
+  /**
+   * Hands the album to Jorge's card, which shows Spotify's now-playing cover: what Spotify's own
+   * report would do, without waiting for it. Only when the album is (being) loaded into Spotify,
+   * so the card never shows an album the room won't play.
+   */
+  private showOnCard(track: SpotifyTrack): void {
+    if (!this.loadIntoSpotify || !this.spotify || !this.spotify.isLoggedIn() || !this.spotify.onNowPlaying) return
+    this.spotify.onNowPlaying(track.name, track.artists, false, track.imageUrl, track.album)
+  }
+
+  /** The cover at `url` as a texture, downloaded once: an early request (onLookedUp) is shared. */
+  private coverFor(url: string): Promise<Texture> {
+    const known = this.covers.get(url)
+    if (known) return known
+    const loading = new Promise<Texture>((resolve, reject) => {
+      this.remoteMediaModule.loadResourceAsImageTexture(this.internetModule.makeResourceFromUrl(url), resolve, reject)
+    })
+    this.covers.set(url, loading)
+    loading.catch(() => {
+      if (this.covers.get(url) === loading) this.covers.delete(url) // a failed one is asked again next time
+    })
+    if (this.covers.size > MAX_COVERS) this.covers.delete(this.covers.keys().next().value as string)
+    return loading
   }
 
   private onFound(seen: Recognition, track: SpotifyTrack): void {
@@ -311,18 +359,23 @@ export class CameraCoverSource extends StandInCover {
     this.loading = true
     this.loadedUri = track.uri
     this.seen = seen
+    // The card's cover starts downloading now, while Spotify loads the album, not after.
+    this.showOnCard(track)
+    const timing: CardTiming = {confirmedAt: seen.confirmedAt ?? getTime(), search: seen.searchSeconds ?? 0, cover: 0, load: 0}
     reportFlow(FlowStep.Spotify, `Found ${track.name}: getting the cover...`)
-    const resource = this.internetModule.makeResourceFromUrl(track.imageUrl)
-    this.remoteMediaModule.loadResourceAsImageTexture(
-      resource,
+    const coverAsked = getTime()
+    this.coverFor(track.imageUrl).then(
       (texture) => {
+        timing.cover = getTime() - coverAsked
         this.track = track
         this.picture = texture
         if (this.phone) this.phone.look(texture, this.coverOnPhone)
         print(`${LOG_TAG} Ready to take in: ${track.name} - ${track.artists} (seen as ${seen.album || seen.track})`)
         if (this.loadIntoSpotify) reportFlow(FlowStep.Spotify, `Loading ${track.name} into Spotify...`)
         // The card waits for Spotify: opening it before the album is there would play the old one.
+        const loadAsked = getTime()
         this.loadPaused(track, (ok) => {
+          timing.load = getTime() - loadAsked
           if (!ok) {
             print(`${LOG_TAG} Couldn't load ${track.name} into Spotify; trying again when it is seen`)
             reportFlow(FlowStep.Spotify, "Couldn't load it into Spotify: show it again", "error")
@@ -336,7 +389,7 @@ export class CameraCoverSource extends StandInCover {
             print(`${LOG_TAG} Loaded into Spotify, paused: ${track.name}`)
             reportFlow(FlowStep.Spotify, `Loaded ${track.name}: card coming up`, "good")
           }
-          this.reveal(this.loadIntoSpotify ? this.revealDelay : 0)
+          this.reveal(this.loadIntoSpotify ? this.revealDelay : 0, timing)
         })
       },
       (err) => {
@@ -345,8 +398,15 @@ export class CameraCoverSource extends StandInCover {
         this.retryLater()
       },
     )
+      .catch((e) => print(`${LOG_TAG} Getting the card ready failed: ${e}`))
   }
 }
+
+/** Most covers kept downloaded at once: a 640 px cover is about 1.6 MB of texture. */
+const MAX_COVERS = 6
+
+/** How long each step after a confirm took, for the timing line printed when the card shows. */
+type CardTiming = {confirmedAt: number; search: number; cover: number; load: number}
 
 /** True if both songs are from the same album (Spotify may name it with or without an edition). */
 function sameAlbum(a: SpotifyTrack, b: SpotifyTrack): boolean {
