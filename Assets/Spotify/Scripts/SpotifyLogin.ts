@@ -3,6 +3,8 @@
 // Spotify redirects to redirectUri with ?code=... -> user pastes that code (or the whole
 // redirected address) into the Lens keyboard -> submitCode() exchanges it for a token.
 // The refresh token is kept in persistent storage so the login survives restarts.
+// When SpotifyController has a bridge set, the same steps go through the laptop
+// bridge instead: it makes the link, redeems the code and keeps the sign-in.
 
 import { SpotifyController } from "./SpotifyController";
 

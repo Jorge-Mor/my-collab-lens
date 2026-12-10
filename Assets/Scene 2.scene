@@ -1,6 +1,7 @@
 - !<Scene/9d021cbc-61ea-4a08-a085-3afd4b309d1f>
   PackagePath: ""
   objects:
+    - !<own> e4d2d5d6-e22a-4a76-8efe-9fe05c78d4db
     - !<own> b75db5b4-8a18-4968-b318-92c18319e8be
     - !<own> b30cec1b-03c5-4971-aed4-af10757ee48a
     - !<own> 02a1226b-ae3d-4f4c-b0be-79c6b7f6817a
@@ -8,7 +9,6 @@
     - !<own> be1a0859-7294-4ddf-af8d-703da6c843b0
     - !<own> 13dabed8-52e8-4471-b41a-6226e743123b
     - !<own> 84351e99-2f2b-468a-9d9f-a1b7d7b3a6a2
-    - !<own> e4d2d5d6-e22a-4a76-8efe-9fe05c78d4db
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
