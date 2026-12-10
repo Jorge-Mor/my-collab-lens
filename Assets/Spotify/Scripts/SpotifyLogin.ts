@@ -38,6 +38,10 @@ export class SpotifyLogin extends BaseScriptComponent {
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
+      if (this.spotify && this.spotify.bridge) {
+        this.checkBridgeSignIn();
+        return;
+      }
       this.refreshToken = this.loadRefreshToken();
       if (this.refreshToken && this.clientId) {
         this.refresh();
@@ -55,6 +59,10 @@ export class SpotifyLogin extends BaseScriptComponent {
 
   /** Builds the login link and reports it. Open it on the phone. */
   public startLogin(): string {
+    if (this.spotify && this.spotify.bridge) {
+      this.startBridgeLogin();
+      return "";
+    }
     if (!this.clientId) {
       this.setStatus("Spotify: Client ID is empty");
       return "";
@@ -97,6 +105,12 @@ export class SpotifyLogin extends BaseScriptComponent {
 
   /** Accepts the bare code or the whole redirected address. */
   public async submitCode(input: string): Promise<void> {
+    if (this.spotify && this.spotify.bridge) {
+      this.setStatus("Spotify: signing in...");
+      const r: any = await this.spotify.bridge.loginFinish(input);
+      this.setStatus(r.ok ? "Spotify: signed in as " + r.user : "Spotify: " + r.message);
+      return;
+    }
     const match = /[?&]code=([^&\s]+)/.exec(input);
     const code = match ? decodeURIComponent(match[1]) : input.trim();
     if (!code || !this.verifier) {
@@ -110,6 +124,27 @@ export class SpotifyLogin extends BaseScriptComponent {
       "&client_id=" + encodeURIComponent(this.clientId) +
       "&code_verifier=" + encodeURIComponent(this.verifier);
     await this.tokenRequest(body);
+  }
+
+  // ---- Sign-in through the laptop bridge (SpotifyController.bridge set) ----
+  // The bridge makes the link and keeps the sign-in; the Lens holds no Spotify token.
+
+  private async checkBridgeSignIn(): Promise<void> {
+    const r: any = await this.spotify.bridge.health();
+    if (!r.ok) this.setStatus("Spotify: " + r.message);
+    else if (r.signedIn) this.setStatus("Spotify: signed in as " + (r.user || "?"));
+    else this.setStatus("Spotify: press Log in to sign in");
+  }
+
+  private async startBridgeLogin(): Promise<void> {
+    const r: any = await this.spotify.bridge.loginStart();
+    if (!r.ok) {
+      this.setStatus("Spotify: " + r.message);
+      return;
+    }
+    print("[SpotifyLogin] Open on your phone: " + r.url);
+    this.setStatus("Open the link on your phone, log in, then enter the code");
+    if (this.onLoginLink) this.onLoginLink(r.url);
   }
 
   private async refresh(): Promise<void> {

@@ -14,6 +14,9 @@
 //      ssh -p 443 -R0:localhost:8888 free.pinggy.io
 //   3. set SpotifyClient's Base Url to that address and Bridge Key to the
 //      key this prints
+// Step 1 can also be done from the glasses: Log in on the Lens panel shows a
+// Spotify link (POST /api/login/start); after signing in on the phone, type the
+// code into the Lens, which sends it to POST /api/login/finish.
 //
 // Sign-in is Spotify's Authorization Code flow with PKCE: it needs the app's
 // client ID and no client secret. Playback control needs Spotify Premium.
@@ -41,6 +44,7 @@ const ACCOUNTS = "https://accounts.spotify.com";
 const bridgeKey = readOrCreate(KEY_FILE, () => crypto.randomBytes(12).toString("hex"));
 let tokens = readJson(TOKENS_FILE); // {access_token, refresh_token, expires_at, user}
 const pending = new Map(); // sign-in state -> PKCE code verifier
+let lastLensState = ""; // the most recent sign-in the Lens started, for a bare pasted code
 
 function readOrCreate(file, make) {
   try {
@@ -176,7 +180,58 @@ const fail = (r) => {
   return { status: f.status, body: { ok: false, code: f.code, message: f.message } };
 };
 
+// A sign-in link: the bridge keeps the PKCE verifier and the state, so the
+// code that comes back can only be redeemed here.
+function signInLink() {
+  const verifier = b64url(crypto.randomBytes(48));
+  const state = b64url(crypto.randomBytes(16));
+  pending.set(state, verifier);
+  const q = new URLSearchParams({
+    client_id: CLIENT_ID,
+    response_type: "code",
+    redirect_uri: REDIRECT_URI,
+    code_challenge_method: "S256",
+    code_challenge: b64url(crypto.createHash("sha256").update(verifier).digest()),
+    scope: SCOPES.join(" "),
+    state,
+  });
+  return { state, url: `${ACCOUNTS}/authorize?${q}` };
+}
+
+async function finishSignIn(code, verifier) {
+  const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: verifier });
+  saveTokens(keep(t, null));
+  const me = await spotify("GET", "/me");
+  saveTokens({ ...tokens, user: (me.json && (me.json.display_name || me.json.id)) || "" });
+  console.log(`spotify-bridge: signed in as ${tokens.user}`);
+  return tokens.user;
+}
+
 const routes = {
+  // Sign-in from the glasses: the Lens shows this link, the wearer signs in on
+  // their phone, then types the code (or the whole address Spotify sent the
+  // phone to) into the Lens, which posts it to /api/login/finish.
+  "POST /api/login/start": async () => {
+    const { state, url } = signInLink();
+    lastLensState = state;
+    return { status: 200, body: { ok: true, url } };
+  },
+
+  "POST /api/login/finish": async (body) => {
+    const input = String(body.input || "").trim();
+    const code = (/[?&]code=([^&\s#]+)/.exec(input) || [])[1] || input;
+    const state = (/[?&]state=([^&\s#]+)/.exec(input) || [])[1] || lastLensState;
+    const verifier = pending.get(decodeURIComponent(state));
+    if (!code || !verifier) return { status: 400, body: { ok: false, code: "no_sign_in", message: "Start the sign-in again from the glasses." } };
+    pending.delete(decodeURIComponent(state));
+    try {
+      const user = await finishSignIn(decodeURIComponent(code), verifier);
+      return { status: 200, body: { ok: true, user } };
+    } catch (e) {
+      return { status: 400, body: { ok: false, code: "sign_in_failed", message: "That code didn't work. Start the sign-in again." } };
+    }
+  },
+
   "GET /api/health": async () => ({ status: 200, body: { ok: true, signedIn: !!(tokens && tokens.refresh_token), user: tokens && tokens.user } }),
 
   "GET /api/now-playing": async () => {
@@ -242,19 +297,7 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
 
   if (url.pathname === "/login" && onLaptop(req)) {
-    const verifier = b64url(crypto.randomBytes(48));
-    const state = b64url(crypto.randomBytes(16));
-    pending.set(state, verifier);
-    const q = new URLSearchParams({
-      client_id: CLIENT_ID,
-      response_type: "code",
-      redirect_uri: REDIRECT_URI,
-      code_challenge_method: "S256",
-      code_challenge: b64url(crypto.createHash("sha256").update(verifier).digest()),
-      scope: SCOPES.join(" "),
-      state,
-    });
-    res.writeHead(302, { Location: `${ACCOUNTS}/authorize?${q}` });
+    res.writeHead(302, { Location: signInLink().url });
     return res.end();
   }
 
@@ -264,12 +307,8 @@ async function handle(req, res) {
     pending.delete(state);
     if (url.searchParams.get("error")) return page(res, 400, `Spotify sign-in was not completed: ${url.searchParams.get("error")}.`);
     if (!verifier) return page(res, 400, `This sign-in link has expired. <a href="/login">Start again</a>.`);
-    const t = await tokenRequest({ grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: REDIRECT_URI, code_verifier: verifier });
-    saveTokens(keep(t, null));
-    const me = await spotify("GET", "/me");
-    saveTokens({ ...tokens, user: (me.json && (me.json.display_name || me.json.id)) || "" });
-    console.log(`spotify-bridge: signed in as ${tokens.user}`);
-    return page(res, 200, `Signed in to Spotify as <b>${tokens.user}</b>. You can close this tab.`);
+    const user = await finishSignIn(url.searchParams.get("code") || "", verifier);
+    return page(res, 200, `Signed in to Spotify as <b>${user}</b>. You can close this tab.`);
   }
 
   const route = routes[`${req.method} ${url.pathname}`];

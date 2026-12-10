@@ -51,6 +51,21 @@ export class SpotifyClient extends BaseScriptComponent {
 
   private internet: InternetModule = require("LensStudio:InternetModule");
 
+  health(): Promise<SpotifyResult<{ ok: true; signedIn: boolean; user: string | null }>> {
+    return this.call("GET", "/api/health");
+  }
+
+  // Sign-in from the glasses: the bridge returns a Spotify link to open on the
+  // phone; loginFinish takes the code (or the whole address Spotify sent the
+  // phone to) and the bridge keeps the sign-in.
+  loginStart(): Promise<SpotifyResult<{ ok: true; url: string }>> {
+    return this.call("POST", "/api/login/start", {});
+  }
+
+  loginFinish(input: string): Promise<SpotifyResult<{ ok: true; user: string }>> {
+    return this.call("POST", "/api/login/finish", { input });
+  }
+
   nowPlaying(): Promise<SpotifyResult<NowPlaying>> {
     return this.call<NowPlaying>("GET", "/api/now-playing");
   }
