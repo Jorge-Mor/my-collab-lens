@@ -1,7 +1,7 @@
 // Recognizes the album or song showing on someone's phone and plays it in the glasses.
 // Flow: SPECS color camera -> a JPEG every few seconds -> Gemini (through the Remote Service
 // Gateway) names the artist / album / track it sees -> once the same answer comes back
-// `confirmMatches` times (or once, at instantConfidence), search Spotify through the bridge and
+// `confirmMatches` times (or once, at instantConfidence if that is on), search Spotify through the bridge and
 // play the best hit. Frames are high-quality JPEGs (Image Size, at most 756 px on SPECS).
 // Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
 // streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
@@ -87,12 +87,16 @@ export class AlbumRecognizer extends BaseScriptComponent {
   minConfidence: number = 0.5;
 
   @input
-  @hint("One answer at or above this confidence (0..1) confirms on its own.")
-  instantConfidence: number = 0.85;
+  @hint("One answer at or above this confidence (0..1) confirms on its own. Above 1 (the default) it is off: the model says 0.9 for wrong guesses too, while right answers come back scan after scan.")
+  instantConfidence: number = 2;
 
   @input
-  @hint("Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail.")
-  imageSize: number = 512;
+  @hint("Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail. SPECS gives at most 756.")
+  imageSize: number = 756;
+
+  @input
+  @hint("Share of the frame's width and height sent to the model, from its middle, where the phone is held: the cover gets more of the model's attention. 1 sends the whole frame.")
+  cropToCentre: number = 0.6;
 
   @input
   @hint("Gemini model used through the Remote Service Gateway.")
@@ -117,6 +121,11 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private noFrameWait = 0;
   private scans = 0;
   private misses = 0; // scans in a row with no usable answer since the last match
+  private candidateTrack = ""; // a song title read on screen by any answer that agreed
+  private cropped: Texture | null = null; // the middle of the frame, reused while the size holds
+  private cropPixels: Uint8Array | null = null;
+  private cropNoted = false;
+  private cropBroken = false;
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
@@ -163,7 +172,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
   // Treats `seen` as a confirmed match, without the camera (testing in Preview).
   public async injectRecognition(seen: Recognition): Promise<void> {
     print(`${LOG_TAG} injected: ${seen.track || seen.album} - ${seen.artist}`);
-    await this.onConfirmed(seen, normalize(`${seen.artist}|${seen.track || seen.album}`));
+    await this.onConfirmed(seen, normalize(`${seen.artist}|${seen.album || seen.track}`));
   }
 
   private tick(): void {
@@ -186,7 +195,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private scanFrame(): void {
     this.busy = true;
     Base64.encodeTextureAsync(
-      this.cameraTexture,
+      this.frameToSend(),
       (jpeg) => {
         if (!jpeg) {
           this.busy = false;
@@ -266,25 +275,32 @@ export class AlbumRecognizer extends BaseScriptComponent {
       return;
     }
     this.misses = 0;
-    const key = normalize(`${seen.artist}|${seen.track || seen.album}`);
+    // Answers are counted by album: one scan may read the song title ("See You Again") and the
+    // next only know the cover ("Flower Boy"); they are the same album and agree.
+    const key = normalize(`${seen.artist}|${seen.album || seen.track}`);
     if (key === this.playedKey) return; // already playing this one
     if (key === this.candidateKey) this.candidateHits++;
     else {
       this.candidateKey = key;
       this.candidateHits = 1;
+      this.candidateTrack = "";
     }
+    if (seen.track) this.candidateTrack = seen.track;
     const needed = seen.confidence >= this.instantConfidence ? 1 : this.confirmMatches;
     this.status(
       `Seeing ${seen.track || seen.album} - ${seen.artist} (${pct(seen.confidence)}, ${this.candidateHits}/${needed})`,
       FlowStep.Match
     );
-    // A very sure answer confirms at once; otherwise it has to come back confirmMatches times.
+    // An answer has to come back confirmMatches times (or be over instantConfidence, if that is on):
+    // when the cover is unclear the model names a different famous album each scan, all at ~0.9.
     if (this.candidateHits < this.confirmMatches && seen.confidence < this.instantConfidence) return;
 
-    print(`${LOG_TAG} confirmed ${key} (${seen.confidence.toFixed(2)})`);
-    this.status(`Got it: ${seen.track || seen.album} - ${seen.artist}`, FlowStep.Match, "good");
+    // A song title read by an earlier agreeing answer picks the song; otherwise the album's top hit.
+    const best: Recognition = seen.track || !this.candidateTrack ? seen : { ...seen, track: this.candidateTrack };
+    print(`${LOG_TAG} confirmed ${key}${best.track ? ` (song: ${best.track})` : ""} (${seen.confidence.toFixed(2)})`);
+    this.status(`Got it: ${best.track || best.album} - ${best.artist}`, FlowStep.Match, "good");
     this.resetCandidate();
-    await this.onConfirmed(seen, key);
+    await this.onConfirmed(best, key);
   }
 
   private async onConfirmed(seen: Recognition, key: string): Promise<void> {
@@ -339,7 +355,38 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private resetCandidate(): void {
     this.candidateKey = "";
     this.candidateHits = 0;
+    this.candidateTrack = "";
     this.misses = 0;
+  }
+
+  /**
+   * The middle of the camera frame (cropToCentre of its width and height), where the phone is held,
+   * so the model spends its attention on the cover. The whole frame if cropping is off or fails.
+   */
+  private frameToSend(): Texture {
+    const whole = this.cameraTexture as Texture;
+    const share = Math.min(Math.max(this.cropToCentre, 0.2), 1);
+    if (share >= 0.999 || this.cropBroken) return whole;
+    try {
+      const copy = ProceduralTextureProvider.createFromTexture(whole);
+      const w = copy.getWidth();
+      const h = copy.getHeight();
+      const cw = Math.round(w * share);
+      const ch = Math.round(h * share);
+      if (!this.cropped || this.cropped.getWidth() !== cw || this.cropped.getHeight() !== ch) {
+        this.cropped = ProceduralTextureProvider.createWithFormat(cw, ch, TextureFormat.RGBA8Unorm);
+        this.cropPixels = new Uint8Array(cw * ch * 4);
+      }
+      (copy.control as ProceduralTextureProvider).getPixels(Math.round((w - cw) / 2), Math.round((h - ch) / 2), cw, ch, this.cropPixels);
+      (this.cropped.control as ProceduralTextureProvider).setPixels(0, 0, cw, ch, this.cropPixels);
+      if (!this.cropNoted) print(`${LOG_TAG} sending the middle ${cw}x${ch} of each ${w}x${h} camera frame`);
+      this.cropNoted = true;
+      return this.cropped;
+    } catch (e) {
+      print(`${LOG_TAG} cropping failed, sending whole frames: ${e}`);
+      this.cropBroken = true;
+      return whole;
+    }
   }
 
   private status(message: string, step: FlowStep = FlowStep.Scan, tone: FlowTone = "info"): void {

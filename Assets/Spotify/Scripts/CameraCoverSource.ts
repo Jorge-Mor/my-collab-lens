@@ -24,7 +24,7 @@ import {CoverSpot, Named} from "../../InsideTheTrack/Scripts/SongSource"
 import {AlbumRecognizer, Recognition} from "./AlbumRecognizer"
 import {SpotifyTrack} from "./SpotifyClient"
 import {SpotifyController} from "./SpotifyController"
-import {FlowStep, reportFlow} from "./FlowReport"
+import {FlowStep, reportCardHidden, reportFlow} from "./FlowReport"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
 const LOG_TAG = "[CameraCover]"
@@ -81,9 +81,10 @@ export class CameraCoverSource extends StandInCover {
   private remoteMediaModule: RemoteMediaModule = require("LensStudio:RemoteMediaModule")
   private deck: SceneObject | null = null
   private loadedUri = "" // the song on the card (or on its way): seeing it again changes nothing
-  private roomWasOpen = false // the room has opened since the scanner was paused
+  private scannerPaused = false // the wearer has the card: the scanner waits until it is back in Ready
   private loading = false // an album is on its way to Spotify and the card
-  private resting = false // the card is up: answers still in flight from the scanner are ignored
+  private resting = false // the card is up: another album confirmed now swaps it
+  private previous: {track: SpotifyTrack; picture: Texture | null; uri: string} | null = null // the card a swap replaces
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -121,16 +122,19 @@ export class CameraCoverSource extends StandInCover {
     later.reset(4)
   }
 
-  /** The scanner rests while the card is up; once the room has opened and closed, it looks again. */
+  /**
+   * The scanner keeps looking while the card waits, so a wrong card can be put right by showing the
+   * album again. It pauses from the pinch until the card is back in Ready (the room has closed).
+   */
   private watchRoom(): void {
     if (!this.insideTheTrack) return
-    const stage = this.insideTheTrack.stageName
-    if (stage === "Opening" || stage === "Inside" || stage === "IntoGlasses") {
-      this.roomWasOpen = true
-    } else if (stage === "Ready" && this.roomWasOpen) {
-      this.roomWasOpen = false
-      this.resting = false
-      print(`${LOG_TAG} Room closed: looking for albums again`)
+    const ready = this.insideTheTrack.stageName === "Ready"
+    if (!ready && !this.scannerPaused) {
+      this.scannerPaused = true
+      this.recognizer.stop()
+    } else if (ready && this.scannerPaused) {
+      this.scannerPaused = false
+      print(`${LOG_TAG} Card back: looking for albums again`)
       this.recognizer.start()
     }
   }
@@ -209,11 +213,23 @@ export class CameraCoverSource extends StandInCover {
     return !!this.insideTheTrack && this.insideTheTrack.stageName !== "Ready"
   }
 
-  /** Forgets a sighting that didn't get loaded, so the next scan of it tries again. */
+  /**
+   * Forgets a sighting that didn't get loaded, so the next scan of it tries again. A swap that
+   * failed puts back the card it was replacing: Spotify still has that album.
+   */
   private retryLater(): void {
     this.loading = false
     this.loadedUri = ""
     this.recognizer.forgetLastMatch()
+    const before = this.previous
+    this.previous = null
+    if (!before) return
+    this.track = before.track
+    this.picture = before.picture
+    this.loadedUri = before.uri
+    this.resting = true
+    print(`${LOG_TAG} Swap failed: the card is ${before.track.name} again`)
+    this.reveal(0)
   }
 
   /** Shows Jorge's card, a moment after Spotify has the album, so the card shows its cover. */
@@ -232,16 +248,29 @@ export class CameraCoverSource extends StandInCover {
     const stage = this.insideTheTrack ? this.insideTheTrack.stageName : "Ready"
     if (stage !== "Ready") {
       print(`${LOG_TAG} Saw ${track.name}, but the cover is busy (${stage}); ignoring it`)
+      this.recognizer.forgetLastMatch() // so it can be confirmed again once the card is back
       return
     }
     // The scanner keeps looking and may name the same cover again, by album or by song: loading
     // it again would restart it, with a burst of sound before the pause.
     if (track.uri === this.loadedUri) return
-    // The first album confirmed wins: a search that comes back while it loads, or after the card
-    // is up, would otherwise swap the card.
-    if (this.loading || this.resting) {
-      print(`${LOG_TAG} Saw ${track.name}, but ${this.loading ? "an album is loading" : "the card is up"}; ignoring it`)
+    if (this.resting && this.track && sameAlbum(track, this.track)) return
+    if (this.loading) {
+      print(`${LOG_TAG} Saw ${track.name}, but an album is loading; ignoring it`)
+      this.recognizer.forgetLastMatch() // so it can be confirmed again once this one is up
       return
+    }
+    if (this.resting && this.track) {
+      // Two scans agreed on another album while the card waited: the card was wrong, or the phone
+      // shows a new album. The card hides while it loads, so it never shows one album's cover
+      // with another's music.
+      print(`${LOG_TAG} Swapping the card: ${this.track.name} -> ${track.name}`)
+      this.previous = {track: this.track, picture: this.picture, uri: this.loadedUri}
+      this.resting = false
+      if (this.deck) {
+        this.deck.enabled = false
+        reportCardHidden()
+      }
     }
     this.loading = true
     this.loadedUri = track.uri
@@ -263,11 +292,9 @@ export class CameraCoverSource extends StandInCover {
             this.retryLater()
             return
           }
-          // A single sure answer confirms on its own, so a stray one could swap the card: the
-          // scanner rests until the room has been opened and closed.
-          this.recognizer.stop()
           this.loading = false
           this.resting = true
+          this.previous = null
           if (this.loadIntoSpotify) {
             print(`${LOG_TAG} Loaded into Spotify, paused: ${track.name}`)
             reportFlow(FlowStep.Spotify, `Loaded ${track.name}: card coming up`, "good")
@@ -282,6 +309,12 @@ export class CameraCoverSource extends StandInCover {
       },
     )
   }
+}
+
+/** True if both songs are from the same album (Spotify may name it with or without an edition). */
+function sameAlbum(a: SpotifyTrack, b: SpotifyTrack): boolean {
+  const clean = (t: SpotifyTrack) => `${t.artists.split(",")[0]}|${t.album}`.toLowerCase().replace(/[^a-z0-9|]/g, "")
+  return clean(a) === clean(b)
 }
 
 function findChild(root: SceneObject, name: string): SceneObject | null {

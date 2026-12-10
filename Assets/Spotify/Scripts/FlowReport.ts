@@ -35,7 +35,12 @@ export function latestFlow(): FlowNews | null {
   return latest
 }
 
-/** True once the card has been shown. */
+/** True while the card is shown. */
 export function cardShown(): boolean {
   return cardUp
+}
+
+/** The card is hidden again, to swap it for another album. */
+export function reportCardHidden(): void {
+  cardUp = false
 }
