@@ -1,0 +1,68 @@
+- !<AssetImportMetadata/95a4f532-f320-40a7-830b-8d18f17e9f8a>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 0ba4cf2a-6332-481b-b5a3-a9bb26c92142
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 0ba4cf2a-6332-481b-b5a3-a9bb26c92142
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 03277be7-f690-423f-89c0-8c76191939e9
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/03277be7-f690-423f-89c0-8c76191939e9>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 1f09c2e9-b8e9-41fa-a5d7-98b665b23191
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    autoStart: false
+    bridge: false
+    confirmMatches: false
+    minConfidence: false
+    model: false
+    scanIntervalSeconds: false
+    spotify: false
+    statusText: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      bridge: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+      autoStart: true
+      scanIntervalSeconds: 2.500000
+      confirmMatches: !<float> 2.000000
+      minConfidence: 0.600000
+      model: gemini-2.5-flash
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input AssignableType_1 spotify {"hint":"SpotifyController that plays the match and reports it to the 3D spatializer."}'
+    - '// @input AssignableType_2 bridge {"hint":"Optional: the bridge client used for search. Found in the scene if empty."}'
+    - '// @input Component.Text statusText {"hint":"Optional: a Text that shows what the scanner sees."}'
+    - '// @input bool autoStart = true {"hint":"Start scanning as soon as the Lens starts."}'
+    - '// @input float scanIntervalSeconds = 2.5 {"hint":"Seconds between camera frames sent for recognition."}'
+    - '// @input float confirmMatches = 2 {"hint":"Same answer this many scans in a row before playing (stops false triggers)."}'
+    - '// @input float minConfidence = 0.6 {"hint":"Minimum model confidence (0..1) that counts as a match."}'
+    - '// @input string model = "gemini-2.5-flash" {"hint":"Gemini model used through the Remote Service Gateway."}'
