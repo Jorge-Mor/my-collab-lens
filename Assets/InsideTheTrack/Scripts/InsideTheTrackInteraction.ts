@@ -137,11 +137,12 @@ const CLOSE_STAGGER_S = 0.35
 const CLOSE_S = 1.4
 
 // Handing over to a whole world (offerWorld). The picture grows over the view as for
-// a room. The world starts behind it once it fills the glasses' view; then the
-// picture thins away. On the way back it comes over the view again before the world
-// goes and it shrinks onto the cover.
-const WORLD_AT_S = 1.0
-const WORLD_THIN_AT_S = 1.5
+// a room. Once it fills the glasses' view the world starts behind it, and from that
+// same moment the picture thins away: what the world does as it starts (its flowers
+// rising) is seen through the picture, not over before the picture has gone. On the
+// way back the picture comes over the view again before the world goes and it
+// shrinks onto the cover.
+const WORLD_AT_S = 1.5
 const WORLD_THIN_S = 1.1
 const WORLD_BACK_S = 0.4
 // While they thin, the picture and the pieces are drawn after the world behind them.
@@ -955,7 +956,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.poseHero(vec3.lerp(this.heroFromPos, this.heroToPos, k), small + (this.heroScale - small) * k)
     this.focusHero()
     if (this.inWorld) {
-      const solid = 1 - unit((this.stageTime - WORLD_THIN_AT_S) / WORLD_THIN_S)
+      const solid = 1 - unit((this.stageTime - WORLD_AT_S) / WORLD_THIN_S)
       this.thinHero(solid)
       this.thinDust(solid)
     } else {
