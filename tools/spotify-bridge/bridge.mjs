@@ -165,7 +165,9 @@ const deviceOf = (d) => d && { id: d.id, name: d.name, type: d.type, active: d.i
 async function pickDevice() {
   const r = await spotify("GET", "/me/player/devices");
   const devices = (r.json && r.json.devices) || [];
-  const rank = (d) => (d.is_active ? 0 : d.type === "Smartphone" ? 1 : d.type === "Computer" ? 2 : 3);
+  // Nothing active: this Mac's Spotify app first, since that is what the glasses hear.
+  const isMac = (d) => d.name === process.env.SPOTIFY_APP_DEVICE || d.type === "Computer";
+  const rank = (d) => (d.is_active ? 0 : isMac(d) ? 1 : d.type === "Smartphone" ? 2 : 3);
   return devices.filter((d) => !d.is_restricted).sort((a, b) => rank(a) - rank(b))[0] || null;
 }
 
@@ -391,8 +393,9 @@ async function playOnThisMac() {
   const d = devices.find((x) => x.name === process.env.SPOTIFY_APP_DEVICE) || devices.find((x) => x.type === "Computer");
   if (!d) return console.log("spotify-bridge: open the Spotify app on this Mac so playback can move to it");
   if (d.is_active) return;
-  const t = await spotify("PUT", "/me/player", { device_ids: [d.id], play: true });
-  console.log(`spotify-bridge: playback moved to "${d.name}" (${t.status})`);
+  // Move it without playing: in the Lens the music starts only when the wearer opens the room.
+  const t = await spotify("PUT", "/me/player", { device_ids: [d.id], play: false });
+  console.log(`spotify-bridge: playback moved to "${d.name}", paused (${t.status})`);
 }
 
 // Minimal WebSocket server (RFC 6455): binary/text out, hello/ping/close in.

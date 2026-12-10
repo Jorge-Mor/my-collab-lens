@@ -1205,10 +1205,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (!this.spotify || !this.spotify.isLoggedIn()) {
       return
     }
-    this.startedMusic = !this.playing
-    if (this.startedMusic) {
-      this.spotify.play()
-    }
+    // Opening the room always presses play, so closing it always pauses: the music follows the
+    // wearer's pinches, not the last Spotify check, which can be seconds old.
+    this.startedMusic = true
+    this.playing = true
+    this.spotify.play()
     this.pollIn = 1.5 // see the track, and its cover, soon after it starts
   }
 

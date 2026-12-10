@@ -2,7 +2,7 @@
 // Flow: SPECS color camera -> a JPEG every few seconds -> Gemini (through the Remote Service
 // Gateway) names the artist / album / track it sees -> once the same answer comes back
 // `confirmMatches` times (or once, at instantConfidence), search Spotify through the bridge and
-// play the best hit. Frames are 1024 px, high-quality JPEG: a phone at arm's length is small.
+// play the best hit. Frames are high-quality JPEGs (Image Size, at most 756 px on SPECS).
 // Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
 // streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
@@ -16,6 +16,7 @@ import { Gemini } from "RemoteServiceGateway.lspkg/HostedExternal/Gemini";
 import { GoogleGenAITypes } from "RemoteServiceGateway.lspkg/HostedExternal/GoogleGenAITypes";
 import { SpotifyClient, SpotifyFailure, SpotifyTrack } from "./SpotifyClient";
 import { SpotifyController } from "./SpotifyController";
+import { FlowStep, FlowTone, reportFlow } from "./FlowReport";
 
 const LOG_TAG = "[AlbumRecognizer]";
 
@@ -91,7 +92,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
   @input
   @hint("Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail.")
-  imageSize: number = 1024;
+  imageSize: number = 512;
 
   @input
   @hint("Gemini model used through the Remote Service Gateway.")
@@ -130,9 +131,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
     if (!this.cameraTexture) {
       const request = CameraModule.createCameraRequest();
       request.cameraId = CameraModule.CameraId.Default_Color;
-      // A phone held at arm's length covers a small part of the frame: at 512 its cover was
-      // about 100 px, too little to recognize. 1024 keeps it readable.
-      request.imageSmallerDimension = this.imageSize;
+      // A phone held at arm's length covers a small part of the frame, so more pixels help, but
+      // SPECS cameras give at most 756: a bigger request throws and the recognizer never starts.
+      request.imageSmallerDimension = Math.min(this.imageSize, 756);
       this.cameraTexture = this.cameraModule.requestCamera(request);
       // Scan only real frames. On Specs a Lens that also uses the internet gets no camera frames
       // until the wearer allows it (permission prompt, or Extended Permissions in the Spectacles app).
@@ -144,7 +145,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
     this.scanning = true;
     this.sinceLastScan = this.scanIntervalSeconds; // scan on the next frame
     this.resetCandidate();
-    this.status("Point at an album cover");
+    this.status("Show an album cover on your phone");
     print(`${LOG_TAG} scanning`);
   }
 
@@ -172,7 +173,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
       if (this.noFrameWait >= 5) {
         this.noFrameWait = 0;
         print(`${LOG_TAG} no camera frames yet: on Specs, accept the camera permission or turn on Extended Permissions in the Spectacles app`);
-        this.status("Camera is off: allow camera access for this Lens");
+        this.status("Camera is off: allow camera access for this Lens", FlowStep.Scan, "error");
       }
       return;
     }
@@ -193,7 +194,10 @@ export class AlbumRecognizer extends BaseScriptComponent {
         }
         this.recognize(jpeg)
           .then((seen) => this.onScanResult(seen))
-          .catch((e) => print(`${LOG_TAG} recognition failed: ${describeError(e)}`))
+          .catch((e) => {
+            print(`${LOG_TAG} recognition failed: ${describeError(e)}`);
+            this.status(`Recognition failed: ${describeError(e)}`, FlowStep.Scan, "error");
+          })
           .then(() => (this.busy = false));
       },
       () => {
@@ -245,9 +249,15 @@ export class AlbumRecognizer extends BaseScriptComponent {
     if (seen) print(`${LOG_TAG} sees ${seen.track || seen.album} - ${seen.artist} (${seen.confidence.toFixed(2)})`);
     else if (coverVisible) {
       print(`${LOG_TAG} sees album art on a screen but can't name it yet (scan ${this.scans})`);
-      this.status("Seeing a cover: hold the phone still and a little closer");
-    } else if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
+      this.status("Seeing a cover: hold the phone still, a little closer", FlowStep.Scan, "warn");
+    } else {
+      if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
+      this.status(`Looking for an album... (scan ${this.scans})`);
+    }
 
+    if (seen && seen.confidence < this.minConfidence) {
+      this.status(`Not sure: ${seen.track || seen.album}? (${pct(seen.confidence)})`, FlowStep.Match, "warn");
+    }
     if (!seen || seen.confidence < this.minConfidence) {
       // A blurry or angled frame in between doesn't undo the matches so far; only a
       // different answer does. Too many misses in a row and it starts over.
@@ -263,20 +273,26 @@ export class AlbumRecognizer extends BaseScriptComponent {
       this.candidateKey = key;
       this.candidateHits = 1;
     }
-    this.status(`Seeing: ${seen.track || seen.album} - ${seen.artist}`);
+    const needed = seen.confidence >= this.instantConfidence ? 1 : this.confirmMatches;
+    this.status(
+      `Seeing ${seen.track || seen.album} - ${seen.artist} (${pct(seen.confidence)}, ${this.candidateHits}/${needed})`,
+      FlowStep.Match
+    );
     // A very sure answer confirms at once; otherwise it has to come back confirmMatches times.
     if (this.candidateHits < this.confirmMatches && seen.confidence < this.instantConfidence) return;
 
     print(`${LOG_TAG} confirmed ${key} (${seen.confidence.toFixed(2)})`);
+    this.status(`Got it: ${seen.track || seen.album} - ${seen.artist}`, FlowStep.Match, "good");
     this.resetCandidate();
     await this.onConfirmed(seen, key);
   }
 
   private async onConfirmed(seen: Recognition, key: string): Promise<void> {
     if (!this.bridge) this.bridge = findSpotifyClient();
+    this.status(`Finding ${seen.track || seen.album} on Spotify...`, FlowStep.Spotify);
     const track = await this.findTrack(seen);
     if (!track) {
-      this.status(`Couldn't find "${seen.track || seen.album}" on Spotify`);
+      this.status(`Couldn't find "${seen.track || seen.album}" on Spotify`, FlowStep.Spotify, "error");
       return;
     }
     this.playedKey = key;
@@ -285,7 +301,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
       if (this.onRecognized) this.onRecognized(seen, track);
       return;
     }
-    this.status(`Playing ${track.name} - ${track.artists}`);
+    this.status(`Playing ${track.name} - ${track.artists}`, FlowStep.Spotify, "good");
     await this.spotify.playUri(track.uri);
     // Give Spotify a moment to switch, then push the new album art to the 3D spatializer now
     // instead of waiting for the next poll.
@@ -326,8 +342,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
     this.misses = 0;
   }
 
-  private status(message: string): void {
+  private status(message: string, step: FlowStep = FlowStep.Scan, tone: FlowTone = "info"): void {
     if (this.statusText) this.statusText.text = message;
+    reportFlow(step, message, tone);
   }
 }
 
@@ -341,6 +358,10 @@ function describeError(e: unknown): string {
   } catch {
     return String(e);
   }
+}
+
+function pct(confidence: number): string {
+  return `${Math.round(confidence * 100)}%`;
 }
 
 function normalize(s: string): string {

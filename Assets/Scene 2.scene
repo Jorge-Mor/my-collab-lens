@@ -12,6 +12,7 @@
     - !<own> 4acae8ab-2d03-4e22-8e58-178edff1f788
     - !<own> 48efaf9b-df45-470a-89fe-8997d648ed2a
     - !<own> 8e596d50-8324-4cdf-aaf2-edb702534ec6
+    - !<own> cf27612d-d8cb-463d-a0db-d7d0dae8cb63
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -50,7 +51,7 @@
     {}
   ScriptInputs:
     "":
-      baseUrl: "https://nfidm-2600-387-f-4417--9.free.pinggy.net"
+      baseUrl: "https://xyplopernf.a.pinggy.link"
       bridgeKey: b30fffd7cfd40fbd6f9e9309
   ScriptTypes:
     "":
@@ -230,6 +231,7 @@
     scanIntervalSeconds: true
     confirmMatches: true
     minConfidence: true
+    instantConfidence: true
     model: true
     autoPlay: true
   ScriptTypesDefault:
@@ -243,6 +245,8 @@
       scanIntervalSeconds: 2.500000
       confirmMatches: !<float> 2.000000
       minConfidence: 0.600000
+      instantConfidence: 0.850000
+      imageSize: !<float> 512.000000
       model: gemini-2.5-flash
       autoPlay: true
   ScriptTypes:
@@ -923,6 +927,36 @@
   ScriptTypes:
     "":
       {}
+- !<ScriptComponent/7f74086b-dd81-408d-8f22-59652efcaa7f>
+  PrefabRemaps:
+    []
+  Name: FlowStatus
+  Enabled: true
+  ScriptAsset: !<reference> 0b23d760-5e2a-48a5-8b24-3a496dfffc3e
+  ScriptInputsDefault:
+    insideTheTrack: true
+    audioStream: true
+    bridge: true
+    showDetails: true
+    showInRoom: true
+    distance: true
+    height: true
+    spotifyPollSeconds: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      audioStream: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      bridge: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      showDetails: true
+      showInRoom: true
+      distance: !<float> 55.000000
+      height: !<float> 9.000000
+      spotifyPollSeconds: !<float> 3.000000
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/8105d423-519a-4795-8d2d-737a5b367310>
   PrefabRemaps:
     []
@@ -1547,6 +1581,21 @@
     []
   Components:
     - !<own> b843d00b-4103-497b-9f7a-d2388504eeb6
+- !<SceneObject/cf27612d-d8cb-463d-a0db-d7d0dae8cb63>
+  PrefabRemaps:
+    []
+  Name: FlowStatus
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 7f74086b-dd81-408d-8f22-59652efcaa7f
 - !<SceneObject/d277d344-beb3-4033-94e0-392d80f23677>
   PrefabRemaps:
     []

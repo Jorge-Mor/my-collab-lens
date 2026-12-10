@@ -33,6 +33,8 @@
     autoStart: false
     bridge: false
     confirmMatches: false
+    imageSize: false
+    instantConfidence: false
     minConfidence: false
     model: false
     scanIntervalSeconds: false
@@ -54,6 +56,8 @@
       scanIntervalSeconds: 2.500000
       confirmMatches: !<float> 2.000000
       minConfidence: 0.600000
+      instantConfidence: 0.850000
+      imageSize: !<float> 1024.000000
       model: gemini-2.5-flash
       autoPlay: true
   ScriptTypes:
@@ -65,7 +69,9 @@
     - '// @input Component.Text statusText {"hint":"Optional: a Text that shows what the scanner sees."}'
     - '// @input bool autoStart = true {"hint":"Start scanning as soon as the Lens starts."}'
     - '// @input float scanIntervalSeconds = 2.5 {"hint":"Seconds between camera frames sent for recognition."}'
-    - '// @input float confirmMatches = 2 {"hint":"Same answer this many scans in a row before playing (stops false triggers)."}'
-    - '// @input float minConfidence = 0.6 {"hint":"Minimum model confidence (0..1) that counts as a match."}'
+    - "// @input float confirmMatches = 2 {\"hint\":\"Same answer this many times before playing (stops false triggers). Scans that see nothing in between don't reset it.\"}"
+    - '// @input float minConfidence = 0.5 {"hint":"Minimum model confidence (0..1) that counts as a match."}'
+    - '// @input float instantConfidence = 0.85 {"hint":"One answer at or above this confidence (0..1) confirms on its own."}'
+    - "// @input float imageSize = 512 {\"hint\":\"Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail.\"}"
     - '// @input string model = "gemini-2.5-flash" {"hint":"Gemini model used through the Remote Service Gateway."}'
     - '// @input bool autoPlay = true {"hint":"Play the match right away. Off: only find it and fire onRecognized (e.g. for AlbumThrowFlow)."}'
