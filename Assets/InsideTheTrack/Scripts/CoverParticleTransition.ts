@@ -51,7 +51,25 @@ export class CoverParticleTransition extends BaseScriptComponent {
   @hint("Fire once at Lens start, for testing without a spatialization")
   playOnStart: boolean = false
 
+  @input
+  @allowUndefined
+  @hint("Optional: the CoverAmbientParticles VFX; keeps dust peeling off the 3D cover after the burst")
+  ambientVfx: VFXComponent
+
+  @input
+  @hint("Seconds after the burst starts before the ambient dust begins (overlaps the burst fade)")
+  ambientDelay: number = 1.0
+
+  @input
+  @hint("How far the ambient dust drifts toward the viewer over its life (cm, at cover size)")
+  ambientLift: number = 30
+
+  @input
+  @hint("Seconds each ambient mote lives")
+  ambientLifetime: number = 6
+
   private hideEvent: DelayedCallbackEvent
+  private ambientEvent: DelayedCallbackEvent
   private enterEvent: DelayedCallbackEvent
   private reverseEvent: DelayedCallbackEvent
   private landingPos = vec3.zero()
@@ -84,6 +102,15 @@ export class CoverParticleTransition extends BaseScriptComponent {
         this.burst(texture, this.landingPos, this.landingRot, this.landingWidth, this.landingHeight, true)
       }
     })
+    if (this.ambientVfx) {
+      if (!this.ambientVfx.asset) {
+        this.ambientVfx.asset = requireAsset("../VFX/CoverAmbientParticles.graphVfx") as VFXAsset
+      }
+      this.ambientVfx.asset = this.ambientVfx.asset.clone()
+      this.ambientVfx.getSceneObject().enabled = false
+    }
+    this.ambientEvent = this.createEvent("DelayedCallbackEvent")
+    this.ambientEvent.bind(() => this.startAmbient())
     this.createEvent("OnStartEvent").bind(() => this.onStart())
   }
 
@@ -128,6 +155,46 @@ export class CoverParticleTransition extends BaseScriptComponent {
     if (this.immersion) {
       this.enterEvent.reset(this.immersionDelay)
     }
+    if (this.ambientVfx) {
+      this.ambientEvent.reset(this.ambientDelay)
+    }
+  }
+
+  /**
+   * Starts the long-running dust that keeps peeling off the whole cover. It sits next to the flat
+   * image under the same parent (the immersion target), so it follows the image when it flies in
+   * around the wearer and scales up with it.
+   */
+  private startAmbient(): void {
+    const texture = this.flatImage ? this.flatImage.mainMaterial.mainPass.baseTex : null
+    if (!this.ambientVfx || !texture) {
+      return
+    }
+    const imageObj = this.flatImage.getSceneObject()
+    const ambientObj = this.ambientVfx.getSceneObject()
+    const parent = imageObj.getParent()
+    if (parent && !(ambientObj.getParent() && ambientObj.getParent().isSame(parent))) {
+      ambientObj.setParent(parent)
+    }
+    const imageT = imageObj.getTransform()
+    const ambientT = ambientObj.getTransform()
+    ambientT.setLocalPosition(imageT.getLocalPosition())
+    ambientT.setLocalRotation(imageT.getLocalRotation())
+    ambientT.setLocalScale(vec3.one())
+    // The flat Image quad is 1 unit, scaled to the cover's size in its parent's space.
+    const size = imageT.getLocalScale()
+
+    const props = this.ambientVfx.asset.properties as any
+    props.coverTex = texture
+    props.imageWidth = Math.abs(size.x)
+    props.imageHeight = Math.abs(size.y)
+    props.lift = this.ambientLift
+    props.duration = this.ambientLifetime
+    props.reverse = 0
+
+    ambientObj.enabled = true
+    this.ambientVfx.restart()
+    print(`[CoverParticles] Ambient dust started over a ${Math.abs(size.x).toFixed(1)} x ${Math.abs(size.y).toFixed(1)} cover`)
   }
 
   /** Plays the burst over an image at this pose; reverse gathers the particles onto it instead. */

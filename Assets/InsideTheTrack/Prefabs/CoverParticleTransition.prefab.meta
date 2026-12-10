@@ -82,6 +82,10 @@
     immersion: true
     immersionDelay: true
     playOnStart: true
+    ambientVfx: true
+    ambientDelay: true
+    ambientLift: true
+    ambientLifetime: true
   ScriptTypesDefault:
     SpatialImage: true
   ScriptInputs:
@@ -94,6 +98,10 @@
       immersion: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       immersionDelay: !<float> 1.000000
       playOnStart: false
+      ambientVfx: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
+      ambientDelay: !<float> 1.000000
+      ambientLift: !<float> 30.000000
+      ambientLifetime: !<float> 6.000000
   ScriptTypes:
     "":
       SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000

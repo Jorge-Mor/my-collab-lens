@@ -1,0 +1,848 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 11
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        ParticleCount:
+          Variable: 900
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+      PositionX: -150
+      PositionY: -340
+      TemplateID: nodes_particle_emit_begin
+      Title1: Emit Particle
+      Title2: "Count: 900"
+    Node1:
+      DependencyIndex: 1
+      LevelID: 13
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        BurstCount:
+          Variable: 24.0
+        BurstPeriod:
+          Variable: 0.2
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 11
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+      PositionX: -140
+      PositionY: -285
+      TemplateID: node_main_particle_spawn_burst
+      Title1: Spawn Burst
+    Node1CheckEnabled: true
+    Node1CheckExists: true
+    Node2:
+      DependencyIndex: 2
+      LevelID: 12
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 13
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+      PositionX: -140
+      PositionY: -226
+      TemplateID: nodes_particle_emit_end
+      Title1: Particle ( Emit End )
+    Node3:
+      DependencyIndex: 3
+      LevelID: 61
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Burst:
+          Variable: 1.0
+        Custom Value:
+          Variable: 0.03333330154418945
+        Delay:
+          Variable: 0.0
+        Fixed Delta Time:
+          ItemIndex: 1
+          ItemList: "1/15 : 1/30 : 1/60 : 1/120 : Custom"
+        LifeSpan:
+          ItemIndex: 1
+          ItemList: "Live Forever : Max Life"
+        MaxLife:
+          Variable: 7.0
+        Maxparticles:
+          Variable: 900
+        Particle:
+          ClassType2: PARTICLE
+          IOType: 1
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 12
+            PortID: ParticleOut
+        PauseWhenNotVisible:
+          Variable: false
+        Play Rate:
+          Variable: 1.0
+        PositionMax:
+          Variable: [1000.0, 1000.0, 1000.0]
+        PositionMaxScalar:
+          Variable: 1000.0
+        PositionMin:
+          Variable: [-1000.0, -1000.0, -1000.0]
+        PositionMinScalar:
+          Variable: -1000.0
+        PositionPerAxis:
+          Variable: false
+        SizeInheritsParentScale:
+          Variable: true
+        Space:
+          ItemIndex: 1
+          ItemList: "World : Local"
+        SpawnAmount:
+          Variable: 900
+        SpawnMode:
+          ItemIndex: 0
+          ItemList: "Continuous : Burst : Once"
+        SpawnRate:
+          Variable: 400.0
+        Use Fixed Delta Time:
+          Variable: false
+        Warmup:
+          Variable: false
+        WarmupDt:
+          String: "0.0333333"
+        WarmupFPS:
+          Variable: 30.0
+        WarmupSteps:
+          Variable: 30
+        WarmupTime:
+          Variable: 1.0
+        _ScaleInit:
+          Variable: true
+      PositionX: -150
+      PositionY: 0
+      TemplateID: nodes_particle_spawn_begin
+      TemplateVersionMinor: 1
+      Title1: Initialize Particle
+    Node4:
+      DependencyIndex: 4
+      LevelID: 100
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |
+            input_float ImageWidth;
+            input_float ImageHeight;
+            input_float Duration;
+
+            void main()
+            {
+            	// Ambient dust: each mote is born somewhere on the cover (local XY plane, +Z toward viewer).
+            	// Where on the cover is decided in Update from the particle's stable random seed.
+            	system.setParticlePosition(vec3(0.0));
+            	system.setParticleVelocity(vec3(0.0));
+            	float sizeRand = system.getParticleRandomFloat(true, false, false, 5.0);
+            	system.setParticleSize(ImageWidth / 48.0 * mix(0.8, 2.0, sizeRand));
+            	system.setParticleColor(vec4(1.0, 1.0, 1.0, 0.0));
+            	float lifeRand = system.getParticleRandomFloat(true, true, false, 3.0);
+            	system.setParticleLife(Duration * mix(0.6, 1.0, lifeRand));
+            }
+
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Duration:
+          Connection0:
+            NodeLevelID: 203
+            PortID: Output
+          Variable: 1.6
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : System Built-In Values/Functions"
+        ID:
+          Variable: 100
+        ImageHeight:
+          Connection0:
+            NodeLevelID: 201
+            PortID: Output
+          Variable: 30.0
+        ImageWidth:
+          Connection0:
+            NodeLevelID: 200
+            PortID: Output
+          Variable: 30.0
+        Locked:
+          Variable: false
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 61
+            PortID: Particle
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Ambient Seed
+        UseExternalFile:
+          Variable: false
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+      PositionX: -140
+      PositionY: 55
+      TemplateID: node_util_custom_container_spawn
+      TemplateVersionMinor: 1
+      Title1: Ambient Seed
+    Node4CheckEnabled: true
+    Node4CheckExists: true
+    Node5:
+      DependencyIndex: 5
+      LevelID: 25
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 100
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+      PositionX: -140
+      PositionY: 312
+      TemplateID: nodes_particle_spawn_end
+      Title1: Particle ( Spawn End )
+    Node5CheckValue: false
+    Node6:
+      DependencyIndex: 6
+      LevelID: 85
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 25
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+        Simulate:
+          Variable: true
+        Space:
+          ItemIndex: 1
+          ItemList: "World : Local"
+      PositionX: -150
+      PositionY: 780
+      TemplateID: nodes_particle_update_begin
+      Title1: Update Particle
+      Title2: Local Space
+    Node7:
+      DependencyIndex: 7
+      LevelID: 101
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |
+            input_texture_2d CoverTex;
+            input_float ImageWidth;
+            input_float ImageHeight;
+            input_float Lift;
+            input_float Reverse;
+
+            void main()
+            {
+            	// Continuous dust peeling off the whole cover, background included, in the cover's own colors.
+            	// Seeded by particle ID only, so each mote keeps its spot and path for its whole life.
+            	vec3 r1 = system.getParticleRandomVec3(true, false, false, 21.0);
+            	vec3 r2 = system.getParticleRandomVec3(true, false, false, 37.0);
+            	vec2 uv = r1.xy;
+            	vec3 base = vec3((uv.x - 0.5) * ImageWidth, (uv.y - 0.5) * ImageHeight, 0.0);
+
+            	vec4 tex = CoverTex.sampleLod(uv, 0.0);
+            	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+
+            	float age = clamp(system.getParticleAgeRatio(), 0.0, 1.0);
+            	float ease = 1.0 - pow(1.0 - age, 2.0);
+
+            	// Drift toward the viewer (bright areas further, like the depth), rise a little, and swirl.
+            	float spin = 6.2831853 * (r2.x + age * mix(-0.35, 0.35, r2.y));
+            	float radius = 0.06 * ImageWidth * ease;
+            	vec3 swirl = vec3(cos(spin), sin(spin), 0.0) * radius;
+            	vec3 lift = vec3(0.0, (0.15 + 0.25 * r2.z) * Lift, (0.5 + 0.7 * lum + 0.3 * r1.z) * Lift) * ease;
+            	system.setParticlePosition(base + swirl + lift);
+
+            	// Fade in off the surface, twinkle, fade out in the air. Brighter parts of the art glow more.
+            	float fade = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.55, 1.0, age));
+            	float twinkle = 0.75 + 0.25 * sin(age * 24.0 + r2.y * 6.2831853);
+            	vec3 rgb = clamp(pow(tex.rgb, vec3(0.8)) * (1.1 + 0.3 * lum), 0.0, 1.0);
+            	system.setParticleColor(vec4(rgb, fade * twinkle * mix(0.55, 1.0, lum)));
+            }
+
+        CoverTex:
+          ClassType2: TEXTURE_OBJECT_2D
+          Connection0:
+            NodeLevelID: 16
+            PortID: Texture
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : System Built-In Values/Functions"
+        ID:
+          Variable: 101
+        ImageHeight:
+          Connection0:
+            NodeLevelID: 201
+            PortID: Output
+          Variable: 30.0
+        ImageWidth:
+          Connection0:
+            NodeLevelID: 200
+            PortID: Output
+          Variable: 30.0
+        Lift:
+          Connection0:
+            NodeLevelID: 202
+            PortID: Output
+          Variable: 12.0
+        Reverse:
+          Connection0:
+            NodeLevelID: 204
+            PortID: Output
+          Variable: 0.0
+        Locked:
+          Variable: false
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 85
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Peel And Drift
+        UseExternalFile:
+          Variable: false
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+      PositionX: -140
+      PositionY: 835
+      TemplateID: node_util_custom_container_update
+      Title1: Peel And Drift
+    Node7CheckEnabled: true
+    Node7CheckExists: true
+    Node8:
+      DependencyIndex: 8
+      LevelID: 15
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 101
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+      PositionX: -140
+      PositionY: 966
+      TemplateID: nodes_particle_update_end
+      Title1: Particle Update ( End )
+    Node8CheckValue: false
+    Node9:
+      DependencyIndex: 9
+      LevelID: 39
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        AlphaTestThreshold:
+          Variable: 0.0
+        AttributeUsageInfo:
+          String: "Position, Age, Life, Velocity, Size, Color"
+        BlendMode:
+          ItemIndex: 1
+          ItemList: "Disabled : Normal : Multiply : Add : Premultiplied Alpha : Glass : Colored Glass : Alpha Test : Alpha To Coverage : Screen : Min : Max : Custom"
+        ColorMaskA:
+          Variable: true
+        ColorMaskB:
+          Variable: true
+        ColorMaskG:
+          Variable: true
+        ColorMaskR:
+          Variable: true
+        CullMode:
+          ItemIndex: 1
+          ItemList: "Front : Back"
+        CustomMaterial:
+          Variable: true
+        DebugMode:
+          ItemIndex: 0
+          ItemList: "Disabled : RT 0 : RT 1 : RT 2 : RT 3 : RT All : Position : Velocity : Color ( no alpha ) : Color ( alpha ) : Life : Age : Size : Matrix ( Right ) : Matrix ( Up ) : Matrix ( Forward )"
+        DebugMultiplier:
+          Variable: 1.0
+        DepthFunction:
+          ItemIndex: 3
+          ItemList: "Never : Less : Equal : LessEqual : Greater : NotEqual : GreaterEqual : Always"
+        DepthTest:
+          Variable: true
+        DepthWrite:
+          Variable: false
+        FlipBackfaceNormal:
+          Variable: false
+        GeometryType:
+          ItemIndex: 0
+          ItemList: "Quad : Mesh"
+        ID:
+          String: Output_39
+        Mesh:
+          ClassType1: REFUID
+          String: ""
+        MeshMaterial:
+          ClassType1: REFUID
+          String: ""
+        Name:
+          String: Effect_A
+        OutputName:
+          String: Output
+        Particle:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 15
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+        PolygonOffsetFactor:
+          Variable: 0.0
+        PolygonOffsetUnits:
+          Variable: 0.0
+        RTUsageInfo:
+          String: "RT 0, RT 1, RT 2"
+        RenderOrderOffset:
+          Variable: 0
+        ShadowColor:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        ShadowDensity:
+          Variable: 1.0
+        ShadowMode:
+          ItemIndex: 0
+          ItemList: "None : Caster"
+        SortByDepth:
+          Variable: false
+        TwoSided:
+          Variable: true
+      PositionX: -150
+      PositionY: 1360
+      TemplateID: nodes_particle_output_begin
+      Title1: Output Quad ( World Space )
+    Node9CheckEnabled: true
+    Node9CheckExists: true
+    Node10:
+      DependencyIndex: 10
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Advanced:
+          Variable: false
+        CustomForward:
+          Variable: [0.0, 0.0, 1.0]
+        CustomUpAxis:
+          Variable: [0.0, 0.0, 0.0]
+        DynamicEnable:
+          Variable: false
+        EnableRotation:
+          Variable: false
+        Enabled:
+          Variable: 1.0
+        ForwardAxis:
+          ItemIndex: 0
+          ItemList: "Camera Plane : Camera Position : Custom"
+        FreezeAxis:
+          ItemIndex: 0
+          ItemList: "None : X : Y : Z"
+        LookAtPosition:
+          Variable: [0.0, 0.0, 0.0]
+        MeshOrientation:
+          ItemIndex: 1
+          ItemList: "X : Y : Z : -X : -Y : -Z"
+        OrientInfo:
+          String: Camera Plane / Camera Up
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 39
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+        Presets:
+          ItemIndex: 0
+          ItemList: "Billboard ( Camera Up ) : Billboard ( World Up ) : Look at ( Position Forward ) : Velocity"
+        QuadOrientation:
+          ItemIndex: 1
+          ItemList: "X : Y : -X : -Y"
+        RotationAngle:
+          Variable: 0.0
+        RotationAngleMesh:
+          Variable: [0.0, 0.0, 0.0]
+        UpAxis:
+          ItemIndex: 0
+          ItemList: "Camera Up : World Up : Particle Up : Custom"
+      PositionX: -140
+      PositionY: 1415
+      TemplateID: node_main_particle_orient
+      Title1: Particle Orient ( Quad )
+      Title2: Billboard ( Camera Up )
+    Node10CheckEnabled: true
+    Node10CheckExists: true
+    Node11:
+      DependencyIndex: 11
+      LevelID: 16
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        DepthMap:
+          Variable: false
+        ExtraOutputs:
+          Variable: false
+        Group:
+          String: ""
+        PixelSize:
+          IOType: 1
+          Variable: [0.0, 0.0]
+        ScriptName:
+          String: coverTex
+        SortIndex:
+          Variable: 0
+        Texture:
+          ClassType2: TEXTURE_OBJECT_2D
+          IOType: 1
+        TextureSize:
+          IOType: 1
+          Variable: [0.0, 0.0]
+        Title:
+          String: Cover Texture
+        Tooltip:
+          String: The flat album cover; each particle takes its color from it.
+      PositionX: -560
+      PositionY: 835
+      TemplateID: nodes_inputs_parameters_texture2d_object
+      TemplateVersionMinor: 1
+      Title1: Texture 2D Object Parameter
+      Title2: Cover Texture
+    Node12:
+      DependencyIndex: 12
+      LevelID: 102
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |
+            void main()
+            {
+            	// Soft round dot so the mosaic reads as dust rather than squares.
+            	vec2 uv = system.getSurfaceUVCoord0();
+            	float d = length(uv - 0.5) * 2.0;
+            	float mask = 1.0 - smoothstep(0.6, 1.0, d);
+            	vec4 c = system.getParticleColor();
+            	system.setPixelColor0(vec4(c.rgb, c.a * mask));
+            }
+
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : System Built-In Values/Functions"
+        ID:
+          Variable: 102
+        Locked:
+          Variable: false
+        ParticleIn:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 0
+            PortID: ParticleOut
+        ParticleOut:
+          ClassType2: PARTICLE
+          IOType: 1
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          String: Soft Dot
+        UseExternalFile:
+          Variable: false
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+      PositionX: -140
+      PositionY: 1468
+      TemplateID: node_util_custom_container_output_pixel
+      TemplateVersionMinor: 1
+      Title1: Soft Dot
+    Node12CheckEnabled: true
+    Node12CheckExists: true
+    Node13:
+      DependencyIndex: 13
+      LevelID: 40
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Particle:
+          ClassType2: PARTICLE
+          Connection0:
+            NodeLevelID: 102
+            PortID: ParticleOut
+      PositionX: -147
+      PositionY: 1496
+      TemplateID: nodes_particle_output_end
+      Title1: Particle ( Output End )
+    Node13CheckValue: false
+    Node14:
+      DependencyIndex: 14
+      LevelID: 200
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [30.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: imageWidth
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.1
+        Title:
+          String: Image Width (cm)
+        Tooltip:
+          String: World width of the flat image the particles replace.
+      PositionX: -560
+      PositionY: 0
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Image Width (cm)
+    Node15:
+      DependencyIndex: 15
+      LevelID: 201
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [30.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: imageHeight
+        SortIndex:
+          Variable: 2
+        Step:
+          Variable: 0.1
+        Title:
+          String: Image Height (cm)
+        Tooltip:
+          String: World height of the flat image the particles replace.
+      PositionX: -560
+      PositionY: 120
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Image Height (cm)
+    Node16:
+      DependencyIndex: 16
+      LevelID: 202
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [12.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: lift
+        SortIndex:
+          Variable: 3
+        Step:
+          Variable: 0.1
+        Title:
+          String: Lift (cm)
+        Tooltip:
+          String: How far toward the viewer the brightest particles travel.
+      PositionX: -560
+      PositionY: 960
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Lift (cm)
+    Node17:
+      DependencyIndex: 17
+      LevelID: 203
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.6, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: duration
+        SortIndex:
+          Variable: 4
+        Step:
+          Variable: 0.1
+        Title:
+          String: Duration (s)
+        Tooltip:
+          String: Lifetime of the longest-lived particle.
+      PositionX: -560
+      PositionY: 240
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Duration (s)
+    Node18:
+      DependencyIndex: 18
+      LevelID: 204
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: reverse
+        SortIndex:
+          Variable: 5
+        Step:
+          Variable: 1.0
+        Title:
+          String: Reverse (0 or 1)
+        Tooltip:
+          String: 1 plays the burst backwards, gathering the particles onto the image.
+      PositionX: -560
+      PositionY: 1080
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Reverse (0 or 1)
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.particles

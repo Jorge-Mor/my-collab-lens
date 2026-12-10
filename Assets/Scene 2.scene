@@ -871,6 +871,7 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> 5f75fe9e-6dca-4839-ba46-bbdd26a1f90a
+    - !<own> cc87a36f-d822-4b73-9fcf-1adfd8752368
   Components:
     - !<own> 83cbcc36-5834-4166-8d99-d10841d1acaa
     - !<own> 27070ae7-c34a-4274-a482-445845a7ad66
@@ -948,6 +949,9 @@
   ScriptInputsDefault:
     duration: true
     playOnStart: true
+    ambientDelay: true
+    ambientLift: true
+    ambientLifetime: true
   ScriptTypesDefault:
     SpatialImage: true
   ScriptInputs:
@@ -960,6 +964,10 @@
       immersion: !<MappingBased.AssignableType_1> 27070ae7-c34a-4274-a482-445845a7ad66
       immersionDelay: 0.900000
       playOnStart: false
+      ambientVfx: !<reference.VFXComponent> 8e496312-8524-4ff4-b3d4-cd46efb33bac
+      ambientDelay: !<float> 1.000000
+      ambientLift: !<float> 30.000000
+      ambientLifetime: !<float> 6.000000
   ScriptTypes:
     "":
       SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000
@@ -996,6 +1004,21 @@
     - !<own> f4b3a1ed-2a9e-4802-b7d7-cde21e17c01d
     - !<own> 8105d423-519a-4795-8d2d-737a5b367310
     - !<own> 4190eef7-57ee-4f12-b5f7-12e67f31827a
+- !<VFXComponent/8e496312-8524-4ff4-b3d4-cd46efb33bac>
+  PrefabRemaps:
+    []
+  Name: VFX Component
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  VFXAsset: !<reference> 00000000-0000-0000-0000-000000000000
+  SystemRenderLayerInfoMap:
+    {}
 - !<SceneObject/9149eec1-cde7-4a6e-a4c1-ea669a3f0b60>
   PrefabRemaps:
     []
@@ -1488,6 +1511,21 @@
     []
   Components:
     - !<own> 075f6e44-ac2b-49c5-8630-9199874217fd
+- !<SceneObject/cc87a36f-d822-4b73-9fcf-1adfd8752368>
+  PrefabRemaps:
+    []
+  Name: CoverAmbientParticles
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 8e496312-8524-4ff4-b3d4-cd46efb33bac
 - !<SceneObject/d277d344-beb3-4033-94e0-392d80f23677>
   PrefabRemaps:
     []
