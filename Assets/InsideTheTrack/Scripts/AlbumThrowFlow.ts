@@ -83,14 +83,6 @@ export class AlbumThrowFlow extends BaseScriptComponent {
   statusText: Text
 
   @input
-  @hint("Width of the spatial image when the throw lands, before it flies in (cm)")
-  landingWidth: number = 30
-
-  @input
-  @hint("Distance from the eyes where the thrown cover lands (cm)")
-  landingDistance: number = 90
-
-  @input
   @hint("Size of the pixel cloud held in the hand (cm)")
   handCloudSize: number = 9
 
@@ -104,8 +96,9 @@ export class AlbumThrowFlow extends BaseScriptComponent {
   private cardArt: SceneObject | null = null
   private handCloud: VFXComponent | null = null
   private grabBurst: VFXComponent | null = null
+  private galleryPos = vec3.zero()
+  private galleryRot = quat.quatIdentity()
   private galleryScale = vec3.one()
-  private flatWidth = 1
   private softReset = false
   private camera: Camera | null = null
   private hideBurstEvent: DelayedCallbackEvent
@@ -129,9 +122,11 @@ export class AlbumThrowFlow extends BaseScriptComponent {
     this.particles.playOnSpatialized = false
     this.interaction.showDropMarker = false
 
-    const target = this.immersion.target
-    this.galleryScale = target.getTransform().getWorldScale()
-    this.flatWidth = Math.abs(this.flatImage.getSceneObject().getTransform().getWorldScale().x) || 1
+    // Remember Jorge's placement of the spatial image; the throw puts it back exactly there.
+    const targetT = this.immersion.target.getTransform()
+    this.galleryPos = targetT.getWorldPosition()
+    this.galleryRot = targetT.getWorldRotation()
+    this.galleryScale = targetT.getWorldScale()
     this.hideGallery()
 
     this.cardArt = this.buildCardArt()
@@ -330,14 +325,12 @@ export class AlbumThrowFlow extends BaseScriptComponent {
     if (this.handCloud) this.handCloud.getSceneObject().enabled = false
   }
 
-  /** Puts the spatial image, cover-sized, where the throw lands: in front of the eyes, facing them. */
+  /** Shows the spatial image again exactly as it was set up, so the burst and fly-in look unchanged. */
   private landGallery(): void {
     const t = this.immersion.target.getTransform()
-    const eye = this.eyePosition()
-    const forward = this.flatForward()
-    t.setWorldPosition(eye.add(forward.uniformScale(this.landingDistance)))
-    t.setWorldRotation(quat.lookAt(forward.uniformScale(-1), vec3.up())) // +Z toward the wearer
-    t.setWorldScale(this.galleryScale.uniformScale(this.landingWidth / this.flatWidth))
+    t.setWorldPosition(this.galleryPos)
+    t.setWorldRotation(this.galleryRot)
+    t.setWorldScale(this.galleryScale)
   }
 
   private hideGallery(): void {
@@ -356,13 +349,6 @@ export class AlbumThrowFlow extends BaseScriptComponent {
 
   private eyePosition(): vec3 {
     return this.camera ? this.camera.getSceneObject().getTransform().getWorldPosition() : vec3.zero()
-  }
-
-  private flatForward(): vec3 {
-    if (!this.camera) return new vec3(0, 0, -1)
-    const back = this.camera.getSceneObject().getTransform().back // a camera looks down its local -Z
-    const flat = new vec3(back.x, 0, back.z)
-    return flat.length > 0.001 ? flat.normalize() : new vec3(0, 0, -1)
   }
 
   private status(message: string): void {
