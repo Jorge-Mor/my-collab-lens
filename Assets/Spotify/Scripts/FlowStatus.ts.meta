@@ -1,0 +1,68 @@
+- !<AssetImportMetadata/b1efc32c-afad-49d0-aca1-c57df030a052>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 0b23d760-5e2a-48a5-8b24-3a496dfffc3e
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 0b23d760-5e2a-48a5-8b24-3a496dfffc3e
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 61ce5482-3143-484d-8e80-03d44031260d
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/61ce5482-3143-484d-8e80-03d44031260d>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 83356208-3bac-4a00-bbca-4f78b849315c
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    audioStream: false
+    bridge: false
+    distance: false
+    height: false
+    insideTheTrack: false
+    showDetails: false
+    showInRoom: false
+    spotifyPollSeconds: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      audioStream: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      bridge: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      showDetails: true
+      showInRoom: true
+      distance: !<float> 55.000000
+      height: !<float> 9.000000
+      spotifyPollSeconds: !<float> 3.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - "// @input AssignableType_1 insideTheTrack {\"hint\":\"Jorge's Inside the Track, for the Card and Room steps. Not set: the one in the scene.\"}"
+    - '// @input AssignableType_2 audioStream {"hint":"For the Audio on/off detail. Not set: the one in the scene."}'
+    - '// @input AssignableType_3 bridge {"hint":"Bridge client, to show whether Spotify is playing. Not set: the one in the scene."}'
+    - '// @input bool showDetails = true {"hint":"Show the small line with the audio stream and what Spotify is doing."}'
+    - '// @input bool showInRoom = true {"hint":"Keep the panel up inside the room. Off: it hides while the room is open."}'
+    - '// @input float distance = 55 {"hint":"Distance in front of the eyes, in cm."}'
+    - '// @input float height = 9 {"hint":"Height above the eyes, in cm (the phone and card sit below)."}'
+    - '// @input float spotifyPollSeconds = 3 {"hint":"Seconds between Spotify checks for the detail line."}'

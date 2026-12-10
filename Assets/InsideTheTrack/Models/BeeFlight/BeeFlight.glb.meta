@@ -1,0 +1,323 @@
+- !<AssetImportMetadata/ef53c09b-4543-46a9-8282-aaa3a05e870e>
+  ImportedAssetIds:
+    .hidden/Atlas: !<reference> fd50374d-3403-4189-ab53-6753650cfb68
+    00b7289e7565db7b: !<reference> 9d54a529-f3fb-4703-8d43-81c7a1f14dc5
+    1cb73d99d6439ad6: !<reference> 6222b148-d590-471f-b407-c0f9a21e5353
+    26ba073d67b9d0dd: !<reference> 5d3b0159-a4f8-4f5d-a9e7-0f5253b45078
+    2b502f8caa48f787: !<reference> 65155fc8-d7b5-4d51-816d-1522b3f7f7b7
+    35e7acc2ba2e995b: !<reference> fd79639b-01e2-4f44-95b1-a54abb1a26fb
+    3fff93e9eedd1b93: !<reference> 57de96ce-8496-43df-ae46-592a623f03c3
+    435f30a8d513528e: !<reference> 1eca4f82-b492-45de-9280-6635867888a9
+    5760ad433cd41060: !<reference> 11770245-6997-4cd7-a1a5-a3c55c5a110d
+    657c264db4d38ac9: !<reference> d3993e9f-6d0c-4587-954a-81bb330b4ad8
+    88ab437fd121cc69: !<reference> 65fd4b92-df4f-499c-96eb-b1b0c1fe2f8b
+    975e0fc67c62dcca: !<reference> e5575476-19e2-49ee-aaf1-998ab498eeff
+    Animations/Fly: !<reference> cb8672c4-cad1-410c-affd-89afe6584a70
+    Materials/Atlas: !<reference> 407dcda7-c999-453e-9016-0d0261a79d8f
+    Materials/Atlas Alpha: !<reference> f9b37cc5-7caa-45f5-af70-f5f8b5c44d13
+    Materials/Atlas Alpha|Atlas Alpha|GraphPassInfo: !<reference> 34e352d7-d7f8-4abb-8202-3475b255d19e
+    Materials/Atlas Shiny: !<reference> de6a552b-c6f4-4fee-8718-c3181bec197a
+    Materials/Atlas Shiny|Atlas Shiny|GraphPassInfo: !<reference> 5515c64a-c0b2-48b5-8552-542d3f130cdc
+    Materials/Atlas|Atlas|GraphPassInfo: !<reference> 53b980ee-ac76-4a49-8851-ad27d96bb524
+    Meshes/Cylinder.016: !<reference> 9e084464-b06d-419e-9fe3-b5ecc1896362
+    Meshes/Cylinder1.016: !<reference> 6867beda-fd0d-4526-9713-ec281fb93775
+    Meshes/Cylinder2.016: !<reference> f7b0fee6-aeec-4590-926a-43530954b842
+    Scene: !<reference> 7ba1efa8-c8cd-438d-84c0-55e1f63a3acd
+    Textures/atlas: !<reference> 33557852-7a25-4e47-a923-775aa0c51537
+    Textures/atlas1: !<reference> fccc374b-b1f3-4b64-95d2-b690d05b2b18
+    Textures/atlas2: !<reference> 24d6eeb3-0ad3-4852-9d7a-ada826bc3651
+    d4a32611e4b04aab: !<reference> 90c59739-ab7b-4628-ac50-28fb52a1d94d
+    e9c55be8152b58fa: !<reference> 32ff64c1-7d49-402f-8b07-0dc2335dc5c1
+    f1663d8030e7f09b: !<reference> a80e93c0-9728-4c70-9486-21a548b06a7d
+    f4a8a805230d43f1: !<reference> bc34992d-fbaa-4f56-8e93-228a664ed51b
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> 7ba1efa8-c8cd-438d-84c0-55e1f63a3acd
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> 894a38c2-3858-4511-854b-e15cdce76f97
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+      Performance Compression: !<PerformanceCompressionSettings>
+        Level: Medium
+        Mipmap: false
+    ExtensionMappings:
+      mesh: None Compression
+      png: Performance Compression
+    Overrides:
+      {}
+- !<SceneObject/11770245-6997-4cd7-5e5a-5c3aa3a5eef2>
+  PrefabRemaps:
+    []
+  Name: Wing_Right_A
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.567996, y: 2.247579, z: 1.754225}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    []
+- !<SceneObject/1eca4f82-b492-45de-6d7f-99ca79877756>
+  PrefabRemaps:
+    []
+  Name: Root
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -0.331851, y: 2.542790, z: 0.604099}
+    Rotation: {x: -90.000000, y: -90.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 57de96ce-8496-43df-51b9-a6d59dc0fc3c
+    - !<own> a80e93c0-9728-4c70-6b79-de5ab74f9582
+    - !<own> 11770245-6997-4cd7-5e5a-5c3aa3a5eef2
+    - !<own> 32ff64c1-7d49-402f-74f8-f23dcca23a3e
+  Components:
+    []
+- !<SceneObject/32ff64c1-7d49-402f-74f8-f23dcca23a3e>
+  PrefabRemaps:
+    []
+  Name: Wing_Right_B
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.587263, y: 2.248399, z: 1.754225}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    []
+- !<SceneObject/57de96ce-8496-43df-51b9-a6d59dc0fc3c>
+  PrefabRemaps:
+    []
+  Name: Wing_Left_A
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -0.598369, y: 2.142924, z: 1.754225}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    []
+- !<SceneObject/5d3b0159-a4f8-4f5d-5618-f0adac4baf87>
+  PrefabRemaps:
+    []
+  Name: BeeFlight
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 65fd4b92-df4f-499c-6914-4e4f3e01d074
+  Components:
+    []
+- !<AnimationPlayer/6222b148-d590-471f-4bf8-3f065de1acac>
+  PrefabRemaps:
+    []
+  Name: component_3
+  Enabled: true
+  Autoplay: true
+  ClipRangeType: Frames
+  AnimationClips:
+    - !<AnimationClip>
+      AnimationAsset: !<reference> cb8672c4-cad1-410c-affd-89afe6584a70
+      Name: Fly
+      Weight: 1.000000
+      PlaybackSpeed: 1.000000
+      Begin: 0.000000
+      End: 1.033333
+      Offset: 0.000000
+      Reversed: false
+      Disabled: false
+      BlendMode: Default
+      ScaleMode: Multiply
+      PlaybackMode: Loop
+- !<SceneObject/65155fc8-d7b5-4d51-7e92-eadd4c080848>
+  PrefabRemaps:
+    []
+  Name: BeeMesh
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 9d54a529-f3fb-4703-72bc-7e385e0eb23a
+    - !<own> fd79639b-01e2-4f44-6a4e-5ab544e5d904
+    - !<own> 90c59739-ab7b-4628-53af-d704ad5e26b2
+- !<SceneObject/65fd4b92-df4f-499c-6914-4e4f3e01d074>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> d3993e9f-6d0c-4587-6ab5-7e44ccf4b527
+  Components:
+    []
+- !<ObjectPrefabAssetData/894a38c2-3858-4511-854b-e15cdce76f97>
+  Prototype: !<ObjectOwner/703e2820-3482-49e1-9247-6e0a802599de>
+    PackagePath: ""
+    objects:
+      - !<own> 5d3b0159-a4f8-4f5d-5618-f0adac4baf87
+- !<RenderMeshVisual/90c59739-ab7b-4628-53af-d704ad5e26b2>
+  PrefabRemaps:
+    []
+  Name: Cylinder.016
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> de6a552b-c6f4-4fee-8718-c3181bec197a
+  Mesh: !<reference> f7b0fee6-aeec-4590-926a-43530954b842
+  Skin: !<reference> e5575476-19e2-49ee-550e-66754b671100
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<RenderMeshVisual/9d54a529-f3fb-4703-72bc-7e385e0eb23a>
+  PrefabRemaps:
+    []
+  Name: Cylinder.016
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> f9b37cc5-7caa-45f5-af70-f5f8b5c44d13
+  Mesh: !<reference> 9e084464-b06d-419e-9fe3-b5ecc1896362
+  Skin: !<reference> e5575476-19e2-49ee-550e-66754b671100
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/a80e93c0-9728-4c70-6b79-de5ab74f9582>
+  PrefabRemaps:
+    []
+  Name: Wing_Left_B
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -0.588737, y: 2.143334, z: 1.754225}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    []
+- !<SceneObject/bc34992d-fbaa-4f56-716c-dd7599b12ae4>
+  PrefabRemaps:
+    []
+  Name: BeeFlightRig
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 65155fc8-d7b5-4d51-7e92-eadd4c080848
+    - !<own> 1eca4f82-b492-45de-6d7f-99ca79877756
+  Components:
+    []
+- !<SceneObject/d3993e9f-6d0c-4587-6ab5-7e44ccf4b527>
+  PrefabRemaps:
+    []
+  Name: Scene
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> bc34992d-fbaa-4f56-716c-dd7599b12ae4
+  Components:
+    - !<own> 6222b148-d590-471f-4bf8-3f065de1acac
+    - !<own> e5575476-19e2-49ee-550e-66754b671100
+- !<Skin/e5575476-19e2-49ee-550e-66754b671100>
+  PrefabRemaps:
+    []
+  Name: component_4
+  Enabled: true
+  skinBones:
+    BeeFlightRig: !<reference> bc34992d-fbaa-4f56-716c-dd7599b12ae4
+    BeeMesh: !<reference> 65155fc8-d7b5-4d51-7e92-eadd4c080848
+    Root: !<reference> 1eca4f82-b492-45de-6d7f-99ca79877756
+    Wing_Left_A: !<reference> 57de96ce-8496-43df-51b9-a6d59dc0fc3c
+    Wing_Left_B: !<reference> a80e93c0-9728-4c70-6b79-de5ab74f9582
+    Wing_Right_A: !<reference> 11770245-6997-4cd7-5e5a-5c3aa3a5eef2
+    Wing_Right_B: !<reference> 32ff64c1-7d49-402f-74f8-f23dcca23a3e
+- !<RenderMeshVisual/fd79639b-01e2-4f44-6a4e-5ab544e5d904>
+  PrefabRemaps:
+    []
+  Name: Cylinder.016
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 407dcda7-c999-453e-9016-0d0261a79d8f
+  Mesh: !<reference> 6867beda-fd0d-4526-9713-ec281fb93775
+  Skin: !<reference> e5575476-19e2-49ee-550e-66754b671100
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}

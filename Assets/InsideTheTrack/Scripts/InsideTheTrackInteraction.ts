@@ -256,6 +256,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   beeAlbum: string = "Flower Boy"
 
   @input
+  @hint("The bees are the low-poly BeeFlight model. Tick this to have the bees painted on the cover back.")
+  paintedBees: boolean = false
+
+  @input
   @allowUndefined
   @hint("A cover across the room, to grab with a fist (StandInCover). Not set: the one in the scene, or a new one.")
   standInCover: StandInCover
@@ -400,7 +404,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.captionT = this.caption.getTransform()
     this.setCaptionAlpha(0)
 
-    this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT)
+    const beeModel = this.paintedBees ? null : (requireAsset("../Models/BeeFlight/BeeFlight.glb") as ObjectPrefab)
+    this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT, beeModel)
     this.showCover(this.fallbackCover, "")
 
     // IK subscriptions and the camera are ready from OnStartEvent on, not in onAwake.
@@ -1200,10 +1205,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (!this.spotify || !this.spotify.isLoggedIn()) {
       return
     }
-    this.startedMusic = !this.playing
-    if (this.startedMusic) {
-      this.spotify.play()
-    }
+    // Opening the room always presses play, so closing it always pauses: the music follows the
+    // wearer's pinches, not the last Spotify check, which can be seconds old.
+    this.startedMusic = true
+    this.playing = true
+    this.spotify.play()
     this.pollIn = 1.5 // see the track, and its cover, soon after it starts
   }
 

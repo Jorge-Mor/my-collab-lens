@@ -33,6 +33,12 @@ export class SpotifyAudioStream extends BaseScriptComponent {
   private count = 0;
   private playing = false;
   private closed = false;
+  private open = false;
+
+  /** True while the audio stream from the bridge is connected. */
+  public get connected(): boolean {
+    return this.open;
+  }
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => this.start());
@@ -71,6 +77,7 @@ export class SpotifyAudioStream extends BaseScriptComponent {
     socket.binaryType = "blob";
     this.socket = socket;
     socket.onopen = () => {
+      this.open = true;
       print("[SpotifyAudio] connected");
       socket.send(JSON.stringify({ type: "hello", key: this.bridge.bridgeKey }));
     };
@@ -91,6 +98,7 @@ export class SpotifyAudioStream extends BaseScriptComponent {
     socket.onclose = () => {
       if (this.socket !== socket || this.closed) return;
       this.socket = null;
+      this.open = false;
       print("[SpotifyAudio] disconnected; retrying");
       const retry = this.createEvent("DelayedCallbackEvent");
       retry.bind(() => this.connect());
