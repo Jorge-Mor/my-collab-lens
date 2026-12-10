@@ -28,6 +28,7 @@ import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProv
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {CaptureProtocol} from "./CaptureProtocol"
+import {LyricMouth} from "./LyricMouth"
 
 const LOG_TAG = "[FlowerBoyWorld]"
 const LAT_STEPS = 48
@@ -72,6 +73,10 @@ const RASTER_LEVELS = 4
 const BREAK_SPREAD_S = 0.45 // later by this much for each radian away from where the pinch pointed
 const CARD_BACK_S = 1.5 // after the capture, the card is a card again: pinch it to close
 const SAY_CAPTURE = "Pinch to capture the world"
+// Tyler's jaw joint (added to TylerFlowerBoy.glb): it turns about this axis, in its own
+// space, to open the mouth, this far at most.
+const JAW_AXIS = new vec3(0.9951, 0.0649, -0.074)
+const JAW_OPEN_RAD = (7 * Math.PI) / 180
 const SAY_CLOSE = "Pinch the cover to close"
 const EDGE_WIDTH = 0.09 // radians: the misty edge of the orb
 const MINI_ORB_RADIUS = 6.5 // cm, in place of the card
@@ -275,6 +280,11 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private tylerPlayers: AnimationPlayer[] = []
   private cardInteractable: Interactable | null = null
   private cardHeld = false
+
+  // Tyler's mouth, sung to the lyrics (LyricMouth), on the jaw joint added to his model.
+  private mouth: LyricMouth | null = null
+  private jaw: Transform | null = null
+  private jawOpen = 0
   private said = false
 
   onAwake(): void {
@@ -284,6 +294,19 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.skyLeft = this.skyLeft ?? (tryAsset(() => requireAsset("../Textures/FlowerBoyWorld360_L.jpg"), "FlowerBoyWorld360_L.jpg") as Texture)
     this.skyRight = this.skyRight ?? (tryAsset(() => requireAsset("../Textures/FlowerBoyWorld360_R.jpg"), "FlowerBoyWorld360_R.jpg") as Texture)
     this.tyler = this.tyler ?? findByName(this.getSceneObject(), "TylerFlowerBoy")
+    // A model file that changed can leave the scene's copy of it without its mesh: then he is
+    // made afresh from the file, at the scene copy's size (life size at 100).
+    if (!this.tyler || meshBox(this.tyler).height <= 0) {
+      const prefab = tryAsset(() => requireAsset("../Models/TylerFlowerBoy.glb"), "TylerFlowerBoy.glb") as ObjectPrefab
+      if (prefab) {
+        const scale = this.tyler ? this.tyler.getTransform().getWorldScale() : new vec3(100, 100, 100)
+        if (this.tyler) this.tyler.enabled = false
+        this.tyler = prefab.instantiate(this.getSceneObject())
+        this.tyler.name = "TylerFlowerBoy"
+        this.tyler.getTransform().setWorldScale(scale)
+        print(`${LOG_TAG} Tyler made afresh from TylerFlowerBoy.glb`)
+      }
+    }
     this.sunflower = this.sunflower ?? findByName(this.getSceneObject(), "Sunflower")
     this.beeModel = tryAsset(() => requireAsset("../Models/RealBee.glb"), "RealBee.glb") as ObjectPrefab
 
@@ -301,6 +324,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       this.tyler.enabled = false
       this.tylerBaseScale = this.tyler.getTransform().getWorldScale()
       this.head = findByName(this.tyler, "Head")
+      const jaw = findByName(this.tyler, "Jaw")
+      this.jaw = jaw ? jaw.getTransform() : null
+      if (!this.jaw) print(`${LOG_TAG} Tyler has no Jaw joint; his mouth stays still`)
       // In the world's holder, so the lag moves him with the rest of it.
       this.tyler.setParentPreserveWorldTransform(this.root)
       this.collectTyler()
@@ -330,9 +356,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       ? (this.jorgeCard.getComponent(Interactable.getTypeName()) as Interactable)
       : null
     this.jorgeFace = this.jorgeCard ? findByName(this.jorgeCard, "CoverFace") : null
-    if (this.jorgeCard) this.buildMiniOrb(this.jorgeCard)
+    // No glowing orb on the card: the card keeps showing the cover.
     if (this.dressJorgesBees) this.dressBees(jorge)
     this.protocol = new CaptureProtocol()
+    this.mouth = new LyricMouth()
     print(
       `${LOG_TAG} Ready: cover ${this.jorgeHero ? "found" : "MISSING"}, ` +
         `card ${this.jorgeCard ? "found" : "MISSING"}, Tyler ${this.tyler ? "found" : "MISSING"}`,
@@ -580,7 +607,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
     // During the lag the world is a stalled frame: nothing in it is updated.
     if (this.phase !== Phase.Off && !this.frozen) this.updateWorld(dt)
-    this.updateMiniOrb()
+    this.updateMouth(dt)
     this.updateCapture(dt)
   }
 
@@ -644,7 +671,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       b.updateMesh()
     }
     // The edge glows while the orb is small, and fades as it closes round the wearer.
-    const glow = clamp01((2.8 - angle) / 0.6) * clamp01(angle / 0.03)
+    // No glowing rim: the backdrop's edge is the painting's own.
+    const glow = 0 * clamp01((2.8 - angle) / 0.6)
     this.edgeObj.enabled = glow > 0.01
     if (this.edgeObj.enabled) {
       this.edgeObj.getTransform().setLocalRotation(quat.lookAt(c, Math.abs(c.y) > 0.95 ? vec3.forward() : vec3.up()))
@@ -807,6 +835,26 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       const a = 0.35 + 0.6 * Math.sin(beat + w.phase + (w.ghost ? Math.PI * 0.6 : 0))
       w.t.setLocalRotation(quat.angleAxis(a * w.side, vec3.forward()))
     }
+  }
+
+  // ------------------------------------------------------------------ singing
+
+  /** Tyler's jaw follows the lyrics of what is playing while he is out. */
+  private updateMouth(dt: number): void {
+    const mouth = this.mouth
+    if (!mouth || !this.jaw) return
+    const spotify = (this.insideTheTrack as any)?.spotify
+    mouth.setBridge(spotify && spotify.bridge ? spotify.bridge : null)
+    const out =
+      (this.phase === Phase.Growing || this.phase === Phase.Open || this.phase === Phase.Captured) &&
+      !!this.tyler &&
+      this.tyler.enabled
+    const want = mouth.update(dt, out)
+    if (this.frozen) return // the lag holds his face too
+    // Opens fast, closes a little slower, as a mouth does.
+    const rate = want > this.jawOpen ? 30 : 16
+    this.jawOpen += (want - this.jawOpen) * Math.min(1, dt * rate)
+    this.jaw.setLocalRotation(quat.angleAxis(this.jawOpen * JAW_OPEN_RAD, JAW_AXIS))
   }
 
   // ------------------------------------------------------------------ the capture
