@@ -2,24 +2,23 @@
  * The Flower Boy world, opening out of Jorge's Inside the Track cover: an add-on, his
  * scripts unchanged. It only takes over when the cover showing is Flower Boy.
  *
- * Opening    the cover is let go and its pieces fly off ahead, as Jorge made it; his square
- *            picture (and the portal window round it) is never seen. The world comes up as
- *            a stage across the room, in three beats: first a patch of sunflowers rises
- *            out of the floor, from its middle outward; then Tyler, standing in the middle
- *            of it; then, after a pause, the background: the painted sky and hills, opening
- *            behind him as a round backdrop with a soft glowing edge. None of it is round
- *            the wearer: the room stays the room.
+ * Opening    pinch the cover's picture on the phone: it breaks up into tiny blue points of
+ *            light (ParticleCloud) that gather at the pinch; let go and they carry out to
+ *            where the world comes up as a stage across the room: first a patch of
+ *            sunflowers, then Tyler in the middle of it. No orb, no round backdrop: the room
+ *            stays the room.
  * Inside     Tyler turns round and keeps facing the wearer as they walk. Sunflowers sway,
  *            and bend away from a wearer who walks in among them. The cover card is a
  *            small glowing orb of the world. The world's own bees are kept but not shown:
  *            they fly only when the sky is all round, which it no longer is.
- * Capture    ONE pinch (thumb and index), on the cover or toward the world (CaptureProtocol).
- *            The capture seems to work; then the world lags: it freezes and drops frames, held
- *            where the head was, then jumps to catch up. Then it breaks where it stands: from
- *            where the pinch pointed outward, Tyler, the sunflowers and the sky lose their fine
- *            detail, then turn to coarse blocks, then to a few large pixels on a visible grid,
- *            keeping their colours, shapes and places. Nothing shrinks, flies off or is pulled
- *            in. The world stays like that, encoded.
+ * Capture    ONE pinch (thumb and index), toward the world (CaptureProtocol). The capture
+ *            seems to work; then the world lags (freezes, drops frames, catches up), then
+ *            breaks where it stands into coarser and coarser pixels.
+ * Return     the encoded world rises as the blue points and gathers just outside the phone.
+ *            An open hand guiding them toward it (GuideGesture) sends them as one narrowing
+ *            stream into the middle of its screen, gone exactly at the glass; the picture is
+ *            rebuilt there from coarse to whole as they go in, and as the last one enters the
+ *            music stops.
  * Closing    pinching the small orb (Jorge's card) still closes it too.
  *
  * Art made with Higgsfield (Art/FlowerBoyWorld has the full-size sources).
@@ -28,7 +27,9 @@ import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProv
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import {CaptureProtocol} from "./CaptureProtocol"
+import {GuideGesture} from "./GuideGesture"
 import {LyricMouth} from "./LyricMouth"
+import {ParticleCloud, PictureGrid} from "./ParticleCloud"
 
 const LOG_TAG = "[FlowerBoyWorld]"
 const LAT_STEPS = 48
@@ -73,6 +74,15 @@ const RASTER_LEVELS = 4
 const BREAK_SPREAD_S = 0.45 // later by this much for each radian away from where the pinch pointed
 const CARD_BACK_S = 1.5 // after the capture, the card is a card again: pinch it to close
 const SAY_CAPTURE = "Pinch to capture the world"
+const SAY_GUIDE = "Guide it back into your phone"
+// The blue particles (ParticleCloud).
+const PARTICLE_COUNT = 1400
+const WORLD_CARRY_S = 1.1 // out: from the hand to where the world comes up
+const ENCODED_HOLD_S = 1.2 // the pixelated world holds this long before it rises as points
+const GATHER_S = 1.4 // the points gathering by the phone
+const CLOUD_OUT = 16 // cm in front of the phone's screen: where they gather
+const GATHERED_WAIT_S = 25 // no guiding hand by then: they go in anyway
+type CardFrame = {pos: vec3; right: vec3; up: vec3; normal: vec3; width: number}
 // Tyler's jaw joint (added to TylerFlowerBoy.glb): it turns about this axis, in its own
 // space, to open the mouth, this far at most.
 const JAW_AXIS = new vec3(0.9951, 0.0649, -0.074)
@@ -127,6 +137,8 @@ enum Phase {
   Growing, // Jorge's picture is growing, unseen: the orb grows in its place
   Open,
   Captured, // pinched: lagging, then breaking into pixels, then held so
+  Gathered, // the encoded world is points of light by the phone, waiting to be guided in
+  Returning, // the points streaming into the phone's screen
   Collapsing, // closed from the card
 }
 
@@ -281,6 +293,19 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private cardInteractable: Interactable | null = null
   private cardHeld = false
 
+  // The blue particles, the phone's picture rebuilt, and the guiding hand.
+  private cloud: ParticleCloud | null = null
+  private particleMat: Material | null = null
+  private particleHolder: SceneObject
+  private grid: PictureGrid | null = null
+  private gridDir = 0 // -1 breaking up, 1 rebuilding, 0 still
+  private gridTime = 0
+  private guide: GuideGesture | null = null
+  private jorgeDust: RenderMeshVisual | null = null
+  private lastStage = ""
+  private outTime = 0
+  private worldFrom = vec3.zero()
+
   // Tyler's mouth, sung to the lyrics (LyricMouth), on the jaw joint added to his model.
   private mouth: LyricMouth | null = null
   private jaw: Transform | null = null
@@ -314,6 +339,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     // Jorge's objects, which the see-through sunflowers and the glow need.
     this.root = global.scene.createSceneObject("FlowerBoyWorldRuntime")
     this.rootT = this.root.getTransform()
+    this.particleHolder = global.scene.createSceneObject("FlowerBoyWorldParticles")
     this.buildSky()
     this.buildFieldMaterial()
     this.buildBeeTemplate()
@@ -360,6 +386,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     if (this.dressJorgesBees) this.dressBees(jorge)
     this.protocol = new CaptureProtocol()
     this.mouth = new LyricMouth()
+    this.guide = new GuideGesture()
     print(
       `${LOG_TAG} Ready: cover ${this.jorgeHero ? "found" : "MISSING"}, ` +
         `card ${this.jorgeCard ? "found" : "MISSING"}, Tyler ${this.tyler ? "found" : "MISSING"}`,
@@ -371,6 +398,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private buildSky(): void {
     this.skyObj = global.scene.createSceneObject("FlowerBoySky")
     this.skyObj.setParent(this.root)
+    // No orb: the round sky backdrop is not shown. The world is the stage in the room.
+    this.skyObj.enabled = false
     this.skyT = this.skyObj.getTransform()
     const textures: [Texture, number][] = [
       [this.skyLeft, 0],
@@ -601,13 +630,24 @@ export class FlowerBoyWorld extends BaseScriptComponent {
           this.tell(SAY_CAPTURE)
         }
         break
+      case Phase.Gathered:
+      case Phase.Returning:
+        if (stage !== "Inside" && this.phase === Phase.Gathered) {
+          if (this.cloud) this.cloud.visible = false
+          this.showFace(true)
+          this.holdCard(false)
+          this.setPhase(Phase.Off)
+        }
+        break
       case Phase.Collapsing:
         if (this.phaseTime >= COLLAPSE_S) this.close()
         break
     }
     // During the lag the world is a stalled frame: nothing in it is updated.
-    if (this.phase !== Phase.Off && !this.frozen) this.updateWorld(dt)
+    const world = this.phase !== Phase.Off && this.phase !== Phase.Gathered && this.phase !== Phase.Returning
+    if (world && !this.frozen) this.updateWorld(dt)
     this.updateMouth(dt)
+    this.updateParticles(dt)
     this.updateCapture(dt)
   }
 
@@ -857,6 +897,210 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.jaw.setLocalRotation(quat.angleAxis(this.jawOpen * JAW_OPEN_RAD, JAW_AXIS))
   }
 
+  // ------------------------------------------------------------------ the blue particles
+
+  /**
+   * The cover as blue points of light, both ways (ParticleCloud). Out: Jorge's pinch on the
+   * phone's picture breaks it into the points, which gather at the pinch and, let go, carry
+   * out to where the world comes up. Back: the captured world rises as the points, which
+   * gather just outside the phone; an open hand guiding them toward it sends them into the
+   * middle of its screen, where the picture is rebuilt from them, and as the last goes in
+   * the music stops. Jorge's own square pieces are not drawn for this album meanwhile.
+   */
+  private updateParticles(dt: number): void {
+    const cloud = this.makeCloud()
+    if (!cloud || !this.jorgeCard) return
+    const j = this.insideTheTrack as any
+    const stage = this.insideTheTrack.stageName
+    const ours = this.insideTheTrack.showsBeeCover
+    const card = this.cardFrame()
+    if (this.grid && j.cover) this.grid.picture = j.cover as Texture
+    if (this.particleMat && j.cover) {
+      // nothing: the points are blue whatever the cover; the grid carries its colours
+    }
+
+    // Out of the phone (Jorge's stages), for this album.
+    const outbound = ours && (stage === "Carrying" || stage === "Returning" || stage === "Opening")
+    this.hideJorgeDust(outbound)
+    if (stage !== this.lastStage) {
+      const was = this.lastStage
+      this.lastStage = stage
+      if (ours && stage === "Carrying") {
+        // The picture leaves the screen as the points: coarser and coarser, then gone.
+        cloud.riseFromPicture(card.pos, card.right, card.up, card.width)
+        cloud.centre = card.pos.add(card.normal.uniformScale(2))
+        cloud.radius = 4.5
+        cloud.sizeScale = 1
+        cloud.glow = 1
+        this.outTime = 0
+        this.showFace(false)
+        this.gridDir = -1
+        this.gridTime = 0
+      } else if (ours && stage === "Returning" && was === "Carrying") {
+        cloud.streamInto(card.pos, card.normal)
+        this.gridDir = 1
+      } else if (ours && stage === "Opening") {
+        this.outTime = 0
+        this.worldFrom = cloud.centre
+      } else if (stage === "Ready" && this.phase === Phase.Off) {
+        this.showFace(true)
+        this.grid?.hide()
+      }
+    }
+    this.outTime += dt
+
+    if (ours && stage === "Carrying") {
+      const hand = j.carryPos as vec3
+      if (hand) cloud.centre = vec3.lerp(cloud.centre, hand, Math.min(1, dt * 14))
+    } else if (ours && stage === "Opening" && cloud.visible && this.phase !== Phase.Gathered) {
+      // Out into the world: the cloud carries to where it stands, widens, and is spent there.
+      const head = this.camT.getWorldPosition()
+      const out = flat(this.insideTheTrack.roomAhead).normalize()
+      const stagePos = head.add(out.uniformScale(STAGE_AHEAD * 0.85)).add(new vec3(0, -50, 0))
+      const k = easeInOutCubic(clamp01(this.outTime / WORLD_CARRY_S))
+      cloud.centre = vec3.lerp(this.worldFrom, stagePos, k)
+      cloud.radius = 4.5 + 70 * k
+      cloud.sizeScale = 1 + 3 * k
+      const spent = clamp01((this.outTime - WORLD_CARRY_S * 0.8) / 0.5)
+      cloud.glow = 1 - spent
+      if (spent >= 1) cloud.visible = false
+    }
+
+    // The picture on the phone, breaking up as it leaves or rebuilt as it comes back.
+    this.updateGrid(dt, cloud, card)
+
+    // Back into the phone.
+    if (this.phase === Phase.Gathered) {
+      const k = easeInOutCubic(clamp01(this.phaseTime / GATHER_S))
+      cloud.centre = card.pos.add(card.normal.uniformScale(CLOUD_OUT)).add(card.up.uniformScale(4))
+      cloud.radius = 6 + 40 * (1 - k)
+      cloud.sizeScale = 1 + 2.5 * (1 - k)
+      const eye = this.camT.getWorldPosition()
+      const armed = this.phaseTime > GATHER_S * 0.8
+      const guided = this.guide ? this.guide.update(dt, card.pos, armed) : false
+      const pinched = this.protocol ? this.protocol.update(dt, eye, this.camT.back, armed) !== null : false
+      if (guided || pinched || this.phaseTime > GATHERED_WAIT_S) this.startReturn(card, guided ? "guided" : pinched ? "pinched" : "waited")
+    } else if (this.phase === Phase.Returning) {
+      if (cloud.left === 0) this.finishReturn()
+    }
+    cloud.update(dt, this.camT.right, this.camT.up)
+  }
+
+  /** The world, encoded, rises as the points and gathers just outside the phone. */
+  private gatherWorld(): void {
+    const cloud = this.makeCloud()
+    if (!cloud) return
+    const rand = Math.random
+    const tyler = this.tylerTo
+    const out = this.out
+    const across = new vec3(-out.z, 0, out.x)
+    // Where the world was: Tyler, the patch round him, the sky behind.
+    cloud.riseFrom(() => {
+      const r = rand()
+      if (r < 0.3) return tyler.add(new vec3((rand() - 0.5) * 50, rand() * 180, (rand() - 0.5) * 30))
+      if (r < 0.75) {
+        return tyler
+          .add(across.uniformScale((rand() - 0.5) * 2 * STAGE_ACROSS))
+          .add(out.uniformScale((rand() - 0.5) * 2 * STAGE_DEEP))
+          .add(new vec3(0, rand() * 90, 0))
+      }
+      return tyler.add(across.uniformScale((rand() - 0.5) * 120)).add(new vec3(0, rand() * 200, 0))
+    })
+    cloud.centre = this.cardFrame().pos
+    cloud.glow = 1
+    this.clearWorld()
+    this.holdCard(true)
+    this.showFace(false)
+    this.guide?.reset()
+    this.setPhase(Phase.Gathered)
+    this.tell(SAY_GUIDE)
+    print(`${LOG_TAG} The world is points of light, gathering by the phone`)
+  }
+
+  private startReturn(card: CardFrame, why: string): void {
+    const cloud = this.cloud
+    if (!cloud) return
+    cloud.streamInto(card.pos, card.normal)
+    this.gridDir = 1
+    this.setPhase(Phase.Returning)
+    this.tell("")
+    print(`${LOG_TAG} Back into the phone (${why})`)
+  }
+
+  /** The last point is in: the picture is whole, the music stops, the world is closed. */
+  private finishReturn(): void {
+    if (this.cloud) this.cloud.visible = false
+    this.grid?.hide()
+    this.showFace(true)
+    this.closeJorge()
+    this.holdCard(false)
+    this.setPhase(Phase.Off)
+    print(`${LOG_TAG} Back in the phone: music stopped`)
+  }
+
+  /** Coarse to whole as the points come in; whole to nothing as they leave. */
+  private updateGrid(dt: number, cloud: ParticleCloud, card: CardFrame): void {
+    const grid = this.grid
+    if (!grid) return
+    this.gridTime += dt
+    let level = 0
+    if (this.gridDir < 0) {
+      const steps = [32, 16, 8, 4, 0]
+      level = steps[Math.min(steps.length - 1, Math.floor(this.gridTime / 0.08))]
+      if (level === 0) this.gridDir = 0
+    } else if (this.gridDir > 0) {
+      const f = cloud.entered / Math.max(1, cloud.count)
+      level = f < 0.12 ? 0 : f < 0.3 ? 4 : f < 0.5 ? 8 : f < 0.7 ? 16 : f < 0.9 ? 32 : 64
+      if (cloud.left === 0) {
+        level = 0
+        this.gridDir = 0
+        this.showFace(true)
+      }
+    }
+    grid.show(level, card.width)
+  }
+
+  private cardFrame(): CardFrame {
+    const t = this.jorgeCard!.getTransform()
+    const eye = this.camT.getWorldPosition()
+    let n = t.forward
+    if (n.dot(eye.sub(t.getWorldPosition())) < 0) n = n.uniformScale(-1)
+    return {pos: t.getWorldPosition(), right: t.right, up: t.up, normal: n, width: CARD_SIZE * t.getWorldScale().x}
+  }
+
+  private makeCloud(): ParticleCloud | null {
+    if (this.cloud) return this.cloud
+    const dots = tryAsset(() => requireAsset("../Textures/ParticleDots.png"), "ParticleDots.png") as Texture
+    if (!dots || !this.jorgeCard) return null
+    const mat = this.material.clone()
+    mat.mainPass.baseTex = dots
+    mat.mainPass.blendMode = BlendMode.Add
+    mat.mainPass.depthWrite = false
+    mat.mainPass.twoSided = true
+    this.particleMat = mat
+    this.cloud = new ParticleCloud(this.particleHolder, mat, PARTICLE_COUNT)
+    this.cloud.glow = 1
+    const gmat = this.material.clone()
+    gmat.mainPass.twoSided = true
+    this.grid = new PictureGrid(this.jorgeCard, gmat)
+    this.grid.object.getTransform().setLocalPosition(new vec3(0, 0, 0.2))
+    return this.cloud
+  }
+
+  /** Jorge's square pieces are not drawn while ours stand in for them. */
+  private hideJorgeDust(hide: boolean): void {
+    if (!this.jorgeDust) {
+      const o = findByName(this.insideTheTrack.getSceneObject(), "CoverDust")
+      this.jorgeDust = o ? (o.getComponent("Component.RenderMeshVisual") as RenderMeshVisual) : null
+    }
+    if (this.jorgeDust && this.jorgeDust.enabled === hide) this.jorgeDust.enabled = !hide
+  }
+
+  /** The picture on the phone (Jorge's card face): gone while it is out of the phone. */
+  private showFace(on: boolean): void {
+    if (this.jorgeFace && this.jorgeFace.enabled !== on) this.jorgeFace.enabled = on
+  }
+
   // ------------------------------------------------------------------ the capture
 
   /**
@@ -869,8 +1113,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     const eye = this.camT.getWorldPosition()
     const armed = this.phase === Phase.Open && this.revealTime > 1 && this.insideTheTrack.stageName === "Inside"
     // While a pinch captures, the cover card does not take it as "put it back".
-    this.holdCard(armed || (this.phase === Phase.Captured && this.phaseTime < CARD_BACK_S))
-    const event = protocol.update(dt, eye, this.camT.back, armed)
+    if (this.phase === Phase.Open || this.phase === Phase.Captured) this.holdCard(armed || this.phase === Phase.Captured)
+    // (While the points wait by the phone, the pinch is read there instead.)
+    const event = this.phase === Phase.Gathered ? null : protocol.update(dt, eye, this.camT.back, armed)
     if (event) this.capture(event.point, event.dir)
     if (this.phase === Phase.Captured) this.updateBreak()
   }
@@ -930,10 +1175,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         this.rasterize(part, level)
       }
     }
-    if (!this.said2 && t > BREAK_AT_S + 3) {
-      this.said2 = true
-      this.tell(SAY_CLOSE)
-    }
+    // Encoded, it holds a moment, then rises as the points and gathers by the phone.
+    const done = BREAK_AT_S + Math.max(...this.breakDelay) + RASTER_LEVELS * STEP_S
+    if (t > done + ENCODED_HOLD_S) this.gatherWorld()
   }
 
   /** The world is frozen during the lag: its own clock, Tyler's animation and every update stop. */
@@ -990,6 +1234,25 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     if (this.cardInteractable) this.cardInteractable.enabled = !hold
     // Without its collider the card cannot be aimed at at all, whatever the Interaction Kit does.
     for (const c of this.jorgeCard.getComponents("Physics.ColliderComponent") as ColliderComponent[]) c.enabled = !hold
+  }
+
+  /**
+   * Closes Jorge's side as a pinch on his card would (his own close, which puts the music
+   * back as it was), keeps his pieces out of sight, and stops the music.
+   */
+  private closeJorge(): void {
+    // His script's own members, used as they are: nothing of his is changed.
+    const j = this.insideTheTrack as any
+    const started = j.startedMusic === true
+    if (this.insideTheTrack.stageName === "Inside" && typeof j.close === "function") {
+      j.close()
+      if (typeof j.thinDust === "function") j.thinDust(0)
+    }
+    const spotify = j.spotify
+    if (!started && spotify && typeof spotify.isLoggedIn === "function" && spotify.isLoggedIn()) {
+      spotify.pause()
+      j.playing = false
+    }
   }
 
   private tell(words: string): void {
