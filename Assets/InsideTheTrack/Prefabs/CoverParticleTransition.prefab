@@ -1,0 +1,84 @@
+- !<ObjectPrefab/08b977a6-f364-4976-b2b3-2c1b1b1005b8>
+  PackagePath: ""
+  objects:
+    - !<own> d4a7322d-e817-42dd-b71d-a15cd4a006b2
+  LazyLoading: false
+  RetainAssets: true
+  PreviewEnvironment: !<reference> 00000000-0000-0000-0000-000000000000
+- !<SceneObject/3d07bca1-2a72-4996-8d5d-8f9bfa100a19>
+  PrefabRemaps:
+    []
+  Name: CoverParticles
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 8784dd00-2ee7-4575-8aca-1fb9580c1330
+- !<VFXComponent/8784dd00-2ee7-4575-8aca-1fb9580c1330>
+  PrefabRemaps:
+    []
+  Name: VFX Component
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  VFXAsset: !<reference> 0274f4ae-b2c7-41a1-937a-f463c9d1e0fb
+  SystemRenderLayerInfoMap:
+    0: !<VFXSystemRenderLayerInfo>
+      RenderLayerInfoMap:
+        render_0_0: !<VFXRenderLayerInfo>
+          Enabled: false
+          RenderLayers: 1
+- !<SceneObject/d4a7322d-e817-42dd-b71d-a15cd4a006b2>
+  PrefabRemaps:
+    - 3d07bca1-2a72-4996-8d5d-8f9bfa100a19: 3d07bca1-2a72-4996-72a2-706405eff5e6
+    - 8784dd00-2ee7-4575-8aca-1fb9580c1330: 8784dd00-2ee7-4575-7535-e046a7f3eccf
+    - d4a7322d-e817-42dd-b71d-a15cd4a006b2: d4a7322d-e817-42dd-48e2-5ea32b5ff94d
+    - e5666b1d-0695-42d6-9826-5bf15d8ab308: e5666b1d-0695-42d6-67d9-a40ea2754cf7
+  Name: CoverParticleTransition
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 3d07bca1-2a72-4996-8d5d-8f9bfa100a19
+  Components:
+    - !<own> e5666b1d-0695-42d6-9826-5bf15d8ab308
+- !<ScriptComponent/e5666b1d-0695-42d6-9826-5bf15d8ab308>
+  PrefabRemaps:
+    []
+  Name: CoverParticleTransition
+  Enabled: true
+  ScriptAsset: !<reference> 1352c1f2-25e1-47cc-8e93-9b75a1f52119
+  ScriptInputsDefault:
+    spatializer: true
+    flatImage: true
+    lift: true
+    duration: true
+    playOnStart: true
+  ScriptTypesDefault:
+    SpatialImage: true
+  ScriptInputs:
+    "":
+      spatializer: !<Typename.SpatialImage> 00000000-0000-0000-0000-000000000000
+      flatImage: !<reference.Image> 00000000-0000-0000-0000-000000000000
+      vfx: !<reference.VFXComponent> 8784dd00-2ee7-4575-8aca-1fb9580c1330
+      lift: !<float> 12.000000
+      duration: 1.600000
+      playOnStart: false
+  ScriptTypes:
+    "":
+      SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000

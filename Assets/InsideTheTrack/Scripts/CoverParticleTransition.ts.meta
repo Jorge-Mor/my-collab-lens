@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/1ee6fd7d-dfb1-413f-9b25-9d8f3b409165>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 1352c1f2-25e1-47cc-8e93-9b75a1f52119
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 1352c1f2-25e1-47cc-8e93-9b75a1f52119
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 1527b2fb-3c14-425b-8ff2-fa0147e529a9
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/1527b2fb-3c14-425b-8ff2-fa0147e529a9>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: afc0f599-725e-4f65-9599-b9e85e3ac05b
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    duration: false
+    flatImage: false
+    lift: false
+    playOnStart: false
+    spatializer: false
+    vfx: false
+  ScriptTypesHidden:
+    SpatialImage: false
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - spatializer: !<Typename.SpatialImage> 00000000-0000-0000-0000-000000000000
+      flatImage: !<reference.Image> 00000000-0000-0000-0000-000000000000
+      vfx: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
+      lift: !<float> 12.000000
+      duration: 1.600000
+      playOnStart: false
+  ScriptTypes:
+    - SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000
+  InputLines:
+    - // @typename SpatialImage
+    - '// @input SpatialImage spatializer {"hint":"The Spatial Image component whose successful load fires the effect"}'
+    - '// @input Component.Image flatImage {"hint":"The flat placeholder Image; its texture and size seed the particles"}'
+    - '// @input Component.VFXComponent vfx {"hint":"The CoverToDepthParticles VFX"}'
+    - '// @input float lift = 12 {"hint":"How far toward the viewer the brightest particles travel (cm)"}'
+    - '// @input float duration = 1.6 {"hint":"Seconds until the last particle has faded"}'
+    - '// @input bool playOnStart {"hint":"Fire once at Lens start, for testing without a spatialization"}'

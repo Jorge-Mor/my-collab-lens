@@ -1,0 +1,61 @@
+- !<AssetImportMetadata/87627fbb-08f7-4773-bed0-6ae119f8b7eb>
+  ImportedAssetIds:
+    VFXGraph: !<reference> 0274f4ae-b2c7-41a1-937a-f463c9d1e0fb
+  ImporterName: VFXAssetImporter
+  PrimaryAsset: !<reference> 0274f4ae-b2c7-41a1-937a-f463c9d1e0fb
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    VFXGraph: !<own> 4ef7df92-e217-434e-b623-f6aa0d362f9d
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<VFXAssetData/4ef7df92-e217-434e-b623-f6aa0d362f9d>
+  SystemPassProperties:
+    0: !<VFXSystemPassProperties>
+      PassPropertiesMap:
+        feedback_0: !<VFXPassProperties>
+          PropertyMap:
+            {}
+          Defines:
+            []
+          Mesh: !<reference> 00000000-0000-0000-0000-000000000000
+        render_0_0: !<VFXPassProperties>
+          PropertyMap:
+            {}
+          Defines:
+            []
+          Mesh: !<reference> 00000000-0000-0000-0000-000000000000
+        simulate_0: !<VFXPassProperties>
+          PropertyMap:
+            coverTex:
+              typeIdx: 9
+              value:
+                id: 00000000-0000-0000-0000-000000000000
+                sampler:
+                  filteringMode: Bilinear
+                  wrapModeU: ClampToEdge
+                  wrapModeV: ClampToEdge
+                  wrapModeW: ClampToEdge
+                  borderColor: {x: 0.000000, y: 0.000000, z: 0.000000, w: 0.000000}
+                  mipmaps: false
+                type: Texture2D
+            imageWidth:
+              typeIdx: 1
+              value: 30.000000
+            imageHeight:
+              typeIdx: 1
+              value: 30.000000
+            lift:
+              typeIdx: 1
+              value: 12.000000
+            duration:
+              typeIdx: 1
+              value: 1.600000
+          Defines:
+            []
+          Mesh: !<reference> 00000000-0000-0000-0000-000000000000
