@@ -2,6 +2,9 @@
  * Inside the Track: pull the album cover off the phone and step into it.
  *
  * Ready      the cover of what Spotify is playing floats in front of the wearer.
+ *            When the song source is tracking the album's picture on a real phone,
+ *            the cover rides on that picture instead, at its size: it is pulled off
+ *            the phone.
  * Carrying   pinch it: the picture lifts off as a cloud of its own pieces and
  *            follows the hand.
  * Opening    open the fingers: the cloud bursts into the room, and the cover, now in
@@ -52,7 +55,7 @@ import {BeeFrame, CoverBees} from "./CoverBees"
 import {CoverParticleTransition} from "./CoverParticleTransition"
 import {HandReach, Reach, ReachEnd} from "./HandReach"
 import {handFor, pinchPoint} from "./PinchPoint"
-import {CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
+import {CardSpot, CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
 
@@ -177,6 +180,22 @@ const HINT_INSIDE = "Pinch here to put it back"
 const SAY_BEES = "Pinch a bee to catch it"
 const SAY_BEE_CAUGHT = "Move it slowly: the others follow"
 
+// The cover riding on a phone the song source is tracking (SongSource.cardAt).
+const HINT_PHONE = "Pinch the cover and pull it off your phone"
+const PHONE_FOLLOW_RATE = 18 // 1/s: how closely the cover keeps to the phone
+const PHONE_SIZE_RATE = 8 // 1/s: the cover shrinking to the phone's picture, and growing back
+// The picture drops out of sight for a moment whenever the phone moves. Not seen
+// for this long, the phone is gone, and the cover goes back before the wearer.
+const PHONE_LOST_S = 0.8
+// On a phone the cover is small, and how far away the phone is is only as good as
+// the guess at its picture's size. Its collider is wider and much deeper there, so
+// a pinch at the real phone still finds it.
+const PHONE_PINCH_WIDE = 1.3 // times the card
+const PHONE_PINCH_DEEP = 14 // cm
+const CARD_THICK = 3 // cm: its collider before the wearer
+const HINT_RISE = 2.2 // cm above the card's top edge
+const REACH_RISE = 5.5 // two lines, above the hint
+
 // Taking a song in from the world and letting it out again. The gestures themselves,
 // with their distances and times, are in HandReach.
 // The pieces go into the glasses, and come out of them, at this point before the eyes.
@@ -272,6 +291,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private deckT: Transform
   private card: SceneObject
   private cardInteractable: Interactable
+  private cardCollider: ColliderComponent
   private cardMat: Material
   private dustMat: Material
   private heroMat: Material
@@ -309,6 +329,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private wallWidth = 0
   private frameOffset = -HERO_UNIT
   private spatialScale = 1 // the Spatial Image's size under the hero: HERO_UNIT over its Frame Height
+
+  private cardSize = 1 // the card's size as a part of CARD_SIZE: 1 before the wearer, less on a phone
+  private onPhone = false // the cover is riding on a phone's picture
+  private phoneSpot: CardSpot | null = null // where that picture was last seen
+  private phoneSeenAt = 0 // and when, on this.clock
 
   private strayTime = 0
   private glide = 1
@@ -380,13 +405,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.card = this.child("CoverCard", this.deck)
     const face = this.quad("CoverFace", this.card, quad, this.cardMat)
     face.getTransform().setLocalScale(new vec3(CARD_SIZE, CARD_SIZE, 1))
-    this.cardInteractable = addInteractable(this.card, new vec3(CARD_SIZE, CARD_SIZE, 3))
+    this.cardInteractable = addInteractable(this.card, new vec3(CARD_SIZE, CARD_SIZE, CARD_THICK))
+    this.cardCollider = this.card.getComponent("Physics.ColliderComponent")
 
     this.hint = this.text("CoverHint", this.deck, 30)
-    this.hint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + 2.2, 0))
+    this.hint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + HINT_RISE, 0))
     this.hint.text = HINT_READY
     this.reachHint = this.text("ReachHint", this.deck, 22)
-    this.reachHint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + 5.5, 0)) // two lines, above the hint
+    this.reachHint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + REACH_RISE, 0))
 
     this.dust = new CoverDust(this.sceneObject, this.dustMat, this.tilesPerSide, CARD_SIZE)
 
@@ -586,7 +612,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.growWalls(() => 0)
     this.setCaptionAlpha(0)
     this.cardGlow = 1
-    this.hint.text = HINT_READY
+    this.hint.text = this.onPhone ? HINT_PHONE : HINT_READY
     if (this.away) {
       this.away = null
       this.dustMat.mainPass.baseTex = this.cover
@@ -770,7 +796,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     let words = ""
     if (this.sayTime > 0) {
       words = this.sayText
-    } else if (this.stage === Stage.Ready) {
+    } else if (this.stage === Stage.Ready && !this.onPhone) {
       words = this.tookIn ? REACH_LET : REACH_TAKE
     }
     if (this.reachHint.text !== words) {
@@ -953,7 +979,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       cardPos: away ? away.position : this.deckT.getWorldPosition(),
       cardRight: away ? away.right : this.deckT.right,
       cardUp: away ? away.up : this.deckT.up,
-      cardScale: away ? away.size / CARD_SIZE : 1,
+      cardScale: away ? away.size / CARD_SIZE : this.cardSize,
       cloudPos: this.carryPos,
       roomPos: this.roomPos,
       roomReach: this.roomReach,
@@ -1017,7 +1043,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   private applyHover(): void {
     const pinchable = this.stage === Stage.Ready || this.stage === Stage.Inside
-    const s = this.hovered && pinchable ? HOVER_SCALE : 1
+    const s = (this.hovered && pinchable ? HOVER_SCALE : 1) * this.cardSize
     this.card.getTransform().setLocalScale(new vec3(s, s, s))
   }
 
@@ -1052,6 +1078,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
    * away from it, or (before the pull) has looked away from it, it glides back in front.
    */
   private keepDeckInReach(dt: number): void {
+    if (this.ridePhone(dt)) {
+      this.strayTime = 0
+      return
+    }
     if (this.glide < 1) {
       this.glide = Math.min(1, this.glide + dt / GLIDE_S)
       const k = easeInOutCubic(this.glide)
@@ -1075,6 +1105,59 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.strayTime = 0
       this.placeDeck(false)
     }
+  }
+
+  /**
+   * While the cover waits to be pulled, and while it is being pulled, it rides on the
+   * phone's own picture if the song source is tracking one: there, at that picture's
+   * size, turned to the wearer. So it is pulled off the phone. True while it rides.
+   */
+  private ridePhone(dt: number): boolean {
+    const pullable = this.stage === Stage.Ready || this.stage === Stage.Carrying || this.stage === Stage.Returning
+    const seen = pullable && this.source ? this.source.cardAt() : null
+    if (seen) {
+      this.phoneSpot = seen
+      this.phoneSeenAt = this.clock
+    }
+    const spot = pullable && this.clock - this.phoneSeenAt <= PHONE_LOST_S ? this.phoneSpot : null
+    const size = spot ? spot.size / CARD_SIZE : 1
+    if ((spot !== null) !== this.onPhone) {
+      this.onPhone = spot !== null
+      const shape = Shape.createBoxShape()
+      shape.size = this.onPhone
+        ? new vec3(CARD_SIZE * PHONE_PINCH_WIDE, CARD_SIZE * PHONE_PINCH_WIDE, PHONE_PINCH_DEEP / size)
+        : new vec3(CARD_SIZE, CARD_SIZE, CARD_THICK)
+      this.cardCollider.shape = shape
+      if (this.controls) {
+        this.controls.enabled = !this.onPhone // they would hang under the phone
+      }
+      if (this.stage === Stage.Ready) {
+        this.hint.text = this.onPhone ? HINT_PHONE : HINT_READY
+      }
+      print(`${LOG_TAG} ${this.onPhone ? "Cover on the phone" : "Cover off the phone"}`)
+      if (!this.onPhone) {
+        this.phoneSpot = null
+        this.placeDeck(false)
+      }
+    }
+    if (Math.abs(size - this.cardSize) > 0.001) {
+      this.cardSize += (size - this.cardSize) * (1 - Math.exp(-PHONE_SIZE_RATE * dt))
+      this.applyHover()
+      const top = (CARD_SIZE / 2) * this.cardSize
+      this.hint.getTransform().setLocalPosition(new vec3(0, top + HINT_RISE, 0))
+      this.reachHint.getTransform().setLocalPosition(new vec3(0, top + REACH_RISE, 0))
+    }
+    if (spot === null) {
+      return false
+    }
+    const k = 1 - Math.exp(-PHONE_FOLLOW_RATE * dt)
+    const toward = spot.position.sub(this.camT.getWorldPosition())
+    this.deckT.setWorldPosition(vec3.lerp(this.deckT.getWorldPosition(), spot.position, k))
+    if (toward.length > 1) {
+      this.deckT.setWorldRotation(quat.slerp(this.deckT.getWorldRotation(), facingBack(toward.normalize()), k))
+    }
+    this.glide = 1 // riding ends any glide
+    return true
   }
 
   // ---------------------------------------------------------------- the picture and the music

@@ -10,7 +10,7 @@
  * are then loaded from the project.
  */
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
-import {CoverSpot, Named, SongSource} from "./SongSource"
+import {CardSpot, CoverSpot, Named, SongSource} from "./SongSource"
 
 // While its pieces are out, the cover keeps this much of its light.
 const TAKEN_GLOW = 0.25
@@ -54,6 +54,9 @@ export class StandInCover extends BaseScriptComponent implements SongSource {
   @input
   @hint("How far off it the wearer may look and still grab it, in degrees.")
   aimCone: number = 16
+
+  /** A phone's picture for the cover to ride on. The stand-in tracks no phone: a scenario sets this. */
+  cardSpot: CardSpot | null = null
 
   private face: SceneObject
   private faceMat: Material
@@ -108,6 +111,10 @@ export class StandInCover extends BaseScriptComponent implements SongSource {
       ok: true,
       name: {query: this.song, label: this.album, album: this.album, picture: this.cover},
     })
+  }
+
+  cardAt(): CardSpot | null {
+    return this.cardSpot
   }
 
   setTaken(taken: boolean): void {
