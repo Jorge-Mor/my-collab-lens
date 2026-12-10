@@ -157,9 +157,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   onAwake(): void {
     // Inputs a scene sync cleared, or that were never wired, are found here.
     this.material = this.material ?? (requireAsset("../../InsideTheTrack/Materials/CoverUnlit.mat") as Material)
-    this.skyLeft = this.skyLeft ?? (tryAsset("../Textures/FlowerBoyWorld360_L.jpg") as Texture)
-    this.skyRight = this.skyRight ?? (tryAsset("../Textures/FlowerBoyWorld360_R.jpg") as Texture)
-    this.atlas = this.atlas ?? (tryAsset("../Textures/SunflowerAtlas.png") as Texture)
+    // Literal requireAsset paths: Lens Studio packs only the assets it can see named in requireAsset calls.
+    this.skyLeft = this.skyLeft ?? (tryAsset("FlowerBoyWorld360_L.jpg", () => requireAsset("../Textures/FlowerBoyWorld360_L.jpg")) as Texture)
+    this.skyRight = this.skyRight ?? (tryAsset("FlowerBoyWorld360_R.jpg", () => requireAsset("../Textures/FlowerBoyWorld360_R.jpg")) as Texture)
+    this.atlas = this.atlas ?? (tryAsset("SunflowerAtlas.png", () => requireAsset("../Textures/SunflowerAtlas.png")) as Texture)
     this.tyler = this.tyler ?? findByName(this.getSceneObject(), "TylerFlowerBoy")
     this.bee = this.bee ?? findByName(this.getSceneObject(), "HandBee")
     this.sunflower = this.sunflower ?? findByName(this.getSceneObject(), "Sunflower")
@@ -564,11 +565,11 @@ function insideSphere(latSteps: number, lonSteps: number, u0: number, u1: number
   return builder.getMesh()
 }
 
-function tryAsset(path: string): Asset | null {
+function tryAsset(name: string, load: () => Asset): Asset | null {
   try {
-    return requireAsset(path)
+    return load()
   } catch (e) {
-    print(`${LOG_TAG} Missing ${path}`)
+    print(`${LOG_TAG} Missing ${name}`)
     return null
   }
 }
