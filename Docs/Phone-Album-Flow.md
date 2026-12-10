@@ -10,7 +10,7 @@ lives in `Assets/Spotify/Scripts/` (`AlbumRecognizer.ts`, `CameraCoverSource.ts`
 |---|---|---|
 | 1 | Launches the lens | **Nothing on screen.** The cover card and Spotify controls are hidden. The camera starts looking for an album. |
 | 2 | Holds up an iPhone showing an album (e.g. Tyler, The Creator) about 30–50 cm in front of the glasses, still, for ~5 s | Gemini reads the cover from the camera and Spotify finds the album. It is loaded into the Spotify account **paused** (there may be a split second of sound). |
-| 3 | Keeps the phone up, its screen toward the glasses | ~1.5 s later the **card appears** with that album's cover. While the glasses can see the cover on the phone, the card sits **on the phone**, at the size of the phone's picture, and moves with it. When they can't (phone lowered, turned away, or never found), it waits about 45 cm ahead, a little below eye level, as before. |
+| 3 | Keeps the phone up, its screen toward the glasses | ~1.5 s later the **card appears** with that album's cover, **on the phone**. The glasses know where the phone is from the camera's first frames, before they know the album: an on-device model finds the phone itself, many times a second. Once they also track the cover on its screen, the card sits exactly on the cover, at its size, and moves with it. When they see no phone (lowered, turned away), the card waits about 45 cm ahead, a little below eye level, as before. |
 | 4 | **Pinches** the cover on the phone (thumb and index finger, the other fingers loose) and pulls | The cover **breaks into pixels** that rise from between the fingers and follow the hand (Jorge's animation). The pinch works anywhere in front of the wearer once the card is up: the glasses don't have to know where the phone is. |
 | 5 | Pulls at least 7 cm and **opens the fingers** | The pixels fly into Jorge's **portal**, a soft-edged window on the album's world about 1.8 m ahead, and **the phone's album starts playing**. |
 | 6 | Pinches the card while the portal is open | The portal closes and the music pauses; the card comes back. |
@@ -52,6 +52,10 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. |
 | `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or the Spotify app isn't open on the Mac. |
 | `[CameraCover] Card shown: pinch it` | The card is up. Go to step 4. |
+| `[PhoneFinder] Looking for a phone, 16 x 32 cells` | The on-device model is loaded and running on the camera's picture. |
+| `[PhoneFinder] Sees a phone in the camera's picture (0.xx sure), N cm away` | The model found the phone; the card will ride on it. Under about 0.35 sure it may drop in and out. |
+| `[PhoneFinder] Sees a phone in the hand, N cm away` | The model sees no phone, but the glasses say a hand is holding one: the card rides at that hand. |
+| `[PhoneFinder] Lost the phone` | Neither sees a phone any more. Hold it upright, near the middle of your view. |
 | `[PhoneCover] Looking for the picture on a phone…` | The glasses now try to track that album's cover on the phone. |
 | `[PhoneCover] Sees the picture on the phone, N cm away` | The phone is tracked; the card rides on it. If N is far off the real distance, fix **Cover On Phone**. |
 | `[PhoneCover] Can't track this picture: …` | Tracking that cover isn't possible; the card waits ahead of the wearer instead. |
