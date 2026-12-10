@@ -79,7 +79,17 @@ export class SpatialImageImmersion extends BaseScriptComponent {
   @hint("Leave by stepping back this far from where you were when inside (cm, 0 = off)")
   exitStepBack: number = 40
 
+  /**
+   * Called when the image starts flying back: where the flat image will land (center, rotation,
+   * width, height in cm) and how many seconds until it gets there.
+   */
+  onExiting: ((position: vec3, rotation: quat, width: number, height: number, seconds: number) => void) | null =
+    null
+
   private state = ImmersionState.Outside
+  private imageOutsidePos = vec3.zero()
+  private imageOutsideRot = quat.quatIdentity()
+  private imageOutsideSize = vec3.one()
   private insideTime = 0
   private insideEye = vec3.zero()
   private insideForward = new vec3(0, 0, -1)
@@ -135,6 +145,9 @@ export class SpatialImageImmersion extends BaseScriptComponent {
     const imageT = this.flatImage.getSceneObject().getTransform()
     const center = imageT.getWorldPosition()
     const width = Math.abs(imageT.getWorldScale().x)
+    this.imageOutsidePos = center
+    this.imageOutsideRot = imageT.getWorldRotation()
+    this.imageOutsideSize = imageT.getWorldScale()
     const fillWidth = 2 * this.distance * Math.tan((this.fillAngle / 2) * MathUtils.DegToRad)
     const grow = width > 0.001 ? fillWidth / width : 1
 
@@ -179,6 +192,10 @@ export class SpatialImageImmersion extends BaseScriptComponent {
     this.progress = 0
     this.state = ImmersionState.Exiting
     print(`${LOG_TAG} Exiting (${reason})`)
+    if (this.onExiting) {
+      const size = this.imageOutsideSize
+      this.onExiting(this.imageOutsidePos, this.imageOutsideRot, Math.abs(size.x), Math.abs(size.y), this.duration)
+    }
   }
 
   private onUpdate(): void {

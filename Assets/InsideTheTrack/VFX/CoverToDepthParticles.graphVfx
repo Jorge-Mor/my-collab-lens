@@ -272,6 +272,7 @@ Nodes:
             input_float ImageWidth;
             input_float ImageHeight;
             input_float Lift;
+            input_float Reverse;
 
             void main()
             {
@@ -286,15 +287,20 @@ Nodes:
             	// Seeded by particle ID only, so each particle keeps its direction every frame.
             	vec3 rnd = system.getParticleRandomVec3(true, false, false, 11.0) * 2.0 - 1.0;
 
-            	float t = clamp(system.getParticleAgeRatio(), 0.0, 1.0);
+            	float age = clamp(system.getParticleAgeRatio(), 0.0, 1.0);
+            	// Reverse plays the same path backwards: particles gather from the air onto the image.
+            	float t = Reverse > 0.5 ? 1.0 - age : age;
             	float ease = 1.0 - pow(1.0 - t, 3.0);
 
             	// Bright areas lift further toward the viewer, like the depth the image is gaining.
             	vec3 dir = vec3(rnd.x * 0.35, rnd.y * 0.35 + 0.15, 0.55 + 0.45 * lum + 0.2 * rnd.z);
             	system.setParticlePosition(base + dir * Lift * ease);
 
-            	// Starts as an exact mosaic of the flat cover, then dissolves.
-            	float fade = 1.0 - smoothstep(0.45, 1.0, t);
+            	// Forward starts as an exact mosaic of the cover, then dissolves. Reverse fades in while
+            	// gathering and hands over to the image underneath in the last moments.
+            	float fade = Reverse > 0.5
+            		? smoothstep(0.0, 0.5, age) * (1.0 - smoothstep(0.85, 1.0, age))
+            		: 1.0 - smoothstep(0.45, 1.0, age);
             	vec3 rgb = clamp(pow(tex.rgb, vec3(0.85)) * 1.15, 0.0, 1.0);
             	system.setParticleColor(vec4(rgb, fade));
             }
@@ -330,6 +336,11 @@ Nodes:
             NodeLevelID: 202
             PortID: Output
           Variable: 12.0
+        Reverse:
+          Connection0:
+            NodeLevelID: 204
+            PortID: Output
+          Variable: 0.0
         Locked:
           Variable: false
         ParticleIn:
@@ -789,6 +800,45 @@ Nodes:
       TemplateID: nodes_inputs_parameters_float
       Title1: Float Parameter
       Title2: Duration (s)
+    Node18:
+      DependencyIndex: 18
+      LevelID: 204
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 5
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: reverse
+        SortIndex:
+          Variable: 5
+        Step:
+          Variable: 1.0
+        Title:
+          String: Reverse (0 or 1)
+        Tooltip:
+          String: 1 plays the burst backwards, gathering the particles onto the image.
+      PositionX: -560
+      PositionY: 1080
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Reverse (0 or 1)
   IsSubGraph0: true
   IsSubGraph1: true
   IsSubGraph2: true

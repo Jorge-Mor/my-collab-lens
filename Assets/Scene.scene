@@ -1538,20 +1538,14 @@
   Enabled: true
   ScriptAsset: !<reference> 569108c9-ea66-4407-b5d8-0ebceeeb3bed
   ScriptInputsDefault:
-    pollSeconds: true
-    distance: true
-    drop: true
-    aside: true
+    spotify: true
+    login: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
-      client: !<MappingBased.AssignableType_1> 8efd64d0-f8a0-44dd-9f86-2a3aded6ae7c
-      camera: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
-      pollSeconds: !<float> 3.000000
-      distance: !<float> 90.000000
-      drop: !<float> 10.000000
-      aside: !<float> 30.000000
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      login: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     "":
       {}

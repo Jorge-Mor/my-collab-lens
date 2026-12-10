@@ -32,6 +32,15 @@
           Mesh: !<reference> 00000000-0000-0000-0000-000000000000
         simulate_0: !<VFXPassProperties>
           PropertyMap:
+            imageWidth:
+              typeIdx: 1
+              value: 30.000000
+            imageHeight:
+              typeIdx: 1
+              value: 30.000000
+            duration:
+              typeIdx: 1
+              value: 1.600000
             coverTex:
               typeIdx: 9
               value:
@@ -44,18 +53,12 @@
                   borderColor: {x: 0.000000, y: 0.000000, z: 0.000000, w: 0.000000}
                   mipmaps: false
                 type: Texture2D
-            imageWidth:
-              typeIdx: 1
-              value: 30.000000
-            imageHeight:
-              typeIdx: 1
-              value: 30.000000
             lift:
               typeIdx: 1
               value: 12.000000
-            duration:
+            reverse:
               typeIdx: 1
-              value: 1.600000
+              value: 0.000000
           Defines:
             []
           Mesh: !<reference> 00000000-0000-0000-0000-000000000000

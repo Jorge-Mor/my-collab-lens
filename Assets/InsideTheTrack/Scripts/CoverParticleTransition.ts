@@ -6,7 +6,8 @@
  *
  * Wiring: `spatializer` is the SpatialImage package's "Spatial Image" component, `flatImage` the
  * flat placeholder Image it swaps away from, `vfx` the CoverToDepthParticles VFX on a child object.
- * Call play() to fire it by hand. With `immersion` set, the image then flies in around the wearer.
+ * Call play() to fire it by hand. With `immersion` set, the image then flies in around the wearer,
+ * and when it flies back out the burst plays in reverse, gathering onto the image as it lands.
  */
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 
@@ -52,6 +53,11 @@ export class CoverParticleTransition extends BaseScriptComponent {
 
   private hideEvent: DelayedCallbackEvent
   private enterEvent: DelayedCallbackEvent
+  private reverseEvent: DelayedCallbackEvent
+  private landingPos = vec3.zero()
+  private landingRot = quat.quatIdentity()
+  private landingWidth = 0
+  private landingHeight = 0
 
   onAwake(): void {
     // The VFX component can lose its asset link when the scene reloads; load the graph directly then.
@@ -71,10 +77,27 @@ export class CoverParticleTransition extends BaseScriptComponent {
         this.immersion.enter()
       }
     })
+    this.reverseEvent = this.createEvent("DelayedCallbackEvent")
+    this.reverseEvent.bind(() => {
+      const texture = this.flatImage ? this.flatImage.mainMaterial.mainPass.baseTex : null
+      if (texture) {
+        this.burst(texture, this.landingPos, this.landingRot, this.landingWidth, this.landingHeight, true)
+      }
+    })
     this.createEvent("OnStartEvent").bind(() => this.onStart())
   }
 
   private onStart(): void {
+    if (this.immersion) {
+      // Time the reverse burst so the particles finish gathering just as the image lands.
+      this.immersion.onExiting = (position, rotation, width, height, seconds) => {
+        this.landingPos = position
+        this.landingRot = rotation
+        this.landingWidth = width
+        this.landingHeight = height
+        this.reverseEvent.reset(Math.max(0, seconds - this.duration))
+      }
+    }
     if (this.spatializer) {
       this.spatializer.onLoaded.add((status: number) => {
         if (status === 1) {
@@ -98,27 +121,34 @@ export class CoverParticleTransition extends BaseScriptComponent {
       print("[CoverParticles] No cover texture on the flat image; skipped")
       return
     }
+    // The flat Image quad is 1 unit, scaled to the cover's size.
     const imageT = this.flatImage.getSceneObject().getTransform()
+    const size = imageT.getWorldScale()
+    this.burst(texture, imageT.getWorldPosition(), imageT.getWorldRotation(), Math.abs(size.x), Math.abs(size.y), false)
+    if (this.immersion) {
+      this.enterEvent.reset(this.immersionDelay)
+    }
+  }
+
+  /** Plays the burst over an image at this pose; reverse gathers the particles onto it instead. */
+  private burst(texture: Texture, position: vec3, rotation: quat, width: number, height: number, reverse: boolean): void {
     const vfxT = this.vfx.getSceneObject().getTransform()
-    vfxT.setWorldPosition(imageT.getWorldPosition())
-    vfxT.setWorldRotation(imageT.getWorldRotation())
+    vfxT.setWorldPosition(position)
+    vfxT.setWorldRotation(rotation)
     vfxT.setWorldScale(vec3.one())
 
-    // The flat Image quad is 1 unit, scaled to the cover's size.
-    const size = imageT.getWorldScale()
     const props = this.vfx.asset.properties as any
     props.coverTex = texture
-    props.imageWidth = Math.abs(size.x)
-    props.imageHeight = Math.abs(size.y)
+    props.imageWidth = width
+    props.imageHeight = height
     props.lift = this.lift
     props.duration = this.duration
+    props.reverse = reverse ? 1 : 0
 
     this.vfx.getSceneObject().enabled = true
     this.vfx.restart()
     this.hideEvent.reset(this.duration + 0.2)
-    if (this.immersion) {
-      this.enterEvent.reset(this.immersionDelay)
-    }
-    print(`[CoverParticles] Burst over a ${size.x.toFixed(1)} x ${size.y.toFixed(1)} cm cover`)
+    const kind = reverse ? "Gather" : "Burst"
+    print(`[CoverParticles] ${kind} over a ${width.toFixed(1)} x ${height.toFixed(1)} cm cover`)
   }
 }
