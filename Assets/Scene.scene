@@ -5,7 +5,6 @@
     - !<own> 00000000-0000-0065-0000-000000000064
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
-    - !<own> 4f907d2f-56b3-4408-b5a5-71ad85e1e50e
     - !<own> 793712d4-ca99-44aa-af73-16a21a147bd6
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
@@ -288,24 +287,6 @@
     - !<own> 6a99bdcf-c194-46c1-ba16-945f1d48a1dd
   Components:
     []
-- !<ScriptComponent/09c69908-ad4f-4c7b-a56c-e38dfe39ef48>
-  PrefabRemaps:
-    []
-  Name: VertexColorShape
-  Enabled: true
-  ScriptAsset: !<reference> b26fd44b-0fd4-4bfa-a836-b98d6cf8ec08
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      shape: disc
-      sizeCm: !<float> 16.000000
-      color: !<Vec4> {x: 0.150000, y: 0.750000, z: 0.800000, w: 1.000000}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/0a0e1d78-8246-4f5b-ab1a-fdc51837956d>
   PrefabRemaps:
     []
@@ -917,38 +898,6 @@
     []
   Components:
     - !<own> 5f153ad7-2baa-4fd9-a298-0dcfad86da3b
-- !<SceneObject/4f907d2f-56b3-4408-b5a5-71ad85e1e50e>
-  PrefabRemaps:
-    []
-  Name: VertexColorShapes
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: -110.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    - !<own> e3bc43f6-6923-48fe-b542-61b0ce55463b
-    - !<own> 792c65a7-32be-4afd-b01d-cab3e48d302c
-    - !<own> 50f7c732-2e8a-42a2-b5fb-be380ab29ce2
-  Components:
-    []
-- !<SceneObject/50f7c732-2e8a-42a2-b5fb-be380ab29ce2>
-  PrefabRemaps:
-    []
-  Name: Sphere
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 22.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> e4c45ac8-7781-4a44-ba30-45270791ce61
 - !<SceneObject/52ecefe4-5642-445a-ad16-52ce818076bc>
   PrefabRemaps:
     []
@@ -1244,21 +1193,6 @@
     []
   Components:
     - !<own> c8e031d3-a8a1-468a-a419-427f8556de4c
-- !<SceneObject/792c65a7-32be-4afd-b01d-cab3e48d302c>
-  PrefabRemaps:
-    []
-  Name: Disc
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 70.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> 09c69908-ad4f-4c7b-a56c-e38dfe39ef48
 - !<SceneObject/793712d4-ca99-44aa-af73-16a21a147bd6>
   PrefabRemaps:
     []
@@ -1761,24 +1695,6 @@
     - !<own> f6687ab7-52ac-408d-a892-8a9559125450
   Components:
     []
-- !<ScriptComponent/af455349-78a9-44a4-b4a1-6eb8f55ced18>
-  PrefabRemaps:
-    []
-  Name: VertexColorShape
-  Enabled: true
-  ScriptAsset: !<reference> b26fd44b-0fd4-4bfa-a836-b98d6cf8ec08
-  ScriptInputsDefault:
-    shape: true
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      shape: box
-      sizeCm: !<float> 13.000000
-      color: !<Vec4> {x: 1.000000, y: 0.550000, z: 0.200000, w: 1.000000}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/b22d97e6-4c06-4135-af29-d26adb2b9d86>
   PrefabRemaps:
     []
@@ -2277,21 +2193,6 @@
     - !<own> 7e2075c6-0882-4275-8365-16a03da73298
   Components:
     []
-- !<SceneObject/e3bc43f6-6923-48fe-b542-61b0ce55463b>
-  PrefabRemaps:
-    []
-  Name: Box
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: -22.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 20.000000, y: 30.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> af455349-78a9-44a4-b4a1-6eb8f55ced18
 - !<SceneObject/e42bbb9f-e951-4432-be2e-3cc712b1fc33>
   PrefabRemaps:
     []
@@ -2307,24 +2208,6 @@
     - !<own> 6a7a67db-5675-49bb-8f31-ba0588e3cffc
   Components:
     []
-- !<ScriptComponent/e4c45ac8-7781-4a44-ba30-45270791ce61>
-  PrefabRemaps:
-    []
-  Name: VertexColorShape
-  Enabled: true
-  ScriptAsset: !<reference> b26fd44b-0fd4-4bfa-a836-b98d6cf8ec08
-  ScriptInputsDefault:
-    sizeCm: true
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      shape: sphere
-      sizeCm: !<float> 15.000000
-      color: !<Vec4> {x: 0.850000, y: 0.350000, z: 0.900000, w: 1.000000}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/e4cc465d-cc83-42cf-9600-a1d7f6590e11>
   PrefabRemaps:
     []
