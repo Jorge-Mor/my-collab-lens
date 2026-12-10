@@ -2,6 +2,7 @@
   PackagePath: ""
   objects:
     - !<own> b75db5b4-8a18-4968-b318-92c18319e8be
+    - !<own> b30cec1b-03c5-4971-aed4-af10757ee48a
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -91,7 +92,7 @@
   PrefabRemaps:
     []
   Name: SpatialGallery
-  Enabled: true
+  Enabled: false
   ScriptAsset: !<reference> 17bdada1-b595-43e5-bd69-17807688d877
   ScriptInputsDefault:
     advanceDelay: true
@@ -176,7 +177,6 @@
   Enabled: true
   ScriptAsset: !<reference> c1329046-0cee-5ab0-83d3-2291b798cd7e
   ScriptInputsDefault:
-    examples: true
     steps: true
     stepInfo: true
     startIndex: true
@@ -191,7 +191,7 @@
   ScriptInputs:
     "":
       examples: !<reference.SceneObject[]>
-        []
+        - !<reference> 5c107932-b6de-45d9-9cbb-c9dee8b38304
       exampleInfo: !<string[]>
         - "Each photo is sent to the Spatial Image API and comes back as a 3D image; the gallery moves on every few seconds. Move your head: the depth flattens at steep angles. Needs internet and your Snap API token in the Remote Service Gateway Credentials component."
       steps: !<reference.SceneObject[]>
@@ -387,6 +387,41 @@
   ScriptTypes:
     "":
       {}
+- !<ScriptComponent/765a0c65-e1f8-4227-a0b7-3ea787152477>
+  PrefabRemaps:
+    []
+  Name: AlbumArtSpatializer
+  Enabled: true
+  ScriptAsset: !<reference> f0fc5cf8-179d-449a-a959-8180d662ed5d
+  ScriptInputsDefault:
+    pollSeconds: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      spotify: !<MappingBased.AssignableType_1> 7714fa48-e566-4261-a3df-61a45f3541da
+      spatializer: !<reference.ScriptComponent> 03e450fe-5c42-4b1c-90f1-b144d0c17463
+      swapper: !<reference.ScriptComponent> 4190eef7-57ee-4f12-b5f7-12e67f31827a
+      pollSeconds: !<float> 5.000000
+  ScriptTypes:
+    "":
+      {}
+- !<ScriptComponent/7714fa48-e566-4261-a3df-61a45f3541da>
+  PrefabRemaps:
+    []
+  Name: SpotifyController
+  Enabled: true
+  ScriptAsset: !<reference> 33c3078f-45f3-4c23-aee9-f18262aff65f
+  ScriptInputsDefault:
+    accessToken: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      accessToken: ""
+  ScriptTypes:
+    "":
+      {}
 - !<Image/77564cfd-98a4-4fbc-8a84-05e2c47bf57c>
   PrefabRemaps:
     []
@@ -556,6 +591,22 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/b30cec1b-03c5-4971-aed4-af10757ee48a>
+  PrefabRemaps:
+    []
+  Name: SpotifyAlbumArt
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 7714fa48-e566-4261-a3df-61a45f3541da
+    - !<own> 765a0c65-e1f8-4227-a0b7-3ea787152477
 - !<ScriptComponent/b3bb1313-0ec5-4d1f-b004-957aa54c482d>
   PrefabRemaps:
     []
@@ -564,14 +615,14 @@
   ScriptAsset: !<reference> 66873f9d-596a-5fff-a760-bb6c2db8d8fd
   ScriptInputsDefault:
     buttonLabel: true
-    hideUntilDismissed: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
       buttonLabel: "Ok, I understood"
       hideUntilDismissed: !<reference.SceneObject[]>
-        []
+        - !<reference> da16e234-d426-4fff-94c5-3437d0c02a93
+        - !<reference> 5c107932-b6de-45d9-9cbb-c9dee8b38304
   ScriptTypes:
     "":
       {}

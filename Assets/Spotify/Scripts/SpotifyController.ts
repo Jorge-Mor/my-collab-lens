@@ -13,7 +13,8 @@ export class SpotifyController extends BaseScriptComponent {
   private internetModule: InternetModule = require("LensStudio:InternetModule");
   private readonly baseUrl = "https://api.spotify.com/v1";
 
-  public onNowPlaying: ((title: string, artist: string, isPlaying: boolean) => void) | null = null;
+  // albumArtUrl is the largest album image Spotify returns ("" if none).
+  public onNowPlaying: ((title: string, artist: string, isPlaying: boolean, albumArtUrl: string) => void) | null = null;
   public onStatus: ((message: string) => void) | null = null;
 
   onAwake(): void {
@@ -45,7 +46,9 @@ export class SpotifyController extends BaseScriptComponent {
     const item = json && json.item;
     if (!item) return;
     const artist = item.artists && item.artists.length > 0 ? item.artists[0].name : "";
-    if (this.onNowPlaying) this.onNowPlaying(item.name, artist, !!json.is_playing);
+    const images = item.album && item.album.images ? item.album.images : [];
+    const albumArtUrl = images.length > 0 ? images[0].url : "";
+    if (this.onNowPlaying) this.onNowPlaying(item.name, artist, !!json.is_playing, albumArtUrl);
   }
 
   public async play(): Promise<void> {

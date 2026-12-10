@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/216837b7-11b3-4cea-9b6f-9539195d9072>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> f0fc5cf8-179d-449a-a959-8180d662ed5d
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> f0fc5cf8-179d-449a-a959-8180d662ed5d
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 484260d5-cdca-4a5b-8da6-5931ba0ac6b5
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/484260d5-cdca-4a5b-8da6-5931ba0ac6b5>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 859533af-c71c-436e-8388-c185fb68d4b4
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    pollSeconds: false
+    spatializer: false
+    spotify: false
+    swapper: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      spatializer: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      swapper: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      pollSeconds: !<float> 5.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input AssignableType_1 spotify {"hint":"The SpotifyController that reports what is playing."}'
+    - '// @input Component.ScriptComponent spatializer {"hint":"The SpatialImage component that turns the cover into a 3D mesh."}'
+    - '// @input Component.ScriptComponent swapper {"hint":"The SpatialImageSwapper that shows the flat cover first, then the 3D one."}'
+    - '// @input float pollSeconds = 5 {"hint":"Seconds between now-playing checks."}'
