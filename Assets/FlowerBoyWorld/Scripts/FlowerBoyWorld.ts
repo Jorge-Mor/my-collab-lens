@@ -13,22 +13,21 @@
  *            and bend away from a wearer who walks in among them. The cover card is a
  *            small glowing orb of the world. The world's own bees are kept but not shown:
  *            they fly only when the sky is all round, which it no longer is.
- * Capture    the capture protocol (CaptureProtocol), one plain hand action per step:
- *            PINCH toward the world and HOLD: the world locks and the pinched part is taken
- *            up as a picture. PULL the pinch toward you: the world sinks into it and the
- *            picture comes in with the hand, parting into fragments and losing detail.
- *            At the body, COMPRESS (part the fingers and pinch once more): the picture drops
- *            to pixels, coarse blocks, then a few luminous pixels; the world is closed and
- *            the music stops. RELEASE (open the hand): the encoded pixels hang where they
- *            were made, then go into the card. Letting go during the pull cancels it.
+ * Capture    ONE pinch (thumb and index), on the cover or toward the world (CaptureProtocol).
+ *            The capture seems to work; then the world lags: it freezes and drops frames, held
+ *            where the head was, then jumps to catch up. Then it breaks where it stands: from
+ *            where the pinch pointed outward, Tyler, the sunflowers and the sky lose their fine
+ *            detail, then turn to coarse blocks, then to a few large pixels on a visible grid,
+ *            keeping their colours, shapes and places. Nothing shrinks, flies off or is pulled
+ *            in. The world stays like that, encoded.
  * Closing    pinching the small orb (Jorge's card) still closes it too.
  *
  * Art made with Higgsfield (Art/FlowerBoyWorld has the full-size sources).
  */
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
-import {CaptureProtocol, CaptureStep} from "./CaptureProtocol"
-import {PixelField} from "./PixelField"
+import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
+import {CaptureProtocol} from "./CaptureProtocol"
 
 const LOG_TAG = "[FlowerBoyWorld]"
 const LAT_STEPS = 48
@@ -63,19 +62,17 @@ const TYLER_RISE_S = 0.8
 const SKY_AT_S = 4.2
 const REVEAL_S = 1.6 // the backdrop opening
 const COLLAPSE_S = 0.8
-// The capture protocol (CaptureProtocol): what each step shows.
-const CAPTURE_DISTANCE = 300 // cm: the captured picture first stands this far out, where it was pinched
-const CAPTURE_SIZE = 200 // cm across, there
-const PULLED_SIZE = 26 // cm across, pulled in
-const PIXELS_NEAR = 45 // cm from the eyes: where the pulled picture, and the encoded pixels, hang
-const ENCODED_SIZE = 13 // cm across, encoded
-const COMPRESS_S = 0.9
-const HOVER_S = 2.5 // the encoded pixels hang this long after the release
-const HOME_S = 0.9 // then go into the card
-const SAY_CAPTURE = "Pinch the world and hold"
-const SAY_PULL = "Keep pinching, pull it toward you"
-const SAY_COMPRESS = "Pinch once more to compress"
-const SAY_RELEASE = "Open your hand"
+// The capture (CaptureProtocol), in seconds from the pinch: it seems to work, it lags, it breaks.
+const LAG_AT_S = 0.15
+const LAG_S = 0.5
+const LAG_CATCHUPS = [0.3, 0.42] // into the lag: the world jumps to catch up, then sticks again
+const BREAK_AT_S = LAG_AT_S + LAG_S
+const STEP_S = 0.3 // each level down
+const RASTER_LEVELS = 4
+const BREAK_SPREAD_S = 0.45 // later by this much for each radian away from where the pinch pointed
+const CARD_BACK_S = 1.5 // after the capture, the card is a card again: pinch it to close
+const SAY_CAPTURE = "Pinch to capture the world"
+const SAY_CLOSE = "Pinch the cover to close"
 const EDGE_WIDTH = 0.09 // radians: the misty edge of the orb
 const MINI_ORB_RADIUS = 6.5 // cm, in place of the card
 
@@ -124,9 +121,7 @@ enum Phase {
   Off,
   Growing, // Jorge's picture is growing, unseen: the orb grows in its place
   Open,
-  Capturing, // pinched and held: being pulled in
-  Compressing, // the pulled-in picture losing resolution down to pixels; the world closed
-  Encoded, // the pixels hang where they were made, then go into the card
+  Captured, // pinched: lagging, then breaking into pixels, then held so
   Collapsing, // closed from the card
 }
 
@@ -258,17 +253,28 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private miniOrbT: Transform | null = null
   private haloT: Transform | null = null
   private heroHidden = false
-  private pixelHolder: SceneObject
 
-  // The capture protocol, and the picture it captures.
+  // The capture, and how far each part (Tyler, the sunflowers, the sky) has broken down.
   private protocol: CaptureProtocol | null = null
-  private pixels: PixelField | null = null
-  private pixelMat: Material | null = null
   private captureDir = new vec3(0, 0, -1)
-  private capturePoint = vec3.zero()
-  private encodedAt = vec3.zero()
-  private pull = 0
-  private released = false
+  private capturePoint = vec3.zero() // where gathered parts go: nothing is gathered now
+  private levels = [0, 0, 0]
+  private breakDelay = [0, 0, 0]
+  private lagging = false
+  private lagSample = -1
+  private heldPos = vec3.zero()
+  private heldRot = quat.quatIdentity()
+  private rootT: Transform
+  private said2 = false
+  private rasterSkyL: Texture[] = []
+  private rasterSkyR: Texture[] = []
+  private rasterField: Texture[] = []
+  private rasterTyler: Texture[] = []
+  private fieldTex: Texture | null = null
+  private tylerMats: {material: Material; original: Texture | null}[] = []
+  private tylerPlayers: AnimationPlayer[] = []
+  private cardInteractable: Interactable | null = null
+  private cardHeld = false
   private said = false
 
   onAwake(): void {
@@ -284,16 +290,20 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     // A root-level holder: everything in it is placed in world space, and it renders after
     // Jorge's objects, which the see-through sunflowers and the glow need.
     this.root = global.scene.createSceneObject("FlowerBoyWorldRuntime")
-    this.pixelHolder = global.scene.createSceneObject("FlowerBoyWorldPixels")
+    this.rootT = this.root.getTransform()
     this.buildSky()
     this.buildFieldMaterial()
     this.buildBeeTemplate()
     this.root.enabled = false
+    this.loadRaster()
 
     if (this.tyler) {
       this.tyler.enabled = false
       this.tylerBaseScale = this.tyler.getTransform().getWorldScale()
       this.head = findByName(this.tyler, "Head")
+      // In the world's holder, so the lag moves him with the rest of it.
+      this.tyler.setParentPreserveWorldTransform(this.root)
+      this.collectTyler()
     }
     if (this.sunflower) this.sunflower.enabled = false
     // Placeholders from earlier versions, if the scene still has them.
@@ -316,6 +326,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     const jorge = this.insideTheTrack.getSceneObject()
     this.jorgeHero = findByName(jorge, "TrackWorld")
     this.jorgeCard = findByName(jorge, "CoverCard")
+    this.cardInteractable = this.jorgeCard
+      ? (this.jorgeCard.getComponent(Interactable.getTypeName()) as Interactable)
+      : null
     this.jorgeFace = this.jorgeCard ? findByName(this.jorgeCard, "CoverFace") : null
     if (this.jorgeCard) this.buildMiniOrb(this.jorgeCard)
     if (this.dressJorgesBees) this.dressBees(jorge)
@@ -394,6 +407,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     mat.mainPass.blendMode = BlendMode.Normal
     mat.mainPass.depthWrite = false
     this.cardMat = mat
+    this.fieldTex = atlas
   }
 
   /**
@@ -525,7 +539,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private onUpdate(): void {
     const dt = Math.min(0.1, getDeltaTime())
     // Captured, the world holds still: it is locked.
-    if (this.phase !== Phase.Capturing) this.time += dt
+    if (!this.frozen) this.time += dt
     this.flapWings()
     if (!this.camT || !this.insideTheTrack) return
 
@@ -550,7 +564,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         else if (stage === "Inside" || this.phaseTime >= GROW_MAX_S) this.startReveal()
         break
       case Phase.Open:
-      case Phase.Capturing:
+      case Phase.Captured:
         // Growing gives way to Open after GROW_MAX_S even if the card is still Opening: that is
         // no reason to close, or the world shuts and reopens before the wearer is let in.
         if ((stage !== "Inside" && stage !== "Opening") || !ours) this.startCollapse()
@@ -560,26 +574,12 @@ export class FlowerBoyWorld extends BaseScriptComponent {
           this.tell(SAY_CAPTURE)
         }
         break
-      case Phase.Compressing:
-        if (this.phaseTime >= COMPRESS_S) {
-          this.clearWorld()
-          this.setPhase(Phase.Encoded)
-        }
-        break
-      case Phase.Encoded:
-        if (this.released && this.phaseTime >= HOVER_S + HOME_S) {
-          if (this.pixels) this.pixels.visible = false
-          this.setPhase(Phase.Off)
-        } else if (!this.released && this.phaseTime > 6) {
-          this.released = true // never left hanging
-          this.phaseTime = 0
-        }
-        break
       case Phase.Collapsing:
         if (this.phaseTime >= COLLAPSE_S) this.close()
         break
     }
-    if (this.phase !== Phase.Off && this.phase !== Phase.Encoded) this.updateWorld(dt)
+    // During the lag the world is a stalled frame: nothing in it is updated.
+    if (this.phase !== Phase.Off && !this.frozen) this.updateWorld(dt)
     this.updateMiniOrb()
     this.updateCapture(dt)
   }
@@ -593,9 +593,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.frame++
     const cam = this.camT.getWorldPosition()
     // Pulled in, the world goes into the captured picture; let go, it comes back out.
-    const target =
-      this.phase === Phase.Capturing ? 0.9 * (this.protocol ? this.protocol.progress : 0) : this.phase === Phase.Compressing ? 1 : 0
-    this.gather += (target - this.gather) * Math.min(1, dt * 6)
+    this.gather = 0 // nothing is gathered in: the world breaks where it stands
     const g = easeInOutCubic(this.gather)
 
     this.enter += dt
@@ -811,95 +809,139 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
   }
 
-  // ------------------------------------------------------------------ the capture protocol
+  // ------------------------------------------------------------------ the capture
 
-  /** PINCH, HOLD, PULL, COMPRESS, RELEASE: see CaptureProtocol. */
+  /**
+   * PINCH, then CAPTURE, LAG, BREAK, PIXELATE. One pinch, on the cover or toward the world,
+   * and the rest is the world's reaction, in place: nothing shrinks, flies or is pulled in.
+   */
   private updateCapture(dt: number): void {
     const protocol = this.protocol
     if (!protocol) return
     const eye = this.camT.getWorldPosition()
-    const armed =
-      this.phase === Phase.Open && this.revealTime > REVEAL_S * 0.8 && this.insideTheTrack.stageName === "Inside"
-    if (this.phase !== Phase.Open && this.phase !== Phase.Capturing && protocol.step !== CaptureStep.Compressed) {
-      if (protocol.step !== CaptureStep.Idle) protocol.reset()
-    }
+    const armed = this.phase === Phase.Open && this.revealTime > 1 && this.insideTheTrack.stageName === "Inside"
+    // While a pinch captures, the cover card does not take it as "put it back".
+    this.holdCard(armed || (this.phase === Phase.Captured && this.phaseTime < CARD_BACK_S))
     const event = protocol.update(dt, eye, this.camT.back, armed)
-    if (event !== null) {
-      switch (event.type) {
-        case "capture":
-          this.capture(event.point, event.dir)
-          break
-        case "atBody":
-          this.tell(SAY_COMPRESS)
-          break
-        case "abort":
-          this.uncapture(event.why)
-          break
-        case "compress":
-          if (this.phase === Phase.Capturing) this.compress()
-          break
-        case "release":
-          if (this.phase === Phase.Compressing || this.phase === Phase.Encoded) this.released = true
-          if (this.phase === Phase.Encoded) this.phaseTime = 0 // it hangs a while from now
-          this.tell("")
-          break
+    if (event) this.capture(event.point, event.dir)
+    if (this.phase === Phase.Captured) this.updateBreak()
+  }
+
+  /** The fingers met: the capture seems to have worked. Then it lags, and the world breaks. */
+  private capture(point: vec3, dir: vec3): void {
+    this.captureDir = dir
+    this.lagSample = -1
+    this.levels = [0, 0, 0]
+    // Each part breaks a little later the further it is from where the pinch pointed.
+    const eye = this.camT.getWorldPosition()
+    const delay = (at: vec3) => dir.angleTo(at.sub(eye).normalize()) * BREAK_SPREAD_S
+    const sky = this.skyT.getWorldRotation().multiplyVec3(this.centre)
+    this.breakDelay = [
+      delay(this.tylerTo.add(new vec3(0, 120, 0))), // Tyler
+      delay(this.tylerTo.add(new vec3(0, 60, 0))), // the sunflowers round him
+      dir.angleTo(sky) * BREAK_SPREAD_S, // the sky behind
+    ]
+    this.setPhase(Phase.Captured)
+    this.tell("")
+    print(`${LOG_TAG} Captured: pinch at ${fmt(point)}`)
+  }
+
+  /** The lag (a stalled frame, then catching up), then the cascade down to pixels. */
+  private updateBreak(): void {
+    const t = this.phaseTime
+    const lagging = t >= LAG_AT_S && t < LAG_AT_S + LAG_S
+    if (lagging !== this.lagging) {
+      this.lagging = lagging
+      if (lagging) {
+        this.pauseTyler(true)
+        this.sampleHead()
+      } else {
+        this.pauseTyler(false)
+        this.rootT.setWorldPosition(vec3.zero())
+        this.rootT.setWorldRotation(quat.quatIdentity())
       }
     }
-    this.updatePixels(dt, eye)
-  }
-
-  /** PINCH + HOLD: the world locks, and the pinched part of it is taken up as a picture. */
-  private capture(point: vec3, dir: vec3): void {
-    const eye = this.camT.getWorldPosition()
-    this.captureDir = dir
-    this.capturePoint = eye.add(dir.uniformScale(CAPTURE_DISTANCE))
-    this.pull = 0
-    const field = this.makePixels()
-    if (field) field.visible = true
-    this.setPhase(Phase.Capturing)
-    this.tell(SAY_PULL)
-    print(`${LOG_TAG} Captured toward ${fmt(this.capturePoint)} (pinch at ${fmt(point)})`)
-  }
-
-  /** The pinch let go during the pull: nothing is taken, the world opens again. */
-  private uncapture(why: string): void {
-    if (this.phase !== Phase.Capturing) return
-    if (this.pixels) this.pixels.visible = false
-    this.setPhase(Phase.Open)
-    this.phaseTime = REVEAL_S
-    this.tell(SAY_CAPTURE)
-    print(`${LOG_TAG} Capture cancelled (${why}): the world opens again`)
-  }
-
-  /** COMPRESS: the world is gone into the picture, which drops in resolution to a few pixels. */
-  private compress(): void {
-    const eye = this.camT.getWorldPosition()
-    this.encodedAt = eye.add(this.captureDir.uniformScale(PIXELS_NEAR))
-    this.released = false
-    this.closeJorge()
-    this.setPhase(Phase.Compressing)
-    this.tell(SAY_RELEASE)
-    print(`${LOG_TAG} Compressed: world closed, music stopped`)
-  }
-
-  /**
-   * Closes Jorge's side as a pinch on his card would (his own close, which puts the music
-   * back as it was), keeps his pieces out of sight, ours being the ones that show, and
-   * stops the music.
-   */
-  private closeJorge(): void {
-    // His script's own members, used as they are: nothing of his is changed.
-    const j = this.insideTheTrack as any
-    const started = j.startedMusic === true
-    if (this.insideTheTrack.stageName === "Inside" && typeof j.close === "function") {
-      j.close()
-      if (typeof j.thinDust === "function") j.thinDust(0)
+    if (lagging) {
+      // The world drops frames: it is held where the head was, then jumps to catch up.
+      const into = t - LAG_AT_S
+      const catches = LAG_CATCHUPS.filter((c) => into >= c).length
+      if (catches !== this.lagSample) {
+        this.lagSample = catches
+        if (catches > 0) this.sampleHead()
+      }
+      const rot = this.camT.getWorldRotation().multiply(this.heldRot.invert())
+      this.rootT.setWorldRotation(rot)
+      this.rootT.setWorldPosition(this.camT.getWorldPosition().sub(rot.multiplyVec3(this.heldPos)))
     }
-    const spotify = j.spotify
-    if (!started && spotify && typeof spotify.isLoggedIn === "function" && spotify.isLoggedIn()) {
-      spotify.pause()
-      j.playing = false
+    // The cascade: each part steps down through the levels, from where the pinch pointed out.
+    for (let part = 0; part < 3; part++) {
+      const since = t - BREAK_AT_S - this.breakDelay[part]
+      const level = since < 0 ? 0 : Math.min(RASTER_LEVELS, 1 + Math.floor(since / STEP_S))
+      if (level !== this.levels[part]) {
+        this.levels[part] = level
+        this.rasterize(part, level)
+      }
     }
+    if (!this.said2 && t > BREAK_AT_S + 3) {
+      this.said2 = true
+      this.tell(SAY_CLOSE)
+    }
+  }
+
+  /** The world is frozen during the lag: its own clock, Tyler's animation and every update stop. */
+  private get frozen(): boolean {
+    return this.phase === Phase.Captured && this.lagging
+  }
+
+  private sampleHead(): void {
+    this.heldPos = this.camT.getWorldPosition()
+    this.heldRot = this.camT.getWorldRotation()
+  }
+
+  /** Part 0 Tyler, 1 the sunflowers, 2 the sky: shown at `level`, 0 as painted, 1 to 4 ever coarser. */
+  private rasterize(part: number, level: number): void {
+    const pick = (set: Texture[], original: Texture | null) => (level > 0 && set[level - 1] ? set[level - 1] : original)
+    if (part === 2) {
+      if (this.skyMats[0]) this.skyMats[0].mainPass.baseTex = pick(this.rasterSkyL, this.skyLeft)
+      if (this.skyMats[1]) this.skyMats[1].mainPass.baseTex = pick(this.rasterSkyR, this.skyRight)
+    } else if (part === 1) {
+      if (this.cardMat) this.cardMat.mainPass.baseTex = pick(this.rasterField, this.fieldTex)
+    } else {
+      for (const m of this.tylerMats) {
+        try {
+          m.material.mainPass.baseTex = pick(this.rasterTyler, m.original)
+        } catch (e) {
+          // A material with no base texture keeps its look.
+        }
+      }
+    }
+  }
+
+  private unrasterize(): void {
+    for (let part = 0; part < 3; part++) this.rasterize(part, 0)
+    this.levels = [0, 0, 0]
+    if (this.lagging) {
+      this.lagging = false
+      this.pauseTyler(false)
+    }
+    this.rootT.setWorldPosition(vec3.zero())
+    this.rootT.setWorldRotation(quat.quatIdentity())
+  }
+
+  private pauseTyler(pause: boolean): void {
+    for (const p of this.tylerPlayers) {
+      if (pause) p.pauseAll()
+      else p.resumeAll()
+    }
+  }
+
+  /** Jorge's card ignores pinches while `hold`: a pinch on it then captures, not closes. */
+  private holdCard(hold: boolean): void {
+    if (!this.jorgeCard || this.cardHeld === hold) return
+    this.cardHeld = hold
+    if (this.cardInteractable) this.cardInteractable.enabled = !hold
+    // Without its collider the card cannot be aimed at at all, whatever the Interaction Kit does.
+    for (const c of this.jorgeCard.getComponents("Physics.ColliderComponent") as ColliderComponent[]) c.enabled = !hold
   }
 
   private tell(words: string): void {
@@ -907,91 +949,61 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     if (typeof j.say === "function") j.say(words, words ? 10 : 0)
   }
 
-  private makePixels(): PixelField | null {
-    if (this.pixels) return this.pixels
-    const j = this.insideTheTrack as any
-    const cover = (j.cover as Texture) ?? this.skyLeft
-    if (!cover) return null
-    this.pixelMat = this.material.clone()
-    this.pixelMat.mainPass.baseTex = cover
-    this.pixelMat.mainPass.twoSided = true
-    this.pixels = new PixelField(this.pixelHolder, this.pixelMat)
-    return this.pixels
+  /** Tyler's materials, each his own copy, with the base texture each had. */
+  private collectTyler(): void {
+    if (!this.tyler) return
+    const visit = (o: SceneObject) => {
+      for (const v of o.getComponents("Component.RenderMeshVisual") as RenderMeshVisual[]) {
+        const material = v.mainMaterial ? v.mainMaterial.clone() : null
+        if (!material) continue
+        v.mainMaterial = material
+        let original: Texture | null = null
+        try {
+          original = material.mainPass.baseTex
+        } catch (e) {
+          original = null
+        }
+        this.tylerMats.push({material, original})
+      }
+      for (const p of o.getComponents("Component.AnimationPlayer") as AnimationPlayer[]) this.tylerPlayers.push(p)
+      for (let i = 0; i < o.getChildrenCount(); i++) visit(o.getChild(i))
+    }
+    visit(this.tyler)
   }
 
-  private updatePixels(dt: number, eye: vec3): void {
-    const field = this.pixels
-    if (!field || !field.visible) return
-    const j = this.insideTheTrack as any
-    if (this.pixelMat && j.cover && this.pixelMat.mainPass.baseTex !== j.cover) this.pixelMat.mainPass.baseTex = j.cover
-
-    let centre: vec3
-    let size: number
-    let gap = 0
-    let depth = 0
-    let flat = false
-    let block = 1
-    let merge = 0
-    let glow = 1
-    let spin = 0
-    if (this.phase === Phase.Capturing) {
-      // PULL: the picture comes in with the hand, parting into fragments, losing detail.
-      this.pull += (this.protocol.progress - this.pull) * Math.min(1, dt * 12)
-      const p = this.pull
-      const near = eye.add(this.captureDir.uniformScale(PIXELS_NEAR))
-      centre = vec3.lerp(this.capturePoint, near, p)
-      size = CAPTURE_SIZE + (PULLED_SIZE - CAPTURE_SIZE) * p
-      gap = p * 0.6
-      depth = p * 6
-      flat = p > 0.55
-      glow = 1 + 0.8 * Math.exp(-this.phaseTime * 6) // the lock, as the pinch is held
-    } else if (this.phase === Phase.Compressing) {
-      // COMPRESS: fragments, then pixels, then coarse blocks, then a few luminous pixels.
-      const c = clamp01(this.phaseTime / COMPRESS_S)
-      centre = this.encodedAt
-      size = PULLED_SIZE + (ENCODED_SIZE - PULLED_SIZE) * easeInOutCubic(c)
-      flat = true
-      gap = c < 0.2 ? 0.6 : 0
-      block = c < 0.2 ? 1 : c < 0.45 ? 2 : 4
-      merge = c < 0.7 ? 0 : easeInOutCubic((c - 0.7) / 0.3)
-      depth = 6 - 4 * c
-      glow = 1 + 0.5 * merge
-    } else {
-      // RELEASE: the encoded world hangs where it was made, then goes home to the card.
-      const home = this.released ? clamp01((this.phaseTime - HOVER_S) / HOME_S) : 0
-      const card = this.jorgeCard ? this.jorgeCard.getTransform().getWorldPosition() : this.encodedAt
-      const bob = new vec3(0, Math.sin(this.time * 1.6) * 0.6, 0)
-      centre = vec3.lerp(this.encodedAt.add(bob), card, easeInOutCubic(home))
-      size = ENCODED_SIZE * (1 - 0.7 * home)
-      flat = true
-      block = 4
-      merge = 1
-      depth = 2
-      glow = 1.5 + 0.15 * Math.sin(this.time * 3)
-      spin = this.time * 0.5
-      if (home >= 1) {
-        field.visible = false
-        return
-      }
-    }
-    let normal = eye.sub(centre)
-    normal = normal.length > 0.01 ? normal.normalize() : this.camT.forward
-    let right = vec3.up().cross(normal)
-    right = right.length > 0.01 ? right.normalize() : this.camT.right
-    let up = normal.cross(right).normalize()
-    if (spin !== 0) {
-      const turn = quat.angleAxis(Math.sin(spin) * 0.35, normal)
-      right = turn.multiplyVec3(right)
-      up = turn.multiplyVec3(up)
-    }
-    field.brightness = glow
-    field.update({centre, right, up, normal, size, gap, depth, flat, block, merge})
+  /** The textures the world breaks down through, coarser at each level. */
+  private loadRaster(): void {
+    const t = (load: () => Asset, name: string) => tryAsset(load, name) as Texture
+    this.rasterSkyL = [
+      t(() => requireAsset("../Textures/Raster/SkyL_1.jpg"), "SkyL_1.jpg"),
+      t(() => requireAsset("../Textures/Raster/SkyL_2.jpg"), "SkyL_2.jpg"),
+      t(() => requireAsset("../Textures/Raster/SkyL_3.jpg"), "SkyL_3.jpg"),
+      t(() => requireAsset("../Textures/Raster/SkyL_4.jpg"), "SkyL_4.jpg"),
+    ]
+    this.rasterSkyR = [
+      t(() => requireAsset("../Textures/Raster/SkyR_1.jpg"), "SkyR_1.jpg"),
+      t(() => requireAsset("../Textures/Raster/SkyR_2.jpg"), "SkyR_2.jpg"),
+      t(() => requireAsset("../Textures/Raster/SkyR_3.jpg"), "SkyR_3.jpg"),
+      t(() => requireAsset("../Textures/Raster/SkyR_4.jpg"), "SkyR_4.jpg"),
+    ]
+    this.rasterField = [
+      t(() => requireAsset("../Textures/Raster/Field_1.png"), "Field_1.png"),
+      t(() => requireAsset("../Textures/Raster/Field_2.png"), "Field_2.png"),
+      t(() => requireAsset("../Textures/Raster/Field_3.png"), "Field_3.png"),
+      t(() => requireAsset("../Textures/Raster/Field_4.png"), "Field_4.png"),
+    ]
+    this.rasterTyler = [
+      t(() => requireAsset("../Textures/Raster/Tyler_1.png"), "Tyler_1.png"),
+      t(() => requireAsset("../Textures/Raster/Tyler_2.png"), "Tyler_2.png"),
+      t(() => requireAsset("../Textures/Raster/Tyler_3.png"), "Tyler_3.png"),
+      t(() => requireAsset("../Textures/Raster/Tyler_4.png"), "Tyler_4.png"),
+    ]
   }
 
   /** The card shows a small glowing orb of the world while it is open. */
   private updateMiniOrb(): void {
     if (!this.miniOrb || !this.miniOrbT) return
-    const on = this.phase === Phase.Growing || this.phase === Phase.Open || this.phase === Phase.Capturing
+    const on = this.phase === Phase.Growing || this.phase === Phase.Open || this.phase === Phase.Captured
     if (this.miniOrb.enabled !== on) {
       this.miniOrb.enabled = on
       if (this.haloT) this.haloT.getSceneObject().enabled = on
@@ -1044,6 +1056,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.standing = 1
     this.revealTime = 0
     this.said = false
+    this.said2 = false
     this.root.enabled = true
 
     // The stage: Tyler in the middle of the patch.
@@ -1089,7 +1102,6 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private startCollapse(): void {
     this.collapseFrom = this.angle
     this.gather = 0
-    if (this.pixels) this.pixels.visible = false
     this.setPhase(Phase.Collapsing)
     print(`${LOG_TAG} World closing from the card`)
   }
@@ -1103,6 +1115,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
 
   /** Takes the world down: the sky, Tyler, the field, the bees. */
   private clearWorld(): void {
+    this.unrasterize()
+    this.holdCard(false)
     this.root.enabled = false
     if (this.tyler) this.tyler.enabled = false
     for (const f of this.flowers) f.t.getSceneObject().destroy()
