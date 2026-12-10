@@ -216,6 +216,22 @@
     []
   Components:
     - !<own> bce366b0-fb03-494c-831b-0269d10215e3
+- !<ScriptComponent/248dfb96-a33b-4d3d-aad7-b12d0cc0acba>
+  PrefabRemaps:
+    []
+  Name: TmpCameraDebug
+  Enabled: true
+  ScriptAsset: !<reference> 06fb3c32-f3ce-4822-b0a3-135b726fd813
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/2724affc-c0e3-4f9e-a7e4-e7ba94489b90>
   PrefabRemaps:
     []
@@ -383,6 +399,7 @@
   Components:
     - !<own> 7187983f-820f-4e81-9097-18c20ab58006
     - !<own> 391c2eab-8e0b-410a-89fc-cd1271536f92
+    - !<own> 248dfb96-a33b-4d3d-aad7-b12d0cc0acba
 - !<ScriptComponent/5a4f9ca3-42fd-4212-9d87-6a16004011e6>
   PrefabRemaps:
     []
