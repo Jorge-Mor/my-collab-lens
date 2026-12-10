@@ -10,6 +10,8 @@
 // Experimental APIs, and a Lens that uses them can't be published.
 /** How long a GET waits for the bridge before giving up (slow answers on the glasses take ~10 s). */
 const GET_TIMEOUT_SECONDS = 15;
+/** How long a POST (play, pause) waits: on the glasses its answer has come back over 2 minutes late. */
+const POST_TIMEOUT_SECONDS = 10;
 
 export interface SpotifyTrack {
   name: string;
@@ -132,12 +134,14 @@ export class SpotifyClient extends BaseScriptComponent {
       const answer = this.internet
         .fetch(`${this.baseUrl}${path}`, body ? { method, headers, body: JSON.stringify(body) } : { method, headers })
         .then(async (response) => ({ status: response.status, text: await response.text() }));
-      // A request lost on the glasses' network never settles, and whoever waits on it waits forever.
-      // A GET (search, now playing) gives up after a while and can be asked again; a POST (play,
-      // pause) is waited for, since it may still reach Spotify late.
-      const got = method === "GET" ? await this.within(answer, GET_TIMEOUT_SECONDS) : await answer;
+      // On the glasses' network an answer can be lost, or held up for minutes, and whoever waits on
+      // it waits that long. So every request gives up after a while. A GET (search, now playing)
+      // can simply be asked again. A POST (play, pause) may still have reached Spotify: whoever
+      // sent it checks what Spotify holds rather than assuming it failed.
+      const seconds = method === "GET" ? GET_TIMEOUT_SECONDS : POST_TIMEOUT_SECONDS;
+      const got = await this.within(answer, seconds);
       if (!got) {
-        print(`SpotifyClient: ${method} ${path.split("?")[0]} got no answer in ${GET_TIMEOUT_SECONDS} s`);
+        print(`SpotifyClient: ${method} ${path.split("?")[0]} got no answer in ${seconds} s`);
         return { ok: false, code: "timeout", message: "The Spotify bridge didn't answer in time." };
       }
       try {

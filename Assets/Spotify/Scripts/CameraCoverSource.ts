@@ -201,7 +201,7 @@ export class CameraCoverSource extends StandInCover {
       .playUri(track.uri)
       .then((ok) => {
         if (!ok) {
-          done(false)
+          this.settleUnanswered(track, done)
           return
         }
         const later = this.createEvent("DelayedCallbackEvent")
@@ -223,6 +223,22 @@ export class CameraCoverSource extends StandInCover {
         print(`${LOG_TAG} Couldn't load it into Spotify: ${e}`)
         done(false)
       })
+  }
+
+  /**
+   * The play didn't answer, or said no. On the glasses' network the answer is often just lost while
+   * Spotify did start the track, so it may be playing with no wearer action: pause it anyway
+   * (unless the wearer has opened the room), then take the card only if Spotify holds this track.
+   */
+  private settleUnanswered(track: SpotifyTrack, done: (ok: boolean) => void): void {
+    const quiet = this.roomOpen() ? Promise.resolve() : this.spotify.pause().catch(() => {})
+    quiet
+      .then(() => this.spotify.currentUri())
+      .then((uri) => {
+        if (uri === track.uri) print(`${LOG_TAG} Spotify took ${track.name} though its answer was lost`)
+        done(uri === track.uri)
+      })
+      .catch(() => done(false))
   }
 
   /** True once the wearer has taken the card (or the cover) past Ready. */

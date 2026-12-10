@@ -394,8 +394,8 @@ export class AlbumRecognizer extends BaseScriptComponent {
     // Answers are counted by album: one scan may read the song title ("See You Again") and the
     // next only know the cover ("Flower Boy"); they are the same album and agree.
     const key = albumKey(seen);
-    if (this.playedKeys.indexOf(key) >= 0) return; // already playing this one
-    if (key === this.candidateKey) this.candidateHits++;
+    if (this.playedKeys.some((played) => sameAlbum(played, key))) return; // already playing this one
+    if (sameAlbum(key, this.candidateKey)) this.candidateHits++;
     else {
       this.candidateKey = key;
       this.candidateHits = 1;
@@ -404,7 +404,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
     if (seen.track) this.candidateTrack = seen.track;
     // A name read off the screen is used at once (once Spotify agrees); a name from the artwork
     // needs scans in agreement: when the cover is unclear the model names a different famous album each scan.
-    const byText = scan.onScreen && key !== this.textMismatchKey;
+    const byText = scan.onScreen && !sameAlbum(key, this.textMismatchKey);
     const needed = byText ? 1 : Math.max(1, Math.round(this.confirmMatches));
     this.status(
       `Seeing ${seen.track || seen.album} - ${seen.artist} (${byText ? "read on screen" : "from the cover"}, ${this.candidateHits}/${needed})`,
@@ -607,6 +607,20 @@ function normalize(s: string): string {
 /** The key answers are counted by: artist and album (the song when no album is known). */
 function albumKey(seen: Recognition): string {
   return normalize(`${seen.artist}|${seen.album || seen.track}`);
+}
+
+/**
+ * Two keys name the same album: the same title, and one artist list holds the other. A scan may or
+ * may not read the featured artist ("Tyler, The Creator" or "Tyler, The Creator, Kali Uchis"), and
+ * splitting at commas would break names like "Tyler, The Creator".
+ */
+function sameAlbum(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [artistA, titleA] = a.split("|");
+  const [artistB, titleB] = b.split("|");
+  if (!artistA || !artistB || !titleA || titleA !== titleB) return false;
+  return ` ${artistA} `.indexOf(` ${artistB} `) >= 0 || ` ${artistB} `.indexOf(` ${artistA} `) >= 0;
 }
 
 /** Lower-case words with a space on each side, so containment means whole words. */
