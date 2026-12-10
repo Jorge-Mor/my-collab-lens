@@ -38,3 +38,6 @@ PluginsUserPreferences/
 *.tmp-lsc
 .claude/
 .clad/
+
+# Full-size Higgsfield sources (the lens uses the copies in Assets/FlowerBoyWorld)
+Art/
