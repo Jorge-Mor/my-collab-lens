@@ -1,6 +1,6 @@
-// Plays the Spotify music in the glasses. The laptop bridge runs a Spotify
-// speaker ("Specs", via librespot) and streams its sound here over a WebSocket
-// at <bridge>/stream as mono 16-bit PCM. This script buffers it briefly and
+// Plays the Spotify music in the glasses. The laptop bridge records the
+// Spotify Mac app (through the BlackHole loopback) and streams its sound here
+// over a WebSocket at <bridge>/stream as mono 16-bit PCM. This script buffers it briefly and
 // feeds it to an Audio Output asset played by an AudioComponent.
 // Needs Specs (or Preview with Device Type Override set to Specs).
 

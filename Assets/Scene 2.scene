@@ -1658,6 +1658,9 @@
     phoneBelow: true
     phoneSize: true
     standInInEditor: true
+    loadIntoSpotify: true
+    hideUntilFound: true
+    revealDelay: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -1676,6 +1679,11 @@
       phoneBelow: !<float> 8.000000
       phoneSize: !<float> 10.000000
       standInInEditor: true
+      spotify: !<MappingBased.AssignableType_2> 7714fa48-e566-4261-a3df-61a45f3541da
+      loadIntoSpotify: true
+      insideTheTrack: !<MappingBased.AssignableType_3> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
+      hideUntilFound: true
+      revealDelay: 1.500000
   ScriptTypes:
     "":
       {}

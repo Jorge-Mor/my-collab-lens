@@ -2,8 +2,8 @@
 // Flow: SPECS color camera -> a JPEG every few seconds -> Gemini (through the Remote Service
 // Gateway) names the artist / album / track it sees -> once the same answer comes back
 // `confirmMatches` times in a row, search Spotify through the bridge and play the best hit.
-// Everything after that already exists: playback lands on the bridge's "Specs" speaker and
-// SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
+// Everything after that already exists: playback lands on the laptop's Spotify app, the bridge
+// streams it and SpotifyAudioStream plays it in the glasses; refreshNowPlaying() makes SpotifyController report
 // the new album art, so AlbumArtSpatializer turns it into the 3D spatial image right away.
 // With autoPlay off, it stops after finding the track and only fires onRecognized (AlbumThrowFlow
 // then plays it when the cover is thrown at the glasses).
@@ -85,6 +85,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private candidateKey = "";
   private candidateHits = 0;
   private playedKey = "";
+  private frames = 0;
+  private noFrameWait = 0;
+  private scans = 0;
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => {
@@ -101,6 +104,12 @@ export class AlbumRecognizer extends BaseScriptComponent {
       request.cameraId = CameraModule.CameraId.Default_Color;
       request.imageSmallerDimension = 512; // enough to read a cover; keeps the upload small
       this.cameraTexture = this.cameraModule.requestCamera(request);
+      // Scan only real frames. On Specs a Lens that also uses the internet gets no camera frames
+      // until the wearer allows it (permission prompt, or Extended Permissions in the Spectacles app).
+      (this.cameraTexture.control as CameraTextureProvider).onNewFrame.add(() => {
+        if (this.frames === 0) print(`${LOG_TAG} camera frames arriving`);
+        this.frames++;
+      });
     }
     this.scanning = true;
     this.sinceLastScan = this.scanIntervalSeconds; // scan on the next frame
@@ -128,6 +137,15 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
   private tick(): void {
     if (!this.scanning || this.busy || !this.cameraTexture) return;
+    if (this.frames === 0) {
+      this.noFrameWait += getDeltaTime();
+      if (this.noFrameWait >= 5) {
+        this.noFrameWait = 0;
+        print(`${LOG_TAG} no camera frames yet: on Specs, accept the camera permission or turn on Extended Permissions in the Spectacles app`);
+        this.status("Camera is off: allow camera access for this Lens");
+      }
+      return;
+    }
     this.sinceLastScan += getDeltaTime();
     if (this.sinceLastScan < this.scanIntervalSeconds) return;
     this.sinceLastScan = 0;
@@ -191,6 +209,9 @@ export class AlbumRecognizer extends BaseScriptComponent {
   }
 
   private async onScanResult(seen: Recognition | null): Promise<void> {
+    this.scans++;
+    if (seen) print(`${LOG_TAG} sees ${seen.track || seen.album} - ${seen.artist} (${seen.confidence.toFixed(2)})`);
+    else if (this.scans % 5 === 1) print(`${LOG_TAG} no album in view (scan ${this.scans})`);
     if (!seen || seen.confidence < this.minConfidence) {
       this.resetCandidate();
       return;
