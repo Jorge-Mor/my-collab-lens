@@ -57,5 +57,5 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 
 - **Plays the wrong song (whatever was already on):** the album never loaded. Look for the `[CameraCover]` lines above.
 - **Card never appears:** no recognition yet. Check the AlbumRecognizer lines.
-- **No sound in the glasses:** Spotify on the Mac isn't playing into BlackHole 2ch, or ffmpeg isn't installed (the bridge logs \"sound in the glasses is off\").
+- **No sound in the glasses:** Spotify on the Mac isn't playing into BlackHole 2ch, or ffmpeg isn't installed (the bridge logs "sound in the glasses is off").
 - **Bridge unreachable:** the tunnel dropped. `tunnel.sh` reconnects on its own; free pinggy tunnels expire, so restart and update Base Url.
