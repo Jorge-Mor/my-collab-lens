@@ -2,16 +2,17 @@
  * The Flower Boy world, opening out of Jorge's Inside the Track cover: an add-on, his
  * scripts unchanged. It only takes over when the cover showing is Flower Boy.
  *
- * Opening    the cover is let go and grows toward its place in front of the wearer, as Jorge
- *            made it, but the square picture (and his portal window round it) is never seen.
- *            The world comes up in its place like a pop-up book, in three beats: first the
- *            sunflowers rise out of the floor, the nearest before the farthest; then Tyler,
- *            where the painted one stands; then the background, the painted sky and hills,
- *            opening as an orb with a soft glowing edge from behind him until it is all
- *            round the wearer.
- * Inside     Tyler turns round and keeps facing the wearer as they walk. Sunflowers sway
- *            and bend away from the wearer. Bees, a realistic 3D model with beating wings,
- *            fly round. The cover card is a small glowing orb of the world.
+ * Opening    the cover is let go and its pieces fly off ahead, as Jorge made it; his square
+ *            picture (and the portal window round it) is never seen. The world comes up as
+ *            a stage across the room, in three beats: first a patch of sunflowers rises
+ *            out of the floor, from its middle outward; then Tyler, standing in the middle
+ *            of it; then, after a pause, the background: the painted sky and hills, opening
+ *            behind him as a round backdrop with a soft glowing edge. None of it is round
+ *            the wearer: the room stays the room.
+ * Inside     Tyler turns round and keeps facing the wearer as they walk. Sunflowers sway,
+ *            and bend away from a wearer who walks in among them. The cover card is a
+ *            small glowing orb of the world. The world's own bees are kept but not shown:
+ *            they fly only when the sky is all round, which it no longer is.
  * Gathering  make a fist at arm's length: the world shrinks back into the fist as a cloud of
  *            the cover's pieces. Pull the fist to the eyes and the pieces fly into the glasses:
  *            the world is closed and the music stops. Open the hand on the way and the world
@@ -35,21 +36,28 @@ const HERO_UNIT = 100
 // The longest Jorge's picture takes to grow, in case his stage is missed.
 const GROW_MAX_S = 3.2
 
-// Where the painted Tyler stands in the cover, as a fraction of its width from the left.
-const PAINTED_CENTRE_X = 0.515
+// The world is a stage across the room, not a place all round the wearer: a patch of
+// sunflowers on the floor, Tyler in the middle of it, and the sky as a backdrop behind.
+const STAGE_AHEAD = 350 // cm from the wearer to its middle, where Tyler stands: far enough to see all of him
+const STAGE_ACROSS = 230 // the patch's half width
+const STAGE_DEEP = 150 // and its half depth
+const TYLER_ROOM = 40 // no sunflower is planted this near him
+// The sunflowers stand this tall beside their size all round the wearer: about to Tyler's
+// waist, as on the cover, so he is seen over them and they do not wall him off.
+const WAIST_HIGH = 0.55
+const BACKDROP = 0.6 // radians: how far the sky opens, round a point just above the way to the stage
+const BACKDROP_RISE = 0.08 // that point's height, for each cm ahead
 
 // The way in, in seconds from the moment the cover is let go. Three beats, like a pop-up
-// book: the sunflowers first, the nearest before the farthest; then Tyler; then the
-// background behind them all.
-const FLOWERS_AT_S = 0.3
-const FLOWERS_SPREAD_S = 1.2 // from the nearest sunflower starting up to the farthest
-const FLOWERS_NEAR = 90 // cm: the nearest any sunflower is planted
-const FLOWERS_FAR = 600 // sunflowers this far off, and further, start up last
+// book: the sunflowers first, from the middle of the patch outward; then Tyler; then,
+// after a pause, the background behind them.
+const FLOWERS_AT_S = 0.9 // the cover's pieces have flown off ahead by then
+const FLOWERS_SPREAD_S = 1.3 // from the middle sunflowers starting up to the outermost
 const FLOWER_RISE_S = 0.7
-const TYLER_AT_S = 1.9
+const TYLER_AT_S = 2.3
 const TYLER_RISE_S = 0.8
-const SKY_AT_S = 2.9
-const REVEAL_S = 2.2 // the background opening round the wearer
+const SKY_AT_S = 4.2
+const REVEAL_S = 1.6 // the backdrop opening
 const COLLAPSE_S = 0.8
 const GATHER_S = 0.7 // the world shrinking into the fist, and back out if the hand opens
 const INTO_GLASSES_S = 0.8
@@ -94,6 +102,8 @@ type Bee = {t: Transform; cx: number; cz: number; rx: number; rz: number; y: num
 type Wing = {t: Transform; side: number; phase: number; ghost: boolean}
 // Per cell, the direction of its middle in the sky's own space (x, y, z).
 type SkyHalf = {builder: MeshBuilder; cellDirs: Float32Array}
+/** A random spot on the patch: where; how far out from its middle, 0 to 1; how far back, 0 at the front edge to 1. */
+type Spot = () => {at: vec3; far: number; back: number}
 
 enum Phase {
   Off,
@@ -156,12 +166,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   dressJorgesBees: boolean = true
 
   @input
-  @hint("How many painted sunflowers fill the field")
+  @hint("How many painted sunflowers fill the patch")
   cardCount: number = 260
-
-  @input
-  @hint("Furthest a painted sunflower stands, in cm")
-  fieldFar: number = 2000
 
   @input
   @allowUndefined
@@ -559,16 +565,11 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.enter += dt
     const collapse = this.phase === Phase.Collapsing ? easeInOutCubic(clamp01(this.phaseTime / COLLAPSE_S)) : 0
     this.standing = (1 - collapse) * (1 - g)
-    // The background comes last, opening from straight ahead.
-    const sky = (Math.PI + 0.01) * easeInOutCubic(clamp01((this.enter - SKY_AT_S) / REVEAL_S))
-    if (this.phase === Phase.Growing) {
-      // Toward Jorge's picture, wherever it is: the picture itself unseen.
-      const to = this.picture().pos.sub(cam)
-      this.centre = this.skyT.getWorldRotation().invert().multiplyVec3(to.uniformScale(1 / Math.max(10, to.length)))
-      this.openAngle = sky
-    } else if (this.phase === Phase.Collapsing) {
+    // The background comes last: a round backdrop behind the stage.
+    const sky = BACKDROP * easeInOutCubic(clamp01((this.enter - SKY_AT_S) / REVEAL_S))
+    if (this.phase === Phase.Collapsing) {
       this.openAngle = this.collapseFrom * (1 - collapse)
-    } else if (this.phase === Phase.Open) {
+    } else if (this.phase === Phase.Growing || this.phase === Phase.Open) {
       this.openAngle = sky
     }
     if (this.phase !== Phase.Growing) this.revealTime += dt
@@ -581,16 +582,6 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.updateFlowers(cam, dt)
     this.updateCards(cam, dt)
     this.updateBees()
-  }
-
-  /** Jorge's picture (hidden) where his script has it: its middle, axes and height. */
-  private picture(): {pos: vec3; right: vec3; up: vec3; height: number} {
-    if (!this.jorgeHero) {
-      const ahead = this.head0.add(this.out.uniformScale(180))
-      return {pos: ahead, right: new vec3(-this.out.z, 0, this.out.x), up: vec3.up(), height: 100}
-    }
-    const t = this.jorgeHero.getTransform()
-    return {pos: t.getWorldPosition(), right: t.right, up: t.up, height: HERO_UNIT * t.getWorldScale().y}
   }
 
   /** Shows the sky out to `angle` round the orb's centre, with its glowing edge there. */
@@ -652,12 +643,6 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private updateTyler(cam: vec3, dt: number, gathered: number): void {
     if (!this.tyler) return
     const t = this.tyler.getTransform()
-    if (this.phase === Phase.Growing) {
-      // He will stand on the ground under where the painted Tyler stands in the (unseen) picture.
-      const pic = this.picture()
-      const under = pic.pos.add(pic.right.uniformScale((PAINTED_CENTRE_X - 0.5) * pic.height))
-      this.tylerTo = new vec3(under.x, this.ground, under.z)
-    }
     // He comes up after the sunflowers, life size, out of the floor: nothing of him before his beat.
     const up = popUp(clamp01((this.enter - TYLER_AT_S) / TYLER_RISE_S))
     this.tyler.enabled = up > 0 && gathered < 0.98 && this.phase !== Phase.Collapsing
@@ -959,6 +944,9 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.skyT.setWorldPosition(head)
     this.skyT.setWorldRotation(quat.lookAt(out, vec3.up()))
     this.skyT.setLocalScale(new vec3(this.radius, this.radius, this.radius))
+    // The backdrop's middle: just above the way to the stage.
+    const middle = new vec3(out.x, BACKDROP_RISE, out.z).normalize()
+    this.centre = this.skyT.getWorldRotation().invert().multiplyVec3(middle)
     this.shownAngle = -1
     this.gather = 0
     this.enter = 0
@@ -967,10 +955,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.said = false
     this.root.enabled = true
 
+    // The stage: Tyler in the middle of the patch.
+    const stage = head.add(out.uniformScale(STAGE_AHEAD))
+    this.tylerTo = new vec3(stage.x, this.ground, stage.z)
     if (this.tyler) {
-      // Where he stands if there is no growing picture to stand under (re-opened straight to Inside).
-      const ahead = head.add(out.uniformScale(this.insideTheTrack.portalDistance ?? 180))
-      this.tylerTo = new vec3(ahead.x, this.ground, ahead.z)
       // A model faces its +Z: away from the wearer first, as on the cover, then back at them.
       this.awayRot = quat.lookAt(out, vec3.up())
       this.facingRot = quat.lookAt(out.uniformScale(-1), vec3.up())
@@ -978,14 +966,19 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
 
     const rand = seeded(7)
-    // Tyler ends up where Jorge's picture stands, straight ahead.
-    const tylerAt = flat(head.add(out.uniformScale(this.insideTheTrack.portalDistance ?? 180)))
-    const clear = (p: vec3, room: number) =>
-      flat(p.sub(head)).length < 70 + room || // round the wearer
-      distToSegment(flat(p), flat(head), tylerAt) < 45 + room || // the way to Tyler
-      flat(p).distance(tylerAt) < 60 + room // round Tyler
-    this.plantFlowers(head, rand, clear)
-    this.plantCards(head, rand, clear)
+    const across = new vec3(-out.z, 0, out.x)
+    const spot: Spot = () => {
+      const a = rand() * 2 * Math.PI
+      const far = Math.sqrt(rand())
+      const along = Math.sin(a) * far
+      const at = this.tylerTo
+        .add(across.uniformScale(Math.cos(a) * far * STAGE_ACROSS))
+        .add(out.uniformScale(along * STAGE_DEEP))
+      return {at, far, back: (along + 1) / 2}
+    }
+    const clear = (p: vec3, room: number) => p.distance(this.tylerTo) < TYLER_ROOM + room // round Tyler
+    this.plantFlowers(head, rand, spot, clear)
+    this.plantCards(head, rand, spot, clear)
     this.releaseBees(head, rand)
     this.setPhase(Phase.Growing)
     this.updateWorld(0)
@@ -1031,8 +1024,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     print(`${LOG_TAG} World closed`)
   }
 
-  /** A few 3D sunflowers close round the wearer, turned toward them. */
-  private plantFlowers(head: vec3, rand: () => number, clear: (p: vec3, r: number) => boolean): void {
+  /** A few 3D sunflowers among the painted ones, turned toward the wearer. */
+  private plantFlowers(head: vec3, rand: () => number, spot: Spot, clear: (p: vec3, r: number) => boolean): void {
     if (!this.sunflower) return
     const box = meshBox(this.sunflower)
     if (box.height <= 0) {
@@ -1040,15 +1033,13 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       return
     }
     for (let tries = 0; this.flowers.length < this.sunflowerCount && tries < this.sunflowerCount * 8; tries++) {
-      const angle = rand() * 2 * Math.PI
-      const dist = 110 + rand() * 340
-      const at = head.add(new vec3(Math.sin(angle) * dist, 0, Math.cos(angle) * dist))
+      const {at, far} = spot()
       if (clear(at, 15)) continue
       const copy = this.root.copyWholeHierarchy(this.sunflower)
       copy.setParent(this.root)
       copy.enabled = false
       const t = copy.getTransform()
-      const h = this.sunflowerHeight * (0.8 + rand() * 0.45)
+      const h = this.sunflowerHeight * WAIST_HIGH * (0.8 + rand() * 0.45)
       const k = h / box.height
       const scale = this.sunflower.getTransform().getWorldScale().uniformScale(k)
       t.setWorldScale(scale)
@@ -1064,21 +1055,18 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         phase: rand() * 6.28,
         h,
         push: vec3.zero(),
-        at: startsUp(dist),
+        at: startsUp(far),
         scale,
       })
     }
   }
 
-  /** Hundreds of painted sunflowers in one mesh, denser near the wearer, out to fieldFar. */
-  private plantCards(head: vec3, rand: () => number, clear: (p: vec3, r: number) => boolean): void {
+  /** Hundreds of painted sunflowers in one mesh, all over the patch. */
+  private plantCards(head: vec3, rand: () => number, spot: Spot, clear: (p: vec3, r: number) => boolean): void {
     if (!this.cardMat) return
     const totalWeight = SPRITES.reduce((s, x) => s + x.weight, 0)
     for (let tries = 0; this.cards.length < this.cardCount && tries < this.cardCount * 6; tries++) {
-      const angle = rand() * 2 * Math.PI
-      // Denser near, sparser far.
-      const dist = 90 + Math.pow(rand(), 1.6) * (this.fieldFar - 90)
-      const at = new vec3(head.x + Math.sin(angle) * dist, this.ground, head.z + Math.cos(angle) * dist)
+      const {at, far, back} = spot()
       if (clear(at, 30)) continue
       let pick = rand() * totalWeight
       let s = SPRITES[0]
@@ -1089,8 +1077,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
           break
         }
       }
-      // Further away, a little taller, so the field rises toward the horizon as on the cover.
-      const h = (115 + rand() * 60) * s.scale * (1 + (dist / this.fieldFar) * 0.35)
+      // Further back, a little taller, so the patch rises away from the wearer as the field does on the cover.
+      const h = (115 + rand() * 60) * WAIST_HIGH * s.scale * (1 + back * 0.25)
       const flip = rand() < 0.5
       this.cards.push({
         base: at,
@@ -1102,7 +1090,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         vBottom: s.vBottom,
         phase: rand() * 6.28,
         push: vec3.zero(),
-        at: startsUp(dist),
+        at: startsUp(far),
       })
     }
     const b = new MeshBuilder([
@@ -1246,13 +1234,6 @@ function seeded(seed: number): () => number {
   }
 }
 
-function distToSegment(p: vec3, a: vec3, b: vec3): number {
-  const ab = b.sub(a)
-  const len2 = ab.dot(ab)
-  const t = len2 > 0 ? clamp01(p.sub(a).dot(ab) / len2) : 0
-  return p.distance(a.add(ab.uniformScale(t)))
-}
-
 function findByName(root: SceneObject, name: string): SceneObject | null {
   for (let i = 0; i < root.getChildrenCount(); i++) {
     const child = root.getChild(i)
@@ -1321,9 +1302,9 @@ function popUp(t: number): number {
   return 1 + (back + 1) * u * u * u + back * u * u
 }
 
-/** When a sunflower `dist` cm from the wearer starts to come up, in seconds into the way in. */
-function startsUp(dist: number): number {
-  return FLOWERS_AT_S + FLOWERS_SPREAD_S * clamp01((dist - FLOWERS_NEAR) / (FLOWERS_FAR - FLOWERS_NEAR))
+/** When a sunflower starts to come up, in seconds into the way in: `far` is how far out from the middle of the patch it is, 0 to 1. */
+function startsUp(far: number): number {
+  return FLOWERS_AT_S + FLOWERS_SPREAD_S * far
 }
 
 function fmt(v: vec3): string {
