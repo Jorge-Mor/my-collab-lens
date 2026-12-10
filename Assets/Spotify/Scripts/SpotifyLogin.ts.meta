@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/88f1b60d-3fe6-48b4-9933-f80c8cd036ab>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 08d4e43a-5165-48d5-a231-92fb1babb634
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 08d4e43a-5165-48d5-a231-92fb1babb634
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 16bbd081-58f5-4880-b0cf-7d05f160b597
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/16bbd081-58f5-4880-b0cf-7d05f160b597>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: dee2bc47-298d-4977-a84e-819a63b75b79
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    clientId: false
+    redirectUri: false
+    spotify: false
+    statusText: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      clientId: ""
+      redirectUri: "http://127.0.0.1:8888/callback"
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input AssignableType_1 spotify
+    - '// @input string clientId {"hint":"Client ID of the Spotify developer app (public, not a secret)."}'
+    - "// @input string redirectUri = \"http://127.0.0.1:8888/callback\" {\"hint\":\"Must be registered exactly in the Spotify app's Redirect URIs.\"}"
+    - '// @input Component.Text statusText {"hint":"Optional Text that shows the login link / status."}'

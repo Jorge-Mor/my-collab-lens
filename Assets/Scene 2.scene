@@ -124,6 +124,26 @@
   ScriptTypes:
     "":
       SpatialImage: !<reference.ScriptAsset> e436ba89-4c78-4f4d-bf1d-a2865c4cf8a0
+- !<ScriptComponent/3059d757-8437-4154-bc12-67ba573f2e56>
+  PrefabRemaps:
+    []
+  Name: SpotifyLogin
+  Enabled: true
+  ScriptAsset: !<reference> 08d4e43a-5165-48d5-a231-92fb1babb634
+  ScriptInputsDefault:
+    redirectUri: true
+    statusText: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      spotify: !<MappingBased.AssignableType_1> 7714fa48-e566-4261-a3df-61a45f3541da
+      clientId: fe1b569a687a42679ade2c87249c021c
+      redirectUri: "http://127.0.0.1:8888/callback"
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/4190eef7-57ee-4f12-b5f7-12e67f31827a>
   PrefabRemaps:
     []
@@ -607,6 +627,7 @@
   Components:
     - !<own> 7714fa48-e566-4261-a3df-61a45f3541da
     - !<own> 765a0c65-e1f8-4227-a0b7-3ea787152477
+    - !<own> 3059d757-8437-4154-bc12-67ba573f2e56
 - !<ScriptComponent/b3bb1313-0ec5-4d1f-b004-957aa54c482d>
   PrefabRemaps:
     []
