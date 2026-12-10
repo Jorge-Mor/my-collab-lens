@@ -25,7 +25,6 @@
     remoteServiceModule: true
     internetModule: true
     remoteMediaModule: true
-    imageTexture: true
     advancedSettings: true
     _frameOffset: true
     _depthScale: true
@@ -39,7 +38,7 @@
       remoteServiceModule: !<reference.RemoteServiceModule> d7c48e28-8882-4f34-a84f-6dd3b0921e97
       internetModule: !<reference.InternetModule> 2e3110cc-840c-4773-93dd-34bff0d2e911
       remoteMediaModule: !<reference.RemoteMediaModule> ab201da2-9b8f-406c-8aac-fb378b619ebb
-      imageTexture: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      imageTexture: !<reference.Texture> 5cae68f9-e2cf-42dd-9c0b-1bf567c008c7
       advancedSettings: false
       _frameHeight: 45
       _frameOffset: -200
