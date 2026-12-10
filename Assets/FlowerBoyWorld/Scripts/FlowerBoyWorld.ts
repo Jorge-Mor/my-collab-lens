@@ -3,15 +3,15 @@
  * scripts unchanged. It only takes over when the cover showing is Flower Boy.
  *
  * Opening    the cover is let go and grows toward its place in front of the wearer, as Jorge
- *            made it, but the square picture (and his portal window round it) is never seen:
- *            in its place is an orb of the album's world with a soft glowing edge, a little
- *            bigger than the picture would be, with the 3D Tyler standing exactly where the
- *            painted one stands in it. Once it has grown, the orb widens until it surrounds
- *            the wearer: painted sky and hills far away, a field of sunflowers in real space.
- * Inside     Tyler settles to life size on the ground, turns round, and keeps facing the
- *            wearer as they walk. Sunflowers sway and bend away from the wearer. Bees, a
- *            realistic 3D model with beating wings, fly round. The cover card is a small
- *            glowing orb of the world.
+ *            made it, but the square picture (and his portal window round it) is never seen.
+ *            The world comes up in its place like a pop-up book, in three beats: first the
+ *            sunflowers rise out of the floor, the nearest before the farthest; then Tyler,
+ *            where the painted one stands; then the background, the painted sky and hills,
+ *            opening as an orb with a soft glowing edge from behind him until it is all
+ *            round the wearer.
+ * Inside     Tyler turns round and keeps facing the wearer as they walk. Sunflowers sway
+ *            and bend away from the wearer. Bees, a realistic 3D model with beating wings,
+ *            fly round. The cover card is a small glowing orb of the world.
  * Gathering  make a fist at arm's length: the world shrinks back into the fist as a cloud of
  *            the cover's pieces. Pull the fist to the eyes and the pieces fly into the glasses:
  *            the world is closed and the music stops. Open the hand on the way and the world
@@ -32,22 +32,24 @@ const LON_STEPS = 48 // per half
 // Jorge's sizes (InsideTheTrackInteraction): his card is 14 cm, his picture 100 cm tall at scale 1.
 const CARD_SIZE = 14
 const HERO_UNIT = 100
-// The orb round the growing picture reaches this far past it (as a part of its height).
-const ORB_OVER_PICTURE = 0.62
 // The longest Jorge's picture takes to grow, in case his stage is missed.
 const GROW_MAX_S = 3.2
 
-// Where the painted Tyler stands in the cover, as fractions of its height from the top,
-// and of its width from the left.
-const PAINTED_CAP_TOP = 0.195
-const PAINTED_HIPS = 0.727
+// Where the painted Tyler stands in the cover, as a fraction of its width from the left.
 const PAINTED_CENTRE_X = 0.515
-// The 3D Tyler at scale 1: cap top and hips above his feet, in cm.
-const MODEL_CAP_TOP = 178
-const MODEL_HIPS = 97
 
-const REVEAL_S = 2.2 // the orb opening round the wearer
-const SETTLE_S = 1.6 // Tyler from painted size and place to life size on the ground
+// The way in, in seconds from the moment the cover is let go. Three beats, like a pop-up
+// book: the sunflowers first, the nearest before the farthest; then Tyler; then the
+// background behind them all.
+const FLOWERS_AT_S = 0.3
+const FLOWERS_SPREAD_S = 1.2 // from the nearest sunflower starting up to the farthest
+const FLOWERS_NEAR = 90 // cm: the nearest any sunflower is planted
+const FLOWERS_FAR = 600 // sunflowers this far off, and further, start up last
+const FLOWER_RISE_S = 0.7
+const TYLER_AT_S = 1.9
+const TYLER_RISE_S = 0.8
+const SKY_AT_S = 2.9
+const REVEAL_S = 2.2 // the background opening round the wearer
 const COLLAPSE_S = 0.8
 const GATHER_S = 0.7 // the world shrinking into the fist, and back out if the hand opens
 const INTO_GLASSES_S = 0.8
@@ -85,9 +87,9 @@ type Card = {
   vBottom: number
   phase: number
   push: vec3
-  ang: number // angle from straight ahead, seen from where the world opened
+  at: number // seconds into the way in at which it starts to come up
 }
-type Flower = {t: Transform; base: vec3; rot: quat; phase: number; h: number; push: vec3; ang: number; scale: vec3}
+type Flower = {t: Transform; base: vec3; rot: quat; phase: number; h: number; push: vec3; at: number; scale: vec3}
 type Bee = {t: Transform; cx: number; cz: number; rx: number; rz: number; y: number; speed: number; phase: number}
 type Wing = {t: Transform; side: number; phase: number; ghost: boolean}
 // Per cell, the direction of its middle in the sky's own space (x, y, z).
@@ -195,9 +197,10 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private phaseTime = 0
   private time = 0
   private frame = 0
-  private angle = 0 // how far the orb has opened, radians from its centre
+  private enter = 0 // seconds since the cover was let go: the way in runs on this
+  private standing = 1 // how far up the sunflowers may be: 1, less while the world closes or is gathered
+  private angle = 0 // how far the background has opened, radians from its centre
   private openAngle = 0 // how far it has opened, before any gathering
-  private openFrom = 0 // where the reveal started
   private collapseFrom = 0
   private gather = 0 // 0 the world is out, 1 it is all in the fist
   private centre = new vec3(0, 0, 1) // the orb's centre, as a direction in the sky's own space
@@ -206,9 +209,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private out = new vec3(0, 0, -1)
   private ground = 0
   private tylerBaseScale = vec3.one()
-  private tylerFrom = vec3.zero()
   private tylerTo = vec3.zero()
-  private tylerFromScale = 1
   private awayRot = quat.quatIdentity()
   private facingRot = quat.quatIdentity()
   private head: SceneObject | null = null
@@ -553,19 +554,20 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.gather = clamp01(this.gather + (gathering ? 1 : -1) * (dt / GATHER_S))
     const g = easeInOutCubic(this.gather)
 
+    this.enter += dt
+    const collapse = this.phase === Phase.Collapsing ? easeInOutCubic(clamp01(this.phaseTime / COLLAPSE_S)) : 0
+    this.standing = (1 - collapse) * (1 - g)
+    // The background comes last, opening from straight ahead.
+    const sky = (Math.PI + 0.01) * easeInOutCubic(clamp01((this.enter - SKY_AT_S) / REVEAL_S))
     if (this.phase === Phase.Growing) {
-      // Round Jorge's picture, as big as it has grown, wherever it is: the picture itself unseen.
-      const pic = this.picture()
-      const to = pic.pos.sub(cam)
-      const d = Math.max(10, to.length)
-      this.centre = this.skyT.getWorldRotation().invert().multiplyVec3(to.uniformScale(1 / d))
-      this.openAngle = Math.atan2(pic.height * ORB_OVER_PICTURE, d)
+      // Toward Jorge's picture, wherever it is: the picture itself unseen.
+      const to = this.picture().pos.sub(cam)
+      this.centre = this.skyT.getWorldRotation().invert().multiplyVec3(to.uniformScale(1 / Math.max(10, to.length)))
+      this.openAngle = sky
     } else if (this.phase === Phase.Collapsing) {
-      const k = easeInOutCubic(clamp01(this.phaseTime / COLLAPSE_S))
-      this.openAngle = this.collapseFrom * (1 - k)
-    } else {
-      const k = easeInOutCubic(clamp01(this.phaseTime / REVEAL_S))
-      if (this.phase === Phase.Open) this.openAngle = this.openFrom + (Math.PI + 0.01 - this.openFrom) * k
+      this.openAngle = this.collapseFrom * (1 - collapse)
+    } else if (this.phase === Phase.Open) {
+      this.openAngle = sky
     }
     if (this.phase !== Phase.Growing) this.revealTime += dt
     this.angle = this.openAngle * (1 - g)
@@ -637,36 +639,30 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     }
   }
 
-  /** 0 outside the orb, rising to 1 just inside its edge. */
-  private inside(ang: number): number {
-    return clamp01((this.angle - ang) / 0.18)
+  /**
+   * How far up a sunflower is, 0 to 1 and a little over as it springs up: it starts
+   * `at` seconds into the way in, and goes down again as the world closes.
+   */
+  private risen(at: number): number {
+    return popUp(clamp01((this.enter - at) / FLOWER_RISE_S)) * this.standing
   }
 
   private updateTyler(cam: vec3, dt: number, gathered: number): void {
     if (!this.tyler) return
     const t = this.tyler.getTransform()
-    this.tyler.enabled = gathered < 0.98 && this.phase !== Phase.Collapsing
+    if (this.phase === Phase.Growing) {
+      // He will stand on the ground under where the painted Tyler stands in the (unseen) picture.
+      const pic = this.picture()
+      const under = pic.pos.add(pic.right.uniformScale((PAINTED_CENTRE_X - 0.5) * pic.height))
+      this.tylerTo = new vec3(under.x, this.ground, under.z)
+    }
+    // He comes up after the sunflowers, life size, out of the floor: nothing of him before his beat.
+    const up = popUp(clamp01((this.enter - TYLER_AT_S) / TYLER_RISE_S))
+    this.tyler.enabled = up > 0 && gathered < 0.98 && this.phase !== Phase.Collapsing
     if (!this.tyler.enabled) return
 
-    let pos: vec3
-    let s: number
-    if (this.phase === Phase.Growing) {
-      // Exactly where the painted Tyler stands in the (unseen) picture, at its size.
-      const pic = this.picture()
-      s = ((PAINTED_HIPS - PAINTED_CAP_TOP) * pic.height) / (MODEL_CAP_TOP - MODEL_HIPS)
-      const capTop = pic.pos
-        .add(pic.up.uniformScale(pic.height * (0.5 - PAINTED_CAP_TOP)))
-        .add(pic.right.uniformScale((PAINTED_CENTRE_X - 0.5) * pic.height))
-      pos = capTop.sub(vec3.up().uniformScale(MODEL_CAP_TOP * s))
-      this.tylerFrom = pos
-      this.tylerFromScale = s
-      this.tylerTo = new vec3(pos.x, this.ground, pos.z)
-    } else {
-      // From there to life size on the ground.
-      const settle = easeInOutCubic(clamp01((this.revealTime - REVEAL_S * 0.3) / SETTLE_S))
-      s = this.tylerFromScale + (1 - this.tylerFromScale) * settle
-      pos = vec3.lerp(this.tylerFrom, this.tylerTo, settle)
-    }
+    let pos = this.tylerTo
+    let s = up
     // Gathered, he goes into the fist with the rest.
     if (gathered > 0) {
       pos = vec3.lerp(pos, this.cloudPos, gathered)
@@ -708,11 +704,11 @@ export class FlowerBoyWorld extends BaseScriptComponent {
 
   private updateFlowers(cam: vec3, dt: number): void {
     for (const f of this.flowers) {
-      const shown = this.inside(f.ang)
+      const shown = this.risen(f.at)
       const obj = f.t.getSceneObject()
       obj.enabled = shown > 0.01
       if (!obj.enabled) continue
-      f.t.setWorldScale(f.scale.uniformScale(Math.max(0.01, easeInOutCubic(shown))))
+      f.t.setWorldScale(f.scale.uniformScale(Math.max(0.01, shown)))
       const o = this.bend(f.base, f.h, f.phase, f.push, cam, dt)
       const len = o.length
       let rot = f.rot
@@ -733,7 +729,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       let to = flat(cam.sub(c.base))
       to = to.length > 0.01 ? to.normalize() : new vec3(0, 0, 1)
       // Turned to face the wearer, upright (round the vertical only).
-      const rise = easeInOutCubic(this.inside(c.ang))
+      const rise = this.risen(c.at)
       const right = new vec3(to.z, 0, -to.x).uniformScale(c.w * 0.5 * Math.max(0.001, rise))
       const o = this.bend(c.base, c.h, c.phase, c.push, cam, dt)
       const h = c.h * rise
@@ -834,7 +830,6 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private letOut(why: string): void {
     if (this.dust) this.dust.begin(DustPlace.Card, GATHER_S, 0.2)
     this.dustOutAt = this.time + GATHER_S + 0.2
-    this.openFrom = this.openAngle
     this.setPhase(Phase.Open)
     this.phaseTime = REVEAL_S // already open: the fist may gather again at once
     print(`${LOG_TAG} Let go before the eyes (${why}): the world opens again`)
@@ -964,16 +959,16 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.skyT.setLocalScale(new vec3(this.radius, this.radius, this.radius))
     this.shownAngle = -1
     this.gather = 0
+    this.enter = 0
+    this.standing = 1
     this.revealTime = 0
     this.said = false
     this.root.enabled = true
 
     if (this.tyler) {
-      // Where he stands if there is no growing picture to come out of (re-opened straight to Inside).
+      // Where he stands if there is no growing picture to stand under (re-opened straight to Inside).
       const ahead = head.add(out.uniformScale(this.insideTheTrack.portalDistance ?? 180))
-      this.tylerFrom = new vec3(ahead.x, this.ground, ahead.z)
-      this.tylerTo = this.tylerFrom
-      this.tylerFromScale = 1
+      this.tylerTo = new vec3(ahead.x, this.ground, ahead.z)
       // A model faces its +Z: away from the wearer first, as on the cover, then back at them.
       this.awayRot = quat.lookAt(out, vec3.up())
       this.facingRot = quat.lookAt(out.uniformScale(-1), vec3.up())
@@ -998,12 +993,11 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     )
   }
 
-  /** The picture has grown: the orb widens until it is all round the wearer. */
+  /** The picture has grown and stands where it will: from here the way in no longer follows it. */
   private startReveal(): void {
-    this.openFrom = this.openAngle
     this.revealTime = 0
     this.setPhase(Phase.Open)
-    print(`${LOG_TAG} World widening round the wearer; Tyler from ${fmt(this.tylerFrom)} x${this.tylerFromScale.toFixed(2)}`)
+    print(`${LOG_TAG} Cover grown, ${this.enter.toFixed(1)} s into the way in; Tyler stands at ${fmt(this.tylerTo)}`)
   }
 
   private startCollapse(): void {
@@ -1068,7 +1062,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         phase: rand() * 6.28,
         h,
         push: vec3.zero(),
-        ang: flat(at.sub(head)).normalize().angleTo(this.out),
+        at: startsUp(dist),
         scale,
       })
     }
@@ -1106,7 +1100,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         vBottom: s.vBottom,
         phase: rand() * 6.28,
         push: vec3.zero(),
-        ang: flat(at.sub(head)).normalize().angleTo(this.out),
+        at: startsUp(dist),
       })
     }
     const b = new MeshBuilder([
@@ -1313,6 +1307,21 @@ function clamp01(x: number): number {
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+}
+
+/** 0 to 1 with a little spring past 1 near the end, as a pop-up settles. */
+function popUp(t: number): number {
+  if (t <= 0) {
+    return 0 // exactly: the sum below leaves a hair, and that hair would count as begun
+  }
+  const back = 1.3
+  const u = t - 1
+  return 1 + (back + 1) * u * u * u + back * u * u
+}
+
+/** When a sunflower `dist` cm from the wearer starts to come up, in seconds into the way in. */
+function startsUp(dist: number): number {
+  return FLOWERS_AT_S + FLOWERS_SPREAD_S * clamp01((dist - FLOWERS_NEAR) / (FLOWERS_FAR - FLOWERS_NEAR))
 }
 
 function fmt(v: vec3): string {
