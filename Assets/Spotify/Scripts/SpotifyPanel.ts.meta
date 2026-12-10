@@ -29,12 +29,8 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
-    aside: false
-    camera: false
-    client: false
-    distance: false
-    drop: false
-    pollSeconds: false
+    login: false
+    spotify: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -44,19 +40,11 @@
   Attachments:
     []
   DefaultScriptInputs:
-    - client: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
-      camera: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      pollSeconds: !<float> 3.000000
-      distance: !<float> 90.000000
-      drop: !<float> 10.000000
-      aside: !<float> 30.000000
+    - spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      login: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
   InputLines:
-    - // @input AssignableType_1 client
-    - // @input SceneObject camera
-    - '// @input float pollSeconds = 3 {"hint":"Seconds between checks of what is playing"}'
-    - '// @input float distance = 90 {"hint":"Where the panel opens: cm ahead of the wearer…"}'
-    - '// @input float drop = 10 {"hint":"…cm below their eyes…"}'
-    - '// @input float aside = 30 {"hint":"…and cm to their left"}'
+    - // @input AssignableType_1 spotify
+    - // @input AssignableType_2 login
