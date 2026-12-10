@@ -49,7 +49,7 @@
     {}
   ScriptInputs:
     "":
-      baseUrl: "https://wkzkv-213-214-42-42.free.pinggy.net"
+      baseUrl: "https://nfidm-2600-387-f-4417--9.free.pinggy.net"
       bridgeKey: b30fffd7cfd40fbd6f9e9309
   ScriptTypes:
     "":
@@ -153,14 +153,13 @@
   ScriptAsset: !<reference> 37976aca-6847-44c8-88d9-5edb6aadbbf2
   ScriptInputsDefault:
     openAIToken: true
-    googleToken: true
     enableLoggingLifecycle: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
       openAIToken: "[INSERT OPENAI TOKEN HERE]"
-      googleToken: "[INSERT GOOGLE TOKEN HERE]"
+      googleToken: 20b10f8d-4c8d-4b54-9507-3e01cb562a1a
       snapToken: e5b6ccda-3c88-482f-9c31-8a96b9454ad7
       enableLogging: true
       enableLoggingLifecycle: false
@@ -233,6 +232,35 @@
     []
   Components:
     - !<own> bce366b0-fb03-494c-831b-0269d10215e3
+- !<ScriptComponent/1face967-49c2-438c-bee5-133ff6c7c27d>
+  PrefabRemaps:
+    []
+  Name: AlbumRecognizer
+  Enabled: true
+  ScriptAsset: !<reference> 0ba4cf2a-6332-481b-b5a3-a9bb26c92142
+  ScriptInputsDefault:
+    bridge: true
+    statusText: true
+    autoStart: true
+    scanIntervalSeconds: true
+    confirmMatches: true
+    minConfidence: true
+    model: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      spotify: !<MappingBased.AssignableType_1> 7714fa48-e566-4261-a3df-61a45f3541da
+      bridge: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      statusText: !<reference.Text> 00000000-0000-0000-0000-000000000000
+      autoStart: true
+      scanIntervalSeconds: 2.500000
+      confirmMatches: !<float> 2.000000
+      minConfidence: 0.600000
+      model: gemini-2.5-flash
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/2724affc-c0e3-4f9e-a7e4-e7ba94489b90>
   PrefabRemaps:
     []
@@ -1175,6 +1203,7 @@
     - !<own> 7714fa48-e566-4261-a3df-61a45f3541da
     - !<own> 765a0c65-e1f8-4227-a0b7-3ea787152477
     - !<own> 3059d757-8437-4154-bc12-67ba573f2e56
+    - !<own> 1face967-49c2-438c-bee5-133ff6c7c27d
 - !<ScriptComponent/b3bb1313-0ec5-4d1f-b004-957aa54c482d>
   PrefabRemaps:
     []
