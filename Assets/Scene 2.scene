@@ -12,8 +12,8 @@
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
-  RenderOutput: !<reference> 00000000-0000-0000-0000-000000000000
-  RenderPreviewOutput: !<reference> 00000000-0000-0000-0000-000000000000
+  RenderOutput: !<reference> 923415f5-4245-4675-ade1-6d69d6d23e71
+  RenderPreviewOutput: !<reference> 923415f5-4245-4675-ade1-6d69d6d23e71
   RenderOverlayOutput: !<reference> 00000000-0000-0000-0000-000000000000
   PhysicsRootWorldSettings: !<reference> 00000000-0000-0000-0000-000000000000
   HiddenInCaptureLayers: 0
