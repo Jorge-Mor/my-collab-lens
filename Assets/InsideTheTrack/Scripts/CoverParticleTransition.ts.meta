@@ -31,6 +31,8 @@
   ScriptInputsHidden:
     duration: false
     flatImage: false
+    immersion: false
+    immersionDelay: false
     lift: false
     playOnStart: false
     spatializer: false
@@ -49,6 +51,8 @@
       vfx: !<reference.VFXComponent> 00000000-0000-0000-0000-000000000000
       lift: !<float> 12.000000
       duration: 1.600000
+      immersion: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      immersionDelay: !<float> 1.000000
       playOnStart: false
   ScriptTypes:
     - SpatialImage: !<reference.ScriptAsset> 00000000-0000-0000-0000-000000000000
@@ -59,4 +63,6 @@
     - '// @input Component.VFXComponent vfx {"hint":"The CoverToDepthParticles VFX"}'
     - '// @input float lift = 20 {"hint":"How far toward the viewer the brightest particles travel (cm)"}'
     - '// @input float duration = 1.6 {"hint":"Seconds until the last particle has faded"}'
+    - '// @input AssignableType_1 immersion {"hint":"Optional: brings the image in around the wearer after the particles"}'
+    - '// @input float immersionDelay = 1 {"hint":"Seconds after the burst starts before the image flies in"}'
     - '// @input bool playOnStart {"hint":"Fire once at Lens start, for testing without a spatialization"}'

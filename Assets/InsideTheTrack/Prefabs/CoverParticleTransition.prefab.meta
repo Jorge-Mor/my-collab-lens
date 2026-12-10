@@ -79,6 +79,8 @@
     flatImage: true
     lift: true
     duration: true
+    immersion: true
+    immersionDelay: true
     playOnStart: true
   ScriptTypesDefault:
     SpatialImage: true
@@ -89,6 +91,8 @@
       vfx: !<reference.VFXComponent> 8784dd00-2ee7-4575-7535-e046a7f3eccf
       lift: !<float> 12.000000
       duration: 1.600000
+      immersion: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      immersionDelay: !<float> 1.000000
       playOnStart: false
   ScriptTypes:
     "":

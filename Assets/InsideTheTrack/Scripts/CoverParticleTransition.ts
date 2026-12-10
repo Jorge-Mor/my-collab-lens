@@ -6,8 +6,10 @@
  *
  * Wiring: `spatializer` is the SpatialImage package's "Spatial Image" component, `flatImage` the
  * flat placeholder Image it swaps away from, `vfx` the CoverToDepthParticles VFX on a child object.
- * Call play() to fire it by hand.
+ * Call play() to fire it by hand. With `immersion` set, the image then flies in around the wearer.
  */
+import {SpatialImageImmersion} from "./SpatialImageImmersion"
+
 @component
 export class CoverParticleTransition extends BaseScriptComponent {
   @typename
@@ -36,10 +38,20 @@ export class CoverParticleTransition extends BaseScriptComponent {
   duration: number = 1.6
 
   @input
+  @allowUndefined
+  @hint("Optional: brings the image in around the wearer after the particles")
+  immersion: SpatialImageImmersion
+
+  @input
+  @hint("Seconds after the burst starts before the image flies in")
+  immersionDelay: number = 1.0
+
+  @input
   @hint("Fire once at Lens start, for testing without a spatialization")
   playOnStart: boolean = false
 
   private hideEvent: DelayedCallbackEvent
+  private enterEvent: DelayedCallbackEvent
 
   onAwake(): void {
     // Each instance gets its own copy so properties set here never leak into another one.
@@ -48,6 +60,12 @@ export class CoverParticleTransition extends BaseScriptComponent {
     this.hideEvent = this.createEvent("DelayedCallbackEvent")
     this.hideEvent.bind(() => {
       this.vfx.getSceneObject().enabled = false
+    })
+    this.enterEvent = this.createEvent("DelayedCallbackEvent")
+    this.enterEvent.bind(() => {
+      if (this.immersion) {
+        this.immersion.enter()
+      }
     })
     this.createEvent("OnStartEvent").bind(() => this.onStart())
   }
@@ -94,6 +112,9 @@ export class CoverParticleTransition extends BaseScriptComponent {
     this.vfx.getSceneObject().enabled = true
     this.vfx.restart()
     this.hideEvent.reset(this.duration + 0.2)
+    if (this.immersion) {
+      this.enterEvent.reset(this.immersionDelay)
+    }
     print(`[CoverParticles] Burst over a ${size.x.toFixed(1)} x ${size.y.toFixed(1)} cm cover`)
   }
 }

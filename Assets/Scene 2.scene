@@ -915,6 +915,8 @@
   ScriptAsset: !<reference> 1352c1f2-25e1-47cc-8e93-9b75a1f52119
   ScriptInputsDefault:
     duration: true
+    immersion: true
+    immersionDelay: true
     playOnStart: true
   ScriptTypesDefault:
     SpatialImage: true
@@ -925,6 +927,8 @@
       vfx: !<reference.VFXComponent> 67f8bee4-aa3d-4e26-9292-50ad9705cad7
       lift: !<float> 20.000000
       duration: 1.600000
+      immersion: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      immersionDelay: !<float> 1.000000
       playOnStart: false
   ScriptTypes:
     "":
