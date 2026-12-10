@@ -447,9 +447,8 @@
     autoStart: true
     scanIntervalSeconds: true
     confirmMatches: true
-    minConfidence: true
     cropToCentre: true
-    model: true
+    fallbackModel: true
     autoPlay: true
   ScriptTypesDefault:
     {}
@@ -461,11 +460,10 @@
       autoStart: true
       scanIntervalSeconds: 2.500000
       confirmMatches: !<float> 2.000000
-      minConfidence: 0.600000
-      instantConfidence: !<float> 2.000000
       imageSize: !<float> 756.000000
       cropToCentre: 0.600000
-      model: gemini-2.5-flash
+      model: gemini-3.6-flash
+      fallbackModel: gemini-2.5-flash
       autoPlay: true
   ScriptTypes:
     "":

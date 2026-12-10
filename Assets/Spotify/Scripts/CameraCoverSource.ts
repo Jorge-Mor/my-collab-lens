@@ -270,8 +270,11 @@ export class CameraCoverSource extends StandInCover {
     }
     // The scanner keeps looking and may name the same cover again, by album or by song: loading
     // it again would restart it, with a burst of sound before the pause.
-    if (track.uri === this.loadedUri) return
-    if (this.resting && this.track && sameAlbum(track, this.track)) return
+    if (track.uri === this.loadedUri || (this.resting && this.track && sameAlbum(track, this.track))) {
+      // The recognizer said "Finding it on Spotify..."; the card it found is already up (or on its way).
+      if (this.resting && this.deck && this.deck.enabled) reportFlow(FlowStep.Card, "Card ready: pinch it and pull it out", "good")
+      return
+    }
     if (this.loading) {
       print(`${LOG_TAG} Saw ${track.name}, but an album is loading; ignoring it`)
       this.recognizer.forgetLastMatch() // so it can be confirmed again once this one is up
