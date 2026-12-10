@@ -75,10 +75,25 @@ const DRAW_S = 2.5
 /** A hand lost for longer than this cancels the gesture. */
 const LOST_S = 0.4
 
-enum Pose {
+export enum Pose {
   Unknown,
   Open,
   Closed,
+}
+
+/**
+ * The middle, ring and little fingers of a tracked hand: each tip's distance from the
+ * wrist as a part of the wrist-to-middle-knuckle length, and what that makes the hand.
+ */
+export function readFingers(hand: TrackedHand): {m: number; r: number; p: number; pose: Pose} {
+  const wrist = hand.wrist.position
+  const size = Math.max(1, hand.middleKnuckle.position.distance(wrist))
+  const m = hand.middleTip.position.distance(wrist) / size
+  const r = hand.ringTip.position.distance(wrist) / size
+  const p = hand.pinkyTip.position.distance(wrist) / size
+  const pose =
+    Math.max(m, r, p) < CLOSED_BELOW ? Pose.Closed : (m + r + p) / 3 > OPEN_ABOVE ? Pose.Open : Pose.Unknown
+  return {m, r, p, pose}
 }
 
 /** One hand, as this frame shows it. */
@@ -109,14 +124,8 @@ class HandState {
       return null
     }
     const h = this.hand
-    const wrist = h.wrist.position
-    const size = Math.max(1, h.middleKnuckle.position.distance(wrist))
-    const m = h.middleTip.position.distance(wrist) / size
-    const r = h.ringTip.position.distance(wrist) / size
-    const p = h.pinkyTip.position.distance(wrist) / size
+    const {m, r, p, pose: raw} = readFingers(h)
     this.curl = `${m.toFixed(2)}/${r.toFixed(2)}/${p.toFixed(2)}`
-    const raw =
-      Math.max(m, r, p) < CLOSED_BELOW ? Pose.Closed : (m + r + p) / 3 > OPEN_ABOVE ? Pose.Open : Pose.Unknown
 
     // The palm centre as IK computes it, from joints already read this frame.
     this.palm = h.indexKnuckle.position.add(h.pinkyKnuckle.position).add(h.middleToWrist.position).uniformScale(1 / 3)

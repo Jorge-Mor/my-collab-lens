@@ -10,6 +10,8 @@
  *            music starts.
  * Inside     the room stays where it was dropped. A new track re-skins it. On the
  *            Flower Boy cover, its bees fly out of the picture and round the wearer.
+ *            Close a hand in the air and the nearest bee is caught in it; the others
+ *            follow it for as long as the hand stays closed (HandHold, CoverBees).
  * Closing    pinch the empty cover: everything flies back, and the music goes back
  *            to how it was.
  * Returning  a pinch that is lost, or let go where it began, sends the cloud home
@@ -49,6 +51,7 @@ import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
 import {CoverDust, DustFrame, DustPlace} from "./CoverDust"
 import {BeeFrame, CoverBees} from "./CoverBees"
 import {CoverParticleTransition} from "./CoverParticleTransition"
+import {HandHold} from "./HandHold"
 import {HandReach, Reach, ReachEnd} from "./HandReach"
 import {CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
@@ -172,6 +175,8 @@ const DEPTH_RETRIES = 4
 const HINT_READY = "Pinch the cover and pull it out"
 const HINT_CARRYING = "Open your fingers to let it out"
 const HINT_INSIDE = "Pinch here to put it back"
+const SAY_BEES = "Close your hand on a bee to catch it"
+const SAY_BEE_CAUGHT = "Move it slowly: the others follow"
 
 // Taking a song in from the world and letting it out again. The gestures themselves,
 // with their distances and times, are in HandReach.
@@ -329,6 +334,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   // Reaching past the card: null until a song source is wired.
   private source: SongSource | null = null
   private reach: HandReach | null = null
+  private hold: HandHold | null = null // a hand closed on thin air: it catches a bee
+  private beeCaught = false
   private reachHint: Text
   private away: CoverSpot | null = null // the cover out in the world whose pieces are out
   private song: {id: number; at: number; answer: SongAnswer | null; landed: boolean} | null = null
@@ -435,6 +442,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.source = this.standInCover
     this.source.activate()
     this.reach = new HandReach()
+    this.hold = new HandHold()
 
     this.placeDeck(true)
     this.hideHero()
@@ -825,8 +833,26 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
     if (this.bees) {
       const open = this.stage === Stage.Inside || (this.stage === Stage.Opening && this.stageTime >= BEES_AT_S)
-      this.bees.out = open && this.showsBeeCover
-      this.bees.update(dt, this.beeFrame())
+      const out = open && this.showsBeeCover
+      if (out && !this.bees.out) {
+        this.say(SAY_BEES, SAY_S * 2)
+      }
+      this.bees.out = out
+      // A bee is caught only once the room has opened and the bees are out in it.
+      const grip = this.hold ? this.hold.update(dt, this.stage === Stage.Inside && out) : null
+      this.bees.update(dt, this.beeFrame(grip))
+      if (this.bees.caught !== this.beeCaught) {
+        this.beeCaught = this.bees.caught
+        if (this.beeCaught && grip !== null) {
+          print(`${LOG_TAG} Bee caught at ${fmt(grip)}`)
+          this.say(SAY_BEE_CAUGHT)
+        } else {
+          print(`${LOG_TAG} Bee let go`)
+          if (this.sayText === SAY_BEE_CAUGHT) {
+            this.sayTime = 0 // the words were about carrying it
+          }
+        }
+      }
     }
   }
 
@@ -955,7 +981,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   /** The bees' picture is the cover in depth, wherever it is and however big it has grown. */
-  private beeFrame(): BeeFrame {
+  private beeFrame(grip: vec3 | null): BeeFrame {
     const height = HERO_UNIT * this.heroT.getWorldScale().y
     return {
       centre: this.roomPos,
@@ -964,9 +990,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       coverUp: this.heroT.up,
       coverWidth: (height * this.cover.getWidth()) / Math.max(1, this.cover.getHeight()),
       coverHeight: height,
+      eye: this.camT.getWorldPosition(),
       camRot: this.camT.getWorldRotation(),
       camRight: this.camT.right,
       camUp: this.camT.up,
+      grip,
     }
   }
 

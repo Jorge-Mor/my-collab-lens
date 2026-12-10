@@ -40,7 +40,7 @@
     tilesPerSide: false
     worldHeight: false
   ScriptTypesHidden:
-    SpatialImage: false
+    {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
   DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
   Tags:
