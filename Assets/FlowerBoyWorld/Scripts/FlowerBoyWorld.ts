@@ -4,7 +4,11 @@
  * When his room opens (stage Opening or Inside), a sphere with a 360-degree panorama of the
  * album's world grows around the wearer, and Tyler (a rigged, animated 3D model) stands in the
  * sunflowers in front of them with his back turned, as on the cover; after a moment he turns
- * round to face them. When the room closes, both go away.
+ * round to face them. A bee hovers at his face, as on the cover, and a field of 3D sunflowers
+ * sways around the wearer in front of the painted one. Once he has turned, Tyler keeps facing
+ * the wearer. Specs track the wearer's walking, so they can walk in among the sunflowers and up
+ * to Tyler; the painted sky moves with their head, so it always reads as far away. When the
+ * room closes, it all goes away.
  *
  * Panorama and model were made with Higgsfield (Art/FlowerBoyWorld has the full-size sources).
  */
@@ -61,6 +65,31 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   @hint("Seconds the turn takes")
   turnSeconds: number = 2.0
 
+  @input
+  @allowUndefined
+  @hint("A bee that hovers at Tyler's face. Not set: the child of this object named HandBee.")
+  bee: SceneObject
+
+  @input
+  @allowUndefined
+  @hint("One sunflower, copied into a field. Not set: the child of this object named Sunflower.")
+  sunflower: SceneObject
+
+  @input
+  @hint("How many sunflowers stand around the wearer")
+  sunflowerCount: number = 40
+
+  @input
+  @hint("Sunflower height, in cm (each varies a little)")
+  sunflowerHeight: number = 140
+
+  @input
+  @hint("Nearest and furthest a sunflower stands from the wearer, in cm")
+  fieldNear: number = 90
+
+  @input
+  fieldFar: number = 650
+
   private camT: Transform
   private sphere: SceneObject
   private sphereT: Transform
@@ -68,6 +97,8 @@ export class FlowerBoyWorld extends BaseScriptComponent {
   private time = 0
   private awayRot = quat.quatIdentity()
   private facingRot = quat.quatIdentity()
+  private head: SceneObject | null = null
+  private flowers: {t: Transform; rot: quat; phase: number}[] = []
 
   onAwake(): void {
     // Inputs a scene sync cleared, or that were never wired, are found here.
@@ -87,6 +118,11 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     this.sphereT = this.sphere.getTransform()
     this.sphere.enabled = false
     if (this.tyler) this.tyler.enabled = false
+    this.bee = this.bee ?? findByName(this.getSceneObject(), "HandBee")
+    this.sunflower = this.sunflower ?? findByName(this.getSceneObject(), "Sunflower")
+    if (this.bee) this.bee.enabled = false
+    if (this.sunflower) this.sunflower.enabled = false
+    if (this.tyler) this.head = findByName(this.tyler, "Head")
 
     this.createEvent("OnStartEvent").bind(() => {
       this.camT = WorldCameraFinderProvider.getInstance().getTransform()
@@ -105,14 +141,45 @@ export class FlowerBoyWorld extends BaseScriptComponent {
     else if (!open && this.shown) this.hide()
     if (!this.shown) return
 
-    this.time += getDeltaTime()
+    const dt = getDeltaTime()
+    this.time += dt
+    // The sky is far away: it stays centred on the head while the wearer walks.
+    this.sphereT.setWorldPosition(this.camT.getWorldPosition())
     const grow = easeInOutCubic(Math.min(1, this.time / Math.max(0.01, this.growSeconds)))
     const r = this.radius * Math.max(0.02, grow)
     this.sphereT.setLocalScale(new vec3(r, r, r))
 
     if (this.tyler) {
       const k = easeInOutCubic(clamp01((this.time - this.turnAfter) / Math.max(0.01, this.turnSeconds)))
-      this.tyler.getTransform().setWorldRotation(quat.slerp(this.awayRot, this.facingRot, k))
+      if (k >= 1) {
+        // Turned: from now on he keeps facing the wearer, wherever they walk.
+        const toWearer = flat(this.camT.getWorldPosition().sub(this.tyler.getTransform().getWorldPosition()))
+        if (toWearer.length > 1) {
+          const want = quat.lookAt(toWearer.normalize(), vec3.up())
+          this.facingRot = quat.slerp(this.facingRot, want, Math.min(1, dt * 2.5))
+        }
+      }
+      const rot = quat.slerp(this.awayRot, this.facingRot, k)
+      this.tyler.getTransform().setWorldRotation(rot)
+      if (this.bee && this.head) {
+        // Just in front of his face and a little to his right, bobbing, as on the cover.
+        const fwd = rot.multiplyVec3(vec3.forward())
+        const right = rot.multiplyVec3(vec3.right())
+        const bob = Math.sin(this.time * 2.1) * 1.2
+        const at = this.head
+          .getTransform()
+          .getWorldPosition()
+          .add(fwd.uniformScale(13))
+          .add(right.uniformScale(-5))
+          .add(new vec3(0, bob - 4, 0))
+        const bt = this.bee.getTransform()
+        bt.setWorldPosition(at)
+        bt.setWorldRotation(quat.lookAt(fwd.uniformScale(-1), vec3.up()))
+      }
+    }
+    for (const f of this.flowers) {
+      const sway = Math.sin(this.time * 0.9 + f.phase) * 0.05
+      f.t.setWorldRotation(f.rot.multiply(quat.angleAxis(sway, vec3.forward())))
     }
   }
 
@@ -136,14 +203,61 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       t.setWorldRotation(this.awayRot)
       this.tyler.enabled = true
     }
+    if (this.bee && this.head) this.bee.enabled = true
+    this.plantField(head, out)
     this.time = 0
     this.shown = true
     print(`${LOG_TAG} World open around ${fmt(head)}`)
   }
 
+  /**
+   * Copies the sunflower round the wearer on the ground, turned toward them, leaving the way
+   * to Tyler clear. Its height comes from the mesh's own bounds, so any model scale works.
+   */
+  private plantField(head: vec3, out: vec3): void {
+    if (!this.sunflower) return
+    const box = meshBox(this.sunflower)
+    const unit = box.height
+    if (unit <= 0) {
+      print(`${LOG_TAG} Sunflower has no mesh; no field`)
+      return
+    }
+    const ground = head.y - this.eyeHeight
+    const parent = this.getSceneObject()
+    let seed = 7
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    for (let i = 0; i < this.sunflowerCount; i++) {
+      const angle = rand() * 2 * Math.PI
+      // More flowers near than far, the way the cover's field reads.
+      const dist = this.fieldNear + Math.pow(rand(), 0.7) * (this.fieldFar - this.fieldNear)
+      const dir = quat.angleAxis(angle, vec3.up()).multiplyVec3(out)
+      if (dir.angleTo(out) < 0.35 && dist < this.tylerDistance + 60) continue // the way to Tyler
+      const copy = parent.copyWholeHierarchy(this.sunflower)
+      copy.enabled = true
+      const t = copy.getTransform()
+      const h = this.sunflowerHeight * (0.8 + rand() * 0.45)
+      // Scaling the copy's root scales the whole flower: from its template height to h.
+      t.setWorldScale(this.sunflower.getTransform().getWorldScale().uniformScale(h / unit))
+      const at = head.add(dir.uniformScale(dist))
+      // Models can have their origin mid-stem: lift each so its lowest point is on the ground.
+      t.setWorldPosition(new vec3(at.x, ground - box.bottom * (h / unit), at.z))
+      // Faces turned roughly toward the wearer, each a little off.
+      const rot = quat.lookAt(dir.uniformScale(-1), vec3.up()).multiply(quat.angleAxis((rand() - 0.5) * 0.8, vec3.up()))
+      t.setWorldRotation(rot)
+      this.flowers.push({t, rot, phase: rand() * 6.28})
+    }
+    print(`${LOG_TAG} Planted ${this.flowers.length} sunflowers`)
+  }
+
   private hide(): void {
     this.sphere.enabled = false
     if (this.tyler) this.tyler.enabled = false
+    if (this.bee) this.bee.enabled = false
+    for (const f of this.flowers) f.t.getSceneObject().destroy()
+    this.flowers = []
     this.shown = false
     print(`${LOG_TAG} World closed`)
   }
@@ -214,6 +328,24 @@ function findInsideTheTrack(): InsideTheTrackInteraction | null {
     if (found) return found
   }
   return null
+}
+
+/**
+ * Height and bottom (below the origin) of the first mesh under `root`, in world cm at its
+ * current scale.
+ */
+function meshBox(root: SceneObject): {height: number; bottom: number} {
+  const visual = root.getComponent("Component.RenderMeshVisual") as RenderMeshVisual
+  if (visual && visual.mesh) {
+    const m = visual.mesh
+    const sy = root.getTransform().getWorldScale().y
+    return {height: (m.aabbMax.y - m.aabbMin.y) * sy, bottom: m.aabbMin.y * sy}
+  }
+  for (let i = 0; i < root.getChildrenCount(); i++) {
+    const b = meshBox(root.getChild(i))
+    if (b.height > 0) return b
+  }
+  return {height: 0, bottom: 0}
 }
 
 function flat(v: vec3): vec3 {

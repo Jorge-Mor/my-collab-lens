@@ -1,6 +1,6 @@
 - !<AssetImportMetadata/4c9a12d6-3057-4400-873f-564d019975b6>
   ImportedAssetIds:
-    .hidden/Material_0: !<reference> 46033e4c-3715-4352-a4a2-5207c208e73a
+    .hidden/model: !<reference> cbc11de4-4b46-4656-b8d5-2333bf4418fc
     18a021f7329e143d: !<reference> d06d7981-0846-4c36-92ba-de28caf279da
     1cb73d99d6439ad6: !<reference> 4d31e440-f8c8-4ffa-af4d-11c8d841fa2e
     1ceb6d275e079fdd: !<reference> 0eb64b70-dc87-49ee-928b-8b2d04389fa0
@@ -25,13 +25,13 @@
     9c6ec7232b666fa6: !<reference> 36f3cb04-609c-476c-95c0-11d505a803e9
     9f3d2b8117ce9312: !<reference> e18a5bd8-0cb3-4565-b7c2-8b42b6841ebc
     Animations/Armature_Long_Breathe_and_Look_Around_baselayer: !<reference> 0020639e-6f3c-4d3c-9249-3b9c7fd32b00
-    Materials/Material_0: !<reference> 1dd7170e-731f-42df-80af-eecd6f086a20
-    Materials/Material_0|Material_0|GraphPassInfo: !<reference> 2b330725-927c-4856-89dc-ef65c069d2f0
-    Meshes/Mesh_0: !<reference> 3aad1f39-75d3-4346-a8c3-8b69b8e9a8db
+    Materials/model: !<reference> 86d8e6a8-f304-41cc-a7b8-5514283b0d76
+    Materials/model|model|GraphPassInfo: !<reference> f981b9ad-ea47-450e-8e9b-8fff87835184
+    Meshes/model: !<reference> 138dbd31-8236-4959-8a82-fd10d2fab18f
     Scene: !<reference> 5a50e263-5d2d-4fb0-9556-3e8871594512
-    Textures/Image_0: !<reference> 3be1e3da-0782-445f-9f19-9a902cf08002
-    Textures/Image_1: !<reference> 78096483-0f78-443e-92c3-9616c071473c
-    Textures/normal: !<reference> 1cd3c274-e6d3-41e5-b23e-f95ee66ceace
+    Textures/texture_diffuse: !<reference> a90878e1-ad64-44e4-bd5a-b8d9876dcfdc
+    Textures/texture_metallic-texture_roughness: !<reference> cdb909b0-cec6-49d7-b11c-b96690888b8c
+    Textures/texture_normal: !<reference> 4cc0641f-2fa5-47a3-bd6b-0c598a20c9c2
     aec16754760ec442: !<reference> 8d944a0b-124e-4aed-ac1b-a68db45b9e45
     b4210e7c00cb5e04: !<reference> f2c24bdf-610c-4c62-b4e0-6b0310d356a3
     b9723314bc5b1e22: !<reference> ea624835-0cba-498a-89e1-be80f60ffdca
