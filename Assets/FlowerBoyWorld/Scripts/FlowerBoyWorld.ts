@@ -758,7 +758,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
         const n = i * 6
         idx.push(n, n + 1, n + 3, n, n + 3, n + 2, n + 2, n + 3, n + 5, n + 2, n + 5, n + 4)
       }
-      b.eraseIndices(0, b.getIndicesCount())
+      if (b.getIndicesCount() > 0) b.eraseIndices(0, b.getIndicesCount())
       b.appendIndices(idx)
     }
     b.updateMesh()
