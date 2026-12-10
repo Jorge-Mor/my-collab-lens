@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/459583c2-745f-487b-a154-4187e519ac5f>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 99d3fee8-b8fd-48eb-80c5-e793249751f3
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 99d3fee8-b8fd-48eb-80c5-e793249751f3
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 9f950709-79af-45f6-a100-c6628d3dd8b7
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/9f950709-79af-45f6-a100-c6628d3dd8b7>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 2845eea6-088e-4bf9-badb-bf9e673201c7
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    audio: false
+    audioOutput: false
+    bridge: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - bridge: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      audioOutput: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      audio: !<reference.AudioComponent> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input AssignableType_1 bridge {"hint":"The SpotifyClient whose Base Url and Bridge Key point at the bridge"}'
+    - '// @input Asset.AudioTrackAsset audioOutput {"hint":"An Audio Output asset (Asset Browser > + > Audio Output)"}'
+    - '// @input Component.AudioComponent audio {"hint":"The AudioComponent that plays the Audio Output"}'

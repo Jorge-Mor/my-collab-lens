@@ -335,6 +335,122 @@ async function handle(req, res) {
   send(res, out.status, out.body);
 }
 
+// ---- Sound in the glasses: librespot -> PCM -> WebSocket /stream ----
+
+const SPEAKER_NAME = process.env.SPEAKER_NAME || "Specs";
+const LIBRESPOT_CACHE = path.join(HERE, ".librespot");
+const SAMPLE_RATE = 44100; // librespot's pipe output: 44.1 kHz, 16-bit, stereo
+const listeners = new Set(); // WebSocket sockets that said hello with the right key
+let librespot = null;
+let leftover = Buffer.alloc(0);
+
+function findLibrespot() {
+  const candidates = [process.env.LIBRESPOT_PATH, "/opt/homebrew/bin/librespot", "/usr/local/bin/librespot", path.join(process.env.HOME || "", ".cargo/bin/librespot")];
+  return candidates.find((p) => p && fs.existsSync(p)) || null;
+}
+
+function startLibrespot() {
+  if (librespot) return;
+  const bin = findLibrespot();
+  if (!bin) {
+    console.log("spotify-bridge: sound in the glasses is off (install librespot: brew install librespot)");
+    return;
+  }
+  const args = process.env.LIBRESPOT_ARGS
+    ? process.env.LIBRESPOT_ARGS.split(" ").filter(Boolean)
+    : ["--name", SPEAKER_NAME, "--device-type", "speaker", "--backend", "pipe", "--format", "S16", "--bitrate", "160", "--initial-volume", "100", "--cache", LIBRESPOT_CACHE, "--disable-audio-cache", "--enable-oauth"];
+  librespot = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+  console.log(`spotify-bridge: speaker "${SPEAKER_NAME}" starting (librespot)`);
+  librespot.stdout.on("data", onPcm);
+  // librespot's own messages, including its one-time sign-in link.
+  librespot.stderr.on("data", (d) => {
+    for (const line of d.toString().split("\n")) if (/error|warn|http|oauth|auth|connect|loading|<.*>/i.test(line)) console.log(`librespot: ${line.trim()}`);
+  });
+  librespot.on("exit", (code) => {
+    console.log(`spotify-bridge: librespot stopped (${code}); restarting in 5 s`);
+    librespot = null;
+    setTimeout(startLibrespot, 5000);
+  });
+}
+
+// Stereo 16-bit -> mono 16-bit, sent to every listener as one binary frame.
+function onPcm(chunk) {
+  const data = leftover.length ? Buffer.concat([leftover, chunk]) : chunk;
+  const frames = Math.floor(data.length / 4);
+  leftover = data.subarray(frames * 4);
+  if (!listeners.size || !frames) return;
+  const mono = Buffer.alloc(frames * 2);
+  for (let i = 0; i < frames; i++) mono.writeInt16LE((data.readInt16LE(i * 4) + data.readInt16LE(i * 4 + 2)) >> 1, i * 2);
+  for (const s of listeners) {
+    // A listener that can't keep up skips audio instead of piling up delay.
+    if (s.writableLength < 512 * 1024) wsSend(s, 2, mono);
+  }
+}
+
+// Play on the "Specs" speaker. Spotify lists it once librespot is signed in.
+async function playOnSpeaker() {
+  const r = await spotify("GET", "/me/player/devices");
+  const d = ((r.json && r.json.devices) || []).find((x) => x.name === SPEAKER_NAME);
+  if (!d) return console.log(`spotify-bridge: speaker "${SPEAKER_NAME}" isn't on the account yet (is librespot signed in?)`);
+  if (d.is_active) return;
+  const t = await spotify("PUT", "/me/player", { device_ids: [d.id], play: true });
+  console.log(`spotify-bridge: playback moved to "${SPEAKER_NAME}" (${t.status})`);
+}
+
+// Minimal WebSocket server (RFC 6455): binary/text out, hello/ping/close in.
+function wsSend(socket, opcode, payload) {
+  const len = payload.length;
+  const head = len < 126 ? Buffer.from([0x80 | opcode, len]) : len < 65536 ? Buffer.from([0x80 | opcode, 126, len >> 8, len & 255]) : Buffer.concat([Buffer.from([0x80 | opcode, 127]), (() => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(len)); return b; })()]);
+  socket.write(Buffer.concat([head, payload]));
+}
+
+function onStreamUpgrade(req, socket) {
+  const key = req.headers["sec-websocket-key"];
+  if (!key) return socket.destroy();
+  const accept = crypto.createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  socket.setNoDelay(true);
+  let buf = Buffer.alloc(0);
+  const drop = () => listeners.delete(socket);
+  socket.on("close", drop);
+  socket.on("error", drop);
+  socket.on("data", (d) => {
+    buf = Buffer.concat([buf, d]);
+    while (buf.length >= 2) {
+      const opcode = buf[0] & 15;
+      let len = buf[1] & 127;
+      let off = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+      const masked = buf[1] & 128;
+      if (buf.length < off + (masked ? 4 : 0) + len) return;
+      const mask = masked ? buf.subarray(off, off + 4) : null;
+      off += masked ? 4 : 0;
+      const payload = Buffer.from(buf.subarray(off, off + len));
+      if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+      buf = buf.subarray(off + len);
+      if (opcode === 8) { wsSend(socket, 8, Buffer.alloc(0)); return socket.end(); }
+      if (opcode === 9) wsSend(socket, 10, payload);
+      if (opcode === 1) {
+        // First message: {"type":"hello","key":"<bridge key>"}
+        let msg = {};
+        try { msg = JSON.parse(payload.toString("utf8")); } catch {}
+        if (msg.type === "hello" && msg.key === bridgeKey) {
+          listeners.add(socket);
+          wsSend(socket, 1, Buffer.from(JSON.stringify({ type: "format", sampleRate: SAMPLE_RATE, channels: 1, bits: 16 })));
+          console.log(`spotify-bridge: glasses listening (${listeners.size})`);
+          startLibrespot();
+          playOnSpeaker().catch((e) => console.log(`spotify-bridge: couldn't move playback: ${e.message}`));
+        } else if (!listeners.has(socket)) {
+          wsSend(socket, 1, Buffer.from(JSON.stringify({ type: "error", message: "Wrong bridge key" })));
+          wsSend(socket, 8, Buffer.alloc(0));
+          return socket.end();
+        }
+      }
+    }
+  });
+}
+
 http
   .createServer((req, res) =>
     handle(req, res).catch((e) => {
@@ -342,7 +458,12 @@ http
       if (!res.headersSent) send(res, 502, { ok: false, code: "bridge_error", message: e.message });
     }),
   )
+  .on("upgrade", (req, socket) => {
+    if (new URL(req.url, "http://x").pathname === "/stream") onStreamUpgrade(req, socket);
+    else socket.destroy();
+  })
   .listen(PORT, "127.0.0.1", () => {
+    startLibrespot();
     console.log(`spotify-bridge: listening on http://127.0.0.1:${PORT}`);
     console.log(`spotify-bridge: ${tokens && tokens.refresh_token ? `signed in as ${tokens.user || "?"}` : `sign in: http://127.0.0.1:${PORT}/login`}`);
     console.log(`spotify-bridge: bridge key ${bridgeKey}`);

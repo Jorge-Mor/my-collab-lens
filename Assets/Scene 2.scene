@@ -2,6 +2,7 @@
   PackagePath: ""
   objects:
     - !<own> e4d2d5d6-e22a-4a76-8efe-9fe05c78d4db
+    - !<own> ffb9c21d-c00f-4acf-990f-11b035069be7
     - !<own> b75db5b4-8a18-4968-b318-92c18319e8be
     - !<own> b30cec1b-03c5-4971-aed4-af10757ee48a
     - !<own> 02a1226b-ae3d-4f4c-b0be-79c6b7f6817a
@@ -200,6 +201,24 @@
     - !<own> 08002742-9465-4d43-b6be-74c0e3d18198
   Components:
     []
+- !<ScriptComponent/171b3ca1-1274-437f-bc7b-aec4ac37984e>
+  PrefabRemaps:
+    []
+  Name: SpotifyAudioStream
+  Enabled: true
+  ScriptAsset: !<reference> 99d3fee8-b8fd-48eb-80c5-e793249751f3
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      bridge: !<MappingBased.AssignableType_1> 03266ca5-d018-4eb3-a459-b14e254bca10
+      audioOutput: !<reference.AudioTrackAsset> 1b4c32d3-805c-4e8e-8160-8c718ca51770
+      audio: !<reference.AudioComponent> 3b727781-cae1-402c-95cf-edd60630a333
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/1d340e84-e66d-45f3-8c3a-9d0bfae8df05>
   PrefabRemaps:
     []
@@ -288,6 +307,23 @@
     InvertRotation: false
   SurfaceOptions: !<SurfaceOptions>
     EnhanceWithNativeAR: false
+- !<AudioComponent/3b727781-cae1-402c-95cf-edd60630a333>
+  PrefabRemaps:
+    []
+  Name: Audio
+  Enabled: true
+  AudioTrack: !<reference> 00000000-0000-0000-0000-000000000000
+  EnableAutoplayLoop: false
+  Volume: 1.000000
+  EnableMixToSnap: false
+  RecordVolume: 1.000000
+  EnableSpatialAudio: false
+  EnableDistanceEffect: false
+  CurveType: Logarithm
+  MinDistance: 0.000000
+  MaxDistance: 100.000000
+  EnableDirectivityEffect: false
+  EnablePositionEffect: false
 - !<SceneObject/408bc23e-2651-4440-a4c4-37faf6ed2753>
   PrefabRemaps:
     []
@@ -1595,3 +1631,19 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/ffb9c21d-c00f-4acf-990f-11b035069be7>
+  PrefabRemaps:
+    []
+  Name: SpotifyAudioStream
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 3b727781-cae1-402c-95cf-edd60630a333
+    - !<own> 171b3ca1-1274-437f-bc7b-aec4ac37984e
