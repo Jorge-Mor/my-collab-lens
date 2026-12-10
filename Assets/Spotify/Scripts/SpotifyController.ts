@@ -27,6 +27,8 @@ export class SpotifyController extends BaseScriptComponent {
   public onStatus: ((message: string) => void) | null = null;
 
   onAwake(): void {
+    // Scene syncs sometimes clear this input: fall back to any SpotifyClient in the scene.
+    if (!this.bridge) this.bridge = findSpotifyClient();
     this.createEvent("OnStartEvent").bind(() => {
       if (this.bridge) {
         this.status("Spotify: using laptop bridge");
@@ -142,4 +144,22 @@ export class SpotifyController extends BaseScriptComponent {
     print("[Spotify] " + message);
     if (this.onStatus) this.onStatus(message);
   }
+}
+
+// First SpotifyClient on a root object or its children, or undefined.
+function findSpotifyClient(): SpotifyClient {
+  const search = (o: SceneObject): SpotifyClient => {
+    const c = o.getComponent(SpotifyClient.getTypeName()) as SpotifyClient;
+    if (c) return c;
+    for (let i = 0; i < o.getChildrenCount(); i++) {
+      const found = search(o.getChild(i));
+      if (found) return found;
+    }
+    return undefined;
+  };
+  for (let i = 0; i < global.scene.getRootObjectsCount(); i++) {
+    const found = search(global.scene.getRootObject(i));
+    if (found) return found;
+  }
+  return undefined;
 }
