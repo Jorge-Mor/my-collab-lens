@@ -1,0 +1,498 @@
+SchemaVersion: 1
+Nodes:
+  ChildNodes:
+    Node0:
+      DependencyIndex: 0
+      LevelID: 2
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        DepthMap:
+          Variable: false
+        ExtraOutputs:
+          Variable: false
+        Group:
+          String: ""
+        PixelSize:
+          IOType: 1
+          Variable: [0.0, 0.0]
+        ScriptName:
+          String: baseTex
+        SortIndex:
+          Variable: 0
+        Texture:
+          ClassType2: TEXTURE_OBJECT_2D
+          IOType: 1
+        TextureSize:
+          IOType: 1
+          Variable: [0.0, 0.0]
+        Title:
+          String: Base Tex
+        Tooltip:
+          String: ""
+      PositionX: -700
+      PositionY: -100
+      TemplateID: nodes_inputs_parameters_texture2d_object
+      TemplateVersionMinor: 1
+      Title1: Texture 2D Object Parameter
+      Title2: Base Tex
+    Node1:
+      DependencyIndex: 1
+      LevelID: 1
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 0.5, 0.5, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: revealParams
+        SortIndex:
+          Variable: 1
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Reveal Params
+        Tooltip:
+          String: ""
+      PositionX: -700
+      PositionY: 60
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Reveal Params
+    Node4:
+      DependencyIndex: 2
+      LevelID: 5
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [12.0, 3.0, 0.08, 0.15]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: noiseParams
+        SortIndex:
+          Variable: 2
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Noise Params
+        Tooltip:
+          String: ""
+      PositionX: -700
+      PositionY: 200
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Noise Params
+    Node5:
+      DependencyIndex: 3
+      LevelID: 6
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.2, 0.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: edgeParams
+        SortIndex:
+          Variable: 3
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Edge Params
+        Tooltip:
+          String: ""
+      PositionX: -700
+      PositionY: 340
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Edge Params
+    Node6:
+      DependencyIndex: 4
+      LevelID: 7
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: tintColor
+        SortIndex:
+          Variable: 4
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Tint Color
+        Tooltip:
+          String: ""
+      PositionX: -700
+      PositionY: 480
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Tint Color
+    Node7:
+      DependencyIndex: 5
+      LevelID: 8
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Channels:
+          ItemIndex: 1
+          ItemList: "xyzw : rgba : xyz : rgb : xy : x"
+        Default:
+          Variable: [0.0, 0.6, 1.0, 0.0]
+        EnableMax:
+          Variable: false
+        EnableMin:
+          Variable: false
+        Group:
+          String: ""
+        Max:
+          Variable: 1.0
+        Min:
+          Variable: 0.0
+        Output:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ScriptName:
+          String: modeParams
+        SortIndex:
+          Variable: 5
+        Step:
+          Variable: 0.009999999776482582
+        Title:
+          String: Mode Params
+        Tooltip:
+          String: ""
+      PositionX: -700
+      PositionY: 620
+      TemplateID: nodes_inputs_parameters_float
+      Title1: Float Parameter
+      Title2: Mode Params
+    Node2:
+      DependencyIndex: 6
+      LevelID: 0
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Code:
+          ClassType1: TEXT
+          String: |-
+            input_texture_2d baseTexture;
+            input_vec4 revealParams;
+            input_vec4 noiseParams;
+            input_vec4 edgeParams;
+            input_vec4 tintColor;
+            input_vec4 modeParams;
+            output_vec4 result;
+
+            // revealParams: x progress 0..1, y origin u, z origin v, w distance weight 0..1
+            // noiseParams:  x noise cells across u, y cells across v, z dissolve edge width, w ghost width
+            // edgeParams:   x organic boundary noise amount, y boundary softness, z seed, w 1 = leave top edge alone
+            // tintColor:    rgba multiplier
+            // modeParams:   x 1 = particle (round dot from uv1, no reveal), y grain amount, z ghost brightness, w ghost paleness (0 = original colours)
+
+            float hash2(vec2 p)
+            {
+            	return system.getRandomFloat(p + vec2(113.0, 271.0));
+            }
+
+            float vnoise(vec2 p)
+            {
+            	vec2 i = floor(p);
+            	vec2 f = fract(p);
+            	f = f * f * (3.0 - 2.0 * f);
+            	float a = hash2(i);
+            	float b = hash2(i + vec2(1.0, 0.0));
+            	float c = hash2(i + vec2(0.0, 1.0));
+            	float d = hash2(i + vec2(1.0, 1.0));
+            	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+            }
+
+            float fbm(vec2 p)
+            {
+            	float v = 0.0;
+            	float a = 0.5;
+            	for (int k = 0; k < 4; k++) {
+            		v += a * vnoise(p);
+            		p = p * 2.03 + vec2(17.1, 9.3);
+            		a *= 0.5;
+            	}
+            	return v / 0.9375;
+            }
+
+            void main()
+            {
+            	vec2 uv = system.getSurfaceUVCoord0();
+            	vec4 tex = baseTexture.sample(uv);
+
+            	if (modeParams.x > 1.5) {
+            		// individually placed flower: its own reveal threshold rides in uv1.x
+            		float thr = system.getSurfaceUVCoord1().x;
+            		float local = (revealParams.x - thr) / 0.12;
+            		vec2 c2 = max(noiseParams.xy, vec2(1.0));
+            		float nl = mix(vnoise(uv * c2), hash2(floor(uv * c2 * 6.0) + vec2(thr * 97.0, 1.0)), 0.4);
+            		float fa = smoothstep(nl * 0.55, nl * 0.55 + 0.3, local);
+            		float fs = smoothstep(0.55, 1.15, local);
+            		float flum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+            		vec3 fpale = mix(vec3(flum), vec3(1.0, 0.94, 0.92), 0.35);
+            		vec3 fcol = mix(mix(tex.rgb, fpale, modeParams.w) * modeParams.z, tex.rgb, fs);
+            		if (revealParams.x <= 0.0001) { fa = 0.0; }
+            		result = vec4(fcol * tintColor.rgb, tex.a * fa * tintColor.a);
+            		return;
+            	}
+            	if (modeParams.x > 0.5) {
+            		vec2 q = system.getSurfaceUVCoord1() * 2.0 - 1.0;
+            		float dotMask = 1.0 - smoothstep(0.55, 1.0, length(q));
+            		result = vec4(tex.rgb * tintColor.rgb, dotMask * tintColor.a);
+            		return;
+            	}
+
+            	float seed = edgeParams.z;
+            	vec2 cells = max(noiseParams.xy, vec2(1.0));
+
+            	// --- organic boundary (independent silhouette per layer) ---
+            	float bm = 1.0;
+            	if (edgeParams.x > 0.0) {
+            		vec2 q = abs(uv - 0.5) * 2.0;
+            		if (edgeParams.w > 0.5 && uv.y > 0.5) { q.y = 0.0; }
+            		float sq = pow(pow(q.x, 5.0) + pow(q.y, 5.0), 0.2);
+            		float bn = fbm(uv * cells * 0.35 + vec2(seed * 3.7, seed * 1.3)) - 0.5;
+            		float soft = max(edgeParams.y, 0.001);
+            		bm = 1.0 - smoothstep(1.0 - soft, 1.0, sq + bn * edgeParams.x);
+            	}
+
+            	// --- spatially propagating, flower-scale dissolve ---
+            	float progress = revealParams.x;
+            	float nBig = vnoise(uv * cells + vec2(seed * 11.0, seed * 5.0));
+            	float nFine = hash2(floor(uv * cells * 7.0) + vec2(seed * 31.0, 0.0));
+            	float n = mix(nBig, nFine, 0.18);
+            	vec2 dv = (uv - revealParams.yz) * cells / max(cells.x, cells.y);
+            	float d = clamp(length(dv) * 1.6, 0.0, 1.0);
+            	float th = mix(n, d, revealParams.w);
+
+            	float e = max(noiseParams.z, 0.001);
+            	float gw = max(noiseParams.w, 0.001);
+            	float p = progress * (1.0 + e + gw);
+            	float a = smoothstep(th, th + e, p);
+            	float solid = smoothstep(th + e, th + e + gw, p);
+
+            	// grainy pixel scatter while a region is forming
+            	float r = hash2(floor(uv * cells * 14.0) + vec2(seed * 7.0 + floor(system.getTimeElapsed() * 24.0), 3.0));
+            	float grain = modeParams.y;
+            	float aa = mix(a, step(r, a) * a + a * (1.0 - grain), grain);
+            	aa = mix(aa, 1.0, solid);
+            	if (progress <= 0.0001) { aa = 0.0; }
+
+            	// pale desaturated "ghost" before the original colours arrive
+            	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+            	vec3 pale = mix(vec3(lum), vec3(1.0, 0.96, 0.92), 0.35);
+            	vec3 ghost = mix(tex.rgb, pale, modeParams.w) * modeParams.z;
+            	vec3 col = mix(ghost, tex.rgb, solid);
+
+            	result = vec4(col * tintColor.rgb, tex.a * aa * bm * tintColor.a);
+            }
+        CustomCodeNodeAsset:
+          ClassType1: REFUID
+          String: ""
+        Description:
+          ClassType1: TEXT
+          String: ""
+        Examples:
+          ItemIndex: 0
+          ItemList: "Custom : Input/Output/Global Types : Extra Functions : Procedural Execution : Lighting Loop : System Built-In Values/Functions"
+        ID:
+          Variable: 0
+        Locked:
+          Variable: false
+        Stage:
+          ItemIndex: 1
+          ItemList: "Vertex : Pixel"
+        Title:
+          ClassType1: STRING
+          String: FlowerBoy Reveal
+        UseExternalFile:
+          Variable: false
+        baseTexture:
+          ClassType2: TEXTURE_OBJECT_2D
+          Connection0:
+            NodeLevelID: 2
+            PortID: Texture
+        revealParams:
+          Connection0:
+            NodeLevelID: 1
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        noiseParams:
+          Connection0:
+            NodeLevelID: 5
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        edgeParams:
+          Connection0:
+            NodeLevelID: 6
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        tintColor:
+          Connection0:
+            NodeLevelID: 7
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        modeParams:
+          Connection0:
+            NodeLevelID: 8
+            PortID: Output
+          Variable: [0.0, 0.0, 0.0, 0.0]
+        ngs_Height:
+          Variable: 400
+        ngs_Version:
+          String: 0.1.0
+        result:
+          IOType: 1
+          Variable: [0.0, 0.0, 0.0, 0.0]
+      PositionX: -300
+      PositionY: 200
+      TemplateID: node_util_custom
+      TemplateVersionMinor: 2
+      Title1: FlowerBoy Reveal
+    Node3:
+      CommentSizeX: 0
+      CommentSizeY: 0
+      DependencyIndex: 7
+      LevelID: 4
+      NodeCount: 0
+      NodeType: 1
+      Ports:
+        Depth:
+          Variable: 1.0
+        DepthMode:
+          ItemIndex: 0
+          ItemList: "Non-Linear - Normalized [0 to 1] : Linear - Normalized [-1 to 1] : View Space - Non-Normalized [-near to -far]"
+        DontFreezeSpec:
+          Variable: false
+        FinalColor:
+          ClassType1: COLOR
+          Connection0:
+            NodeLevelID: 0
+            PortID: result
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor1:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor2:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        FinalColor3:
+          ClassType1: COLOR
+          Variable: [1.0, 1.0, 1.0, 1.0]
+        GSplatPointSize:
+          Variable: 0.0
+        GSplatRotation:
+          Variable: [0.0, 0.0, 0.0, 1.0]
+        GSplatScale:
+          Variable: [0.0, 0.0, 0.0]
+        Motion Vector Pass:
+          ItemIndex: 0
+          ItemList: "Write Velocity and Depth : Discard Velocity but Write Depth : Discard Velocity and Depth"
+        Negative:
+          Variable: false
+        PrevWorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        RayDirection:
+          Variable: [0.0, 1.0, 0.0]
+        RayOrigin:
+          Variable: [0.0, 0.0, 0.0]
+        ShowPrevPos:
+          Variable: false
+        Targets:
+          ItemIndex: 0
+          ItemList: "1 : 2 : 3 : 4"
+        Type:
+          ItemIndex: 0
+          ItemList: "3D : Post Effect : Hair : Gaussian Splatting"
+        WorldNormal:
+          Variable: [0.0, 1.0, 0.0]
+        WorldPosition:
+          Variable: [0.0, 0.0, 0.0]
+        WorldTangent:
+          Variable: [0.0, 0.0, 1.0]
+        WriteDepth:
+          Variable: false
+      PositionX: 100
+      PositionY: 90
+      TemplateID: nodes_main_graph
+      Title1: Shader
+      Title2: 3D
+  IsSubGraph0: true
+  IsSubGraph1: true
+  IsSubGraph2: true
+  IsSubGraph3: true
+  LevelID: 0
+  NodeType: 3
+  PositionX: 0
+  PositionY: 0
+  TemplateID: nodes_main_subgraph
+  Title1: ""
+SystemID: dev.snap.shaders

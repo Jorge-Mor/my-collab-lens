@@ -1,0 +1,65 @@
+- !<AssetImportMetadata/5de9e09f-bbac-49f4-aa69-809ad7f62c22>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 392cb8b6-671d-42ad-a73c-6aa3622dcb86
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 392cb8b6-671d-42ad-a73c-6aa3622dcb86
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 223d9c2b-f5c1-4de4-aca8-1e286bd82297
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/223d9c2b-f5c1-4de4-aca8-1e286bd82297>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: a950147d-6b3d-4013-8d36-98c736bb8673
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    autoReplay: false
+    camera: false
+    debugTime: false
+    distance: false
+    heightBelowEye: false
+    holdSeconds: false
+    startDelay: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - camera: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      distance: !<float> 150.000000
+      heightBelowEye: !<float> 55.000000
+      startDelay: !<float> 1.000000
+      autoReplay: true
+      holdSeconds: !<float> 5.000000
+      debugTime: !<float> -1.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input SceneObject camera {"hint":"The Specs camera (Camera Object)"}'
+    - '// @input float distance = 150 {"hint":"Distance from the wearer to the front edge of the field (cm)"}'
+    - '// @input float heightBelowEye = 55 {"hint":"How far below eye level the field sits (cm)"}'
+    - '// @input float startDelay = 1 {"hint":"Seconds after launch before the reveal starts"}'
+    - '// @input bool autoReplay = true {"hint":"Replay the reveal automatically (for testing)"}'
+    - '// @input float holdSeconds = 5 {"hint":"Seconds the finished artwork stays before replaying"}'
+    - '// @input float debugTime = -1 {"hint":"Testing: freeze the reveal at this time in seconds (-1 = play normally)"}'
