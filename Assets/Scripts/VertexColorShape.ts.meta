@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/3b7a4821-2086-4745-a625-ef6d3b75da73>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> b26fd44b-0fd4-4bfa-a836-b98d6cf8ec08
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> b26fd44b-0fd4-4bfa-a836-b98d6cf8ec08
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> b0162378-cf66-4ccb-84a4-c9e75c5e010e
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/b0162378-cf66-4ccb-84a4-c9e75c5e010e>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 9d82c2ec-421c-4964-a312-46728fd49068
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    color: false
+    shape: false
+    sizeCm: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - shape: box
+      sizeCm: !<float> 15.000000
+      color: !<Vec4> {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input string shape = "box" {"hint":"Which primitive this object builds at runtime.", "widget":"combobox", "values":[{"label":"Box", "value":"box"}, {"label":"Disc", "value":"disc"}, {"label":"Sphere", "value":"sphere"}]}'
+    - '// @input float sizeCm = 15 {"hint":"Box edge length, or disc / sphere diameter, in cm."}'
+    - '// @input vec4 color = "{1, 1, 1, 1}" {"hint":"Base vertex colour; a baked directional shade is applied on top.", "widget":"color"}'

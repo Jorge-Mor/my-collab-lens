@@ -115,6 +115,11 @@ class MeshData {
 
   constructor(private readonly base: vec4) {}
 
+  /** Index the next added vertex will get. */
+  get vertexCount(): number {
+    return this.count
+  }
+
   /** Base colour scaled by a Lambert term against LIGHT_DIR (alpha untouched). */
   shade(n: Vec3Tuple): number[] {
     const k = AMBIENT + DIFFUSE * Math.max(0, dot(n, LIGHT_DIR))
@@ -159,7 +164,7 @@ function buildDisc(d: MeshData, diameter: number): void {
   const seg = DISC_SEGMENTS
 
   // Rim: bottom/top vertex pair per angle; the seam duplicates angle 0 at 2π.
-  const rimStart = d.addVertexCountMarker()
+  const rimStart = d.vertexCount
   for (let i = 0; i <= seg; i++) {
     const a = (i / seg) * Math.PI * 2
     const cx = Math.cos(a)
