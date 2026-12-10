@@ -732,13 +732,12 @@
   ScriptAsset: !<reference> 33c3078f-45f3-4c23-aee9-f18262aff65f
   ScriptInputsDefault:
     accessToken: true
-    bridge: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
       accessToken: ""
-      bridge: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      bridge: !<MappingBased.AssignableType_1> 03266ca5-d018-4eb3-a459-b14e254bca10
   ScriptTypes:
     "":
       {}
