@@ -14,6 +14,7 @@
     - !<own> 8e596d50-8324-4cdf-aaf2-edb702534ec6
     - !<own> cf27612d-d8cb-463d-a0db-d7d0dae8cb63
     - !<own> 61f6386a-a25b-45af-90b0-fb6eff732f1a
+    - !<own> c4c78f46-483d-4b26-a29b-b48b4f09c75c
   layers: !<Layers/8fdd0694-dde9-41cb-b24f-1fa92f449b90>
     userLayers:
       []
@@ -445,11 +446,11 @@
     bridge: true
     statusText: true
     autoStart: true
-    scanIntervalSeconds: true
     confirmMatches: true
     cropToCentre: true
     fallbackModel: true
     autoPlay: true
+    logTimings: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -465,6 +466,7 @@
       model: gemini-3.6-flash
       fallbackModel: gemini-2.5-flash
       autoPlay: true
+      logTimings: true
   ScriptTypes:
     "":
       {}
@@ -700,6 +702,24 @@
   ScriptTypes:
     "":
       SpatialImage: !<reference.ScriptAsset> e436ba89-4c78-4f4d-bf1d-a2865c4cf8a0
+- !<ScriptComponent/42e14886-fbae-49e2-ab9d-10919b0fbe44>
+  PrefabRemaps:
+    []
+  Name: RevealOnDrop
+  Enabled: true
+  ScriptAsset: !<reference> c42e36d6-0d7d-4f27-9c4f-d61b2da0a462
+  ScriptInputsDefault:
+    flowerBoyOnly: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      insideTheTrack: !<MappingBased.AssignableType_1> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
+      reveal: !<MappingBased.AssignableType_2> c5704770-6705-4e3e-a5a3-0c27e1e2be82
+      flowerBoyOnly: true
+  ScriptTypes:
+    "":
+      {}
 - !<RenderMeshVisual/454116e9-5c6e-4002-8c54-19e4e9258461>
   PrefabRemaps:
     []
@@ -1071,12 +1091,44 @@
   Enabled: true
   ScriptAsset: !<reference> f58280ea-1c8a-40d6-8cad-b820bf872644
   ScriptInputsDefault:
-    {}
+    insideTheTrack: true
+    material: true
+    skyLeft: true
+    skyRight: true
+    radius: true
+    tyler: true
+    eyeHeight: true
+    turnAfter: true
+    turnSeconds: true
+    beeCount: true
+    dressJorgesBees: true
+    cardCount: true
+    modelSunflowers: true
+    sunflower: true
+    sunflowerCount: true
+    sunflowerHeight: true
+    pushRadius: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
     "":
-      {}
+      insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      material: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      skyLeft: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      skyRight: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      radius: !<float> 1200.000000
+      tyler: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      eyeHeight: !<float> 160.000000
+      turnAfter: 2.500000
+      turnSeconds: !<float> 2.000000
+      beeCount: !<float> 9.000000
+      dressJorgesBees: true
+      cardCount: !<float> 260.000000
+      modelSunflowers: false
+      sunflower: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      sunflowerCount: !<float> 40.000000
+      sunflowerHeight: !<float> 140.000000
+      pushRadius: !<float> 80.000000
   ScriptTypes:
     "":
       {}
@@ -1103,7 +1155,7 @@
   PrefabRemaps:
     []
   Name: FlowerBoyWorld
-  Enabled: true
+  Enabled: false
   Layers: 1
   LocalTransform: !<TransformEntity>
     Position: {x: 0.000000, y: 0.000000, z: 0.000000}
@@ -1755,7 +1807,8 @@
     spotify: true
     spatialImage: true
     controls: true
-    worldHeight: true
+    portalHeight: true
+    portalDistance: true
     tilesPerSide: true
     beeSprites: true
     beeAlbum: true
@@ -1769,7 +1822,8 @@
       spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       spatialImage: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
       controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      worldHeight: !<float> 170.000000
+      portalHeight: !<float> 100.000000
+      portalDistance: !<float> 180.000000
       tilesPerSide: !<float> 20.000000
       beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       beeAlbum: Flower Boy
@@ -2428,6 +2482,49 @@
     []
   Components:
     []
+- !<SceneObject/c4c78f46-483d-4b26-a29b-b48b4f09c75c>
+  PrefabRemaps:
+    []
+  Name: FlowerBoySpatialReveal
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> c5704770-6705-4e3e-a5a3-0c27e1e2be82
+    - !<own> 42e14886-fbae-49e2-ab9d-10919b0fbe44
+- !<ScriptComponent/c5704770-6705-4e3e-a5a3-0c27e1e2be82>
+  PrefabRemaps:
+    []
+  Name: FlowerBoySpatialReveal
+  Enabled: true
+  ScriptAsset: !<reference> 392cb8b6-671d-42ad-a73c-6aa3622dcb86
+  ScriptInputsDefault:
+    distance: true
+    heightBelowEye: true
+    startDelay: true
+    holdSeconds: true
+    debugTime: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      camera: !<reference.SceneObject> 548f4c22-be7b-45ff-8c3c-0498a405e7c1
+      distance: !<float> 150.000000
+      heightBelowEye: !<float> 55.000000
+      autoPlay: false
+      startDelay: !<float> 1.000000
+      autoReplay: false
+      holdSeconds: !<float> 5.000000
+      debugTime: !<float> -1.000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/ca4c45e0-9056-4dc8-bfb7-1a13768913b0>
   PrefabRemaps:
     []
@@ -2607,7 +2704,7 @@
     standInInEditor: true
     loadIntoSpotify: true
     hideUntilFound: true
-    revealDelay: true
+    coverOnPhone: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -2631,6 +2728,7 @@
       insideTheTrack: !<MappingBased.AssignableType_3> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
       hideUntilFound: true
       revealDelay: 0.300000
+      coverOnPhone: 6.500000
   ScriptTypes:
     "":
       {}

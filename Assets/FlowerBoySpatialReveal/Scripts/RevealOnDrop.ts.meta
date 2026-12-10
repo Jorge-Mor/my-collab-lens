@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/d5f2a5a8-bee3-40da-bc96-8b1657ce6c62>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> c42e36d6-0d7d-4f27-9c4f-d61b2da0a462
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> c42e36d6-0d7d-4f27-9c4f-d61b2da0a462
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> fb227f5a-21aa-4ea5-8504-855c0c43405d
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/fb227f5a-21aa-4ea5-8504-855c0c43405d>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: c4b41784-ee56-49cf-b425-dcd9e013df49
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    flowerBoyOnly: false
+    insideTheTrack: false
+    reveal: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      reveal: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      flowerBoyOnly: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - "// @input AssignableType_1 insideTheTrack {\"hint\":\"Jorge's Inside the Track: its stage says when the card is dropped and closed\"}"
+    - "// @input AssignableType_2 reveal {\"hint\":\"Fynn's Flower Boy spatial reveal (autoPlay and autoReplay off)\"}"
+    - '// @input bool flowerBoyOnly = true {"hint":"Play only for the Flower Boy cover (the album the bees come from)"}'
