@@ -21,14 +21,16 @@ import {ElementContent} from "UIKit.lspkg/Scripts/Components/Content/ElementCont
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {createChildSceneObjectWithParentLayer} from "UIKit.lspkg/Scripts/Utility/SceneUtilities"
 import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
-import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {buttonRows, InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
 const LOG_TAG = "[Together]"
 
 // In the Spotify row's own cm (the row is scaled 0.55 under the cover).
 const PILL_WIDTH = 13
 const PILL_HEIGHT = 4.4
-const PILL_BELOW_ROW = 7 // the pill's middle, below the row's middle (2 cm clear of the buttons)
+// The pill's middle, below the row's middle. A grown button reaches 2.2 x 1.22 = 2.68 below the
+// row's middle and the pill 2.2 above its own: (10.5 - 2.2 - 2.68) x 0.55 = 3.1 cm clear (J7).
+const PILL_BELOW_ROW = 10.5
 const TEXT_SIZE = 34
 
 const WORDS_IDLE = "Together"
@@ -36,7 +38,7 @@ const WORDS_JOINING = "Joining\u2026"
 const WORDS_FAILED = "Couldn't join"
 const FAILED_S = 3
 const LEAVE_CONFIRM_S = 3
-const PINCH_GAP_S = 0.6 // one pinch can end twice (two interactors): pinches closer than this count once // a second pinch within this long leaves
+const PINCH_GAP_S = 0.6 // one pinch can end twice (two interactors): pinches closer than this count once
 const STUDIO_MONITOR = "STUDIO_CONNECTED_LENS_MONITOR" // Lens Studio's monitor joins every session in Preview
 const PRESENCE_S = 3 // "<name> is here" / "<name> left" stays this long on the cover's label
 
@@ -50,6 +52,7 @@ export class TogetherJoin extends BaseScriptComponent {
   private button: Button | null = null
   private content: ElementContent | null = null
   private joining = false
+  private cancelled = false // a join cancelled before the session existed: leave as soon as it does
   private failedFor = 0 // seconds left to show that the last join failed
   private shownWords = ""
   private lastPinchAt = -10
@@ -73,10 +76,12 @@ export class TogetherJoin extends BaseScriptComponent {
     session.onReady.add(() => {
       this.joining = false
       print(`${LOG_TAG} Session ready: ${session.getUsers().length} here, host: ${session.isHost()}`)
+      this.leaveIfCancelled()
     })
     session.onSessionResumed.add(() => {
       this.joining = false // a rejoin in the same Lens run resumes instead of firing onReady
       print(`${LOG_TAG} Session resumed: ${session.getUsers().length} here`)
+      this.leaveIfCancelled()
     })
     session.onSessionLeft.add((reason: string) => {
       this.joining = false
@@ -98,6 +103,7 @@ export class TogetherJoin extends BaseScriptComponent {
     this.rowT = this.host.getTransform()
     const pill = createChildSceneObjectWithParentLayer("TogetherPill", this.sceneObject)
     this.pill = pill
+    buttonRows.push(pill) // a pinch on or near it is the pill's, never a pull of the cover
     this.follow()
     const button = pill.createComponent(Button.getTypeName()) as Button
     button.setVariant({theme: "System3", shape: "Capsule", style: "Prism"})
@@ -126,13 +132,22 @@ export class TogetherJoin extends BaseScriptComponent {
     }
     if (this.joining) {
       this.joining = false
+      this.cancelled = true // early in a join there is no session to leave yet (M6)
       print(`${LOG_TAG} Join cancelled`)
       session.leaveSession()
       return
     }
+    this.cancelled = false
     this.joining = true
     print(`${LOG_TAG} Joining a session`)
     session.startMultiplayer()
+  }
+
+  private leaveIfCancelled(): void {
+    if (!this.cancelled) return
+    this.cancelled = false
+    print(`${LOG_TAG} Leaving: the join was cancelled`)
+    SessionController.getInstance().leaveSession()
   }
 
   /** The words follow the session every frame: a late or missed event never leaves them stale. */
@@ -158,7 +173,8 @@ export class TogetherJoin extends BaseScriptComponent {
   /** Under the Spotify row, as if its child; shown only while the cover is in Ready (not carried or open). */
   private follow(): void {
     if (!this.pill || !this.rowT) return
-    const ready = !this.track || this.track.stageName === "Ready"
+    // Not while the controls are hidden either (the cover rides a phone): it would hang under it (M7).
+    const ready = (!this.track || this.track.stageName === "Ready") && this.host.enabled
     if (this.pill.enabled !== ready) this.pill.enabled = ready
     if (!ready) return
     const t = this.pill.getTransform()

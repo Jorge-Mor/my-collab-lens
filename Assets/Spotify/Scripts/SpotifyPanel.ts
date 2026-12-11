@@ -1,9 +1,14 @@
 // World-space Spotify controls: Log in, Previous, Play, Pause, Next, and a status line.
 //
-// At rest they are a row of small glass dots, like "• • • • •". As a fingertip comes near
+// At rest they are a row of small glass dots, like "•  •  •  •  •". As a fingertip comes near
 // (or a hand's ray rests on one) the dots swell into round Specs buttons with icons, the one
 // under the finger a little more; the status line shows while the hand is near, and for a
 // few seconds after it changes. Lives on a scene-authored host object.
+//
+// Each button keeps its place as it swells: only its size changes, never its centre, so a
+// finger aimed at a dot lands on that button (a row that spread out under the finger sent
+// Pause presses to Play). Log in is not there while the laptop bridge plays, nor on a
+// Together guest (the host's Spotify plays for them).
 
 import {IK} from "InteractionKit.lspkg/IK";
 import { Button } from "UIKit.lspkg/Scripts/Components/Button/Button";
@@ -12,12 +17,12 @@ import { addContentToElement } from "UIKit.lspkg/Scripts/Components/Content/Elem
 import { createChildSceneObjectWithParentLayer } from "UIKit.lspkg/Scripts/Utility/SceneUtilities";
 import { SpotifyController } from "./SpotifyController";
 import { SpotifyLogin } from "./SpotifyLogin";
+import { isTogetherGuest } from "../../Together/Scripts/TogetherRole";
 
 // Sizes in cm.
 const ORB = 4.4; // a button, grown (the host is scaled 0.55 in the scene: 2.4 cm)
 const DOT = 0.28; // a dot at rest, as a part of ORB (0.7 cm, as placed)
 const GAP = 1.2; // between grown buttons
-const DOT_GAP = 0.8; // between dots at rest
 const ICON = 0.5; // the icon, as a part of the button
 const STATUS_ABOVE = 1.4; // the status line's middle, above the grown buttons' top
 
@@ -40,7 +45,8 @@ export class SpotifyPanel extends BaseScriptComponent {
   login: SpotifyLogin;
 
   private statusText: Text | null = null;
-  private buttons: { t: Transform; content: ElementContent }[] = [];
+  private buttons: { name: string; t: Transform; content: ElementContent }[] = [];
+  private loginShown: boolean | null = null;
   private hovered = 0;
   private grown = 0;
   private shownStatus = "";
@@ -92,7 +98,7 @@ export class SpotifyPanel extends BaseScriptComponent {
     this.lay(0, null);
   }
 
-  private addOrb(parent: SceneObject, orb: Orb): { t: Transform; content: ElementContent } {
+  private addOrb(parent: SceneObject, orb: Orb): { name: string; t: Transform; content: ElementContent } {
     const object = createChildSceneObjectWithParentLayer(orb.name, parent);
     const button = object.createComponent(Button.getTypeName()) as Button;
     button.setVariant({ theme: "System3", shape: "Round", style: "Prism" });
@@ -101,11 +107,14 @@ export class SpotifyPanel extends BaseScriptComponent {
     // Icons from the Specs iconography set (Icons package).
     const content = addContentToElement(object, { leadingIcon: orb.icon });
     content.leadingIconSize = ORB * ICON;
-    button.onTriggerUp.add(orb.tap);
+    button.onTriggerUp.add(() => {
+      print(`[SpotifyPanel] pressed ${orb.name}`); // which button a pinch really hit
+      orb.tap();
+    });
     // A ray resting on a dot grows the row as a fingertip near it does.
     button.interactable.onHoverEnter.add(() => this.hovered++);
     button.interactable.onHoverExit.add(() => (this.hovered = Math.max(0, this.hovered - 1)));
-    return { t: object.getTransform(), content };
+    return { name: orb.name, t: object.getTransform(), content };
   }
 
   private onUpdate(): void {
@@ -119,17 +128,30 @@ export class SpotifyPanel extends BaseScriptComponent {
       want = 1 - smoothstep(NEAR, FAR, finger.distance(this.sceneObject.getTransform().getWorldPosition()));
     }
     this.grown += (want - this.grown) * (1 - Math.exp(-GROW_RATE * dt));
+    this.showLogin(!this.spotify.bridge && !isTogetherGuest());
     this.lay(this.grown, finger);
     this.updateStatus();
   }
 
-  /** The dots in a row, each sized for how grown the row is and how near the finger is to it. */
+  /** Log in only while it can do something here: no bridge, and not a Together guest. */
+  private showLogin(shown: boolean): void {
+    if (shown === this.loginShown) return;
+    this.loginShown = shown;
+    for (const b of this.buttons) {
+      if (b.name === "LoginButton") b.t.getSceneObject().enabled = shown;
+    }
+  }
+
+  /**
+   * The dots in a row, each sized for how grown the row is and how near the finger is to it.
+   * Every button stays at its grown place, dot or not: a finger aimed at a dot hits that button.
+   */
   private lay(grown: number, finger: vec3 | null): void {
-    const n = this.buttons.length;
-    const restStep = ORB * DOT + DOT_GAP;
-    const step = restStep + (ORB + GAP - restStep) * grown;
+    const shown = this.buttons.filter((b) => b.t.getSceneObject().enabled);
+    const n = shown.length;
+    const step = ORB + GAP;
     for (let i = 0; i < n; i++) {
-      const b = this.buttons[i];
+      const b = shown[i];
       b.t.setLocalPosition(new vec3((i - (n - 1) / 2) * step, 0, 0));
       let s = DOT + (1 - DOT) * grown;
       if (finger && grown > 0.01) {

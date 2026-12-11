@@ -12,6 +12,10 @@
  *                    no carry and no music (the opener's open asked the host to play)
  *   a wearer closes  the state says closed; it closes everywhere (only the closer pauses)
  *   a late joiner    finds the state open and opens it, with no gesture
+ *   a world stands   a wearer who lets go then joins it where it stands; it does not move (M10)
+ *
+ * The opener's choice of world or room travels with the state, and a device whose cover is
+ * still loading waits up to ALBUM_WAIT_S for the opener's album before it opens (I1).
  *
  * Lives under SyncKit's EnableOnReady: solo, nothing here runs and Inside the Track's hooks stay null.
  */
@@ -22,13 +26,15 @@ import {StoragePropertySet} from "SyncKit.lspkg/Core/StoragePropertySet"
 import {NetworkIdOptions} from "SyncKit.lspkg/Core/NetworkIdTools"
 import {NetworkIdType} from "SyncKit.lspkg/Core/NetworkIdType"
 import {NetworkMessage} from "SyncKit.lspkg/Core/NetworkMessage"
-import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {InsideTheTrackInteraction, SharedOpen} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
 const LOG_TAG = "[Together]"
 export const WORLD_ID = "itt_world"
 const WORLD_REQUEST = "world"
 /** A guest's own open waits this long for the host to write it before other states may move it. */
 const OWN_WRITE_WAIT_S = 3
+/** A remote open waits this long for this device's cover to reach the opener's album. */
+const ALBUM_WAIT_S = 4
 
 type Triple = [number, number, number]
 type WorldState = {
@@ -40,6 +46,10 @@ type WorldState = {
   by: string
   byId: string
   album: string
+  /** The opener's choice: a whole world (true) or a room. Absent: this device's cover decides. */
+  world?: boolean
+  /** A close: the id of the open it closes. A close of an older open is stale and dropped (M1). */
+  of?: string
 }
 
 @component
@@ -57,6 +67,9 @@ export class TogetherWorld extends BaseScriptComponent {
   private count = 0
   private waitFor = "" // a guest's own state on its way through the host
   private waitUntil = 0
+  private albumWaitId = "" // the open whose album this device's cover is still loading
+  private albumWaitSince = 0
+  private joined: WorldState | null = null // a shared world this wearer stepped into: logged next frame
 
   onAwake(): void {
     if (!this.insideTheTrack) {
@@ -83,6 +96,10 @@ export class TogetherWorld extends BaseScriptComponent {
       return
     }
     if (!this.hooked) this.hook()
+    if (this.joined) {
+      this.logOpen(this.joined)
+      this.joined = null
+    }
     if (this.changed) {
       this.changed = false
       this.apply(this.read())
@@ -95,6 +112,7 @@ export class TogetherWorld extends BaseScriptComponent {
     if (!track) return
     track.onOpened = (drop, head, out) => this.openedHere(drop, head, out)
     track.onClosed = () => this.closedHere()
+    track.sharedOpen = () => this.sharedOpen()
     this.hooked = true
     this.shown = ""
     this.changed = true // a late joiner opens what is open
@@ -105,6 +123,7 @@ export class TogetherWorld extends BaseScriptComponent {
     if (track) {
       track.onOpened = null
       track.onClosed = null
+      track.sharedOpen = null
     }
     this.hooked = false
     this.shown = ""
@@ -123,7 +142,8 @@ export class TogetherWorld extends BaseScriptComponent {
       out: triple(frame.multiplyDirection(out)),
       by: session.getLocalUserName() || "",
       byId: session.getLocalConnectionId() || "",
-      album: this.insideTheTrack.albumName,
+      album: this.insideTheTrack.coverAlbum,
+      world: this.insideTheTrack.opensWorld,
     }
     this.shown = next.id
     this.logOpen(next)
@@ -134,6 +154,14 @@ export class TogetherWorld extends BaseScriptComponent {
   private closedHere(): void {
     const session = SessionController.getInstance()
     const last = this.read()
+    const of = this.shown
+    this.shown = ""
+    if (this.entity.doIOwnStore() && last && last.open && of && last.id !== of) {
+      // A newer open came while this wearer closed an older one: it stays, and opens here again.
+      print(`${LOG_TAG} stale close of ${of} dropped: ${last.by}'s world stays`)
+      this.changed = true
+      return
+    }
     const next: WorldState = {
       id: this.nextId(),
       open: false,
@@ -143,8 +171,8 @@ export class TogetherWorld extends BaseScriptComponent {
       by: session.getLocalUserName() || "",
       byId: session.getLocalConnectionId() || "",
       album: last ? last.album : "",
+      of,
     }
-    this.shown = ""
     print(`${LOG_TAG} world closed by ${next.by}`)
     this.publish(next)
   }
@@ -167,6 +195,11 @@ export class TogetherWorld extends BaseScriptComponent {
     const user = sender && sender !== session.getLocalConnectionId() ? session.getUserByConnectionId(sender) : null
     const next = message.data as WorldState
     if (!user || !isState(next)) return
+    const last = this.read()
+    if (!next.open && next.of && last && last.open && last.id !== next.of) {
+      print(`${LOG_TAG} stale close from ${user.displayName || "a guest"} dropped: ${last.by}'s world stays`)
+      return
+    }
     next.by = user.displayName || "a guest"
     next.byId = sender
     this.state.setPendingValue(JSON.stringify(next))
@@ -181,6 +214,7 @@ export class TogetherWorld extends BaseScriptComponent {
       if (state.id === this.waitFor || getTime() > this.waitUntil) {
         this.waitFor = ""
       } else {
+        this.changed = true // look again once the wait is over: the host may never write ours
         return // an older state than this wearer's own, which is on its way
       }
     }
@@ -208,14 +242,44 @@ export class TogetherWorld extends BaseScriptComponent {
       this.changed = true // busy (carrying, closing): try again next frame
       return
     }
-    const frame = colocated().getWorldTransform()
-    const drop = frame.multiplyPoint(vec(state.drop))
-    const head = frame.multiplyPoint(vec(state.head))
-    const out = frame.multiplyDirection(vec(state.out)).normalize()
-    if (track.openFromAfar(drop, head, out, state.by)) {
+    // The opener's album: a cover still loading here waits for it a moment (I1).
+    if (state.album && track.coverAlbum.toLowerCase() !== state.album.toLowerCase()) {
+      if (this.albumWaitId !== state.id) {
+        this.albumWaitId = state.id
+        this.albumWaitSince = getTime()
+      }
+      if (getTime() - this.albumWaitSince < ALBUM_WAIT_S) {
+        this.changed = true
+        return
+      }
+      print(`${LOG_TAG} cover still not ${state.album} here: opening ${state.by}'s anyway`)
+    }
+    const w = this.toWorld(state)
+    if (track.openFromAfar(w.drop, w.head, w.out, state.by, typeof state.world === "boolean" ? state.world : null)) {
       this.shown = state.id
       this.logOpen(state)
     }
+  }
+
+  /** ITT asks as this wearer lets go: the world open for everyone, if one stands and isn't shown here. */
+  private sharedOpen(): SharedOpen | null {
+    const state = this.read()
+    if (!state || !state.open || state.id === this.shown) return null
+    if (this.waitFor) return null // this wearer's own open is on its way
+    const w = this.toWorld(state)
+    this.shown = state.id
+    this.joined = state
+    print(`${LOG_TAG} joining ${state.by}'s open world instead of moving it`)
+    return {drop: w.drop, head: w.head, out: w.out, by: state.by, world: typeof state.world === "boolean" ? state.world : null}
+  }
+
+  /** The state's spot in this device's world space; `out` kept level (M9). */
+  private toWorld(state: WorldState): {drop: vec3; head: vec3; out: vec3} {
+    const frame = colocated().getWorldTransform()
+    const o = frame.multiplyDirection(vec(state.out))
+    let out = new vec3(o.x, 0, o.z)
+    out = out.length > 1e-3 ? out.normalize() : new vec3(0, 0, -1)
+    return {drop: frame.multiplyPoint(vec(state.drop)), head: frame.multiplyPoint(vec(state.head)), out}
   }
 
   /** The line both wearers' logs must agree on: the portal's middle, in the shared space. */

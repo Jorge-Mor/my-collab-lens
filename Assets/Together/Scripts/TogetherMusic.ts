@@ -43,6 +43,8 @@ const SHARE_AFTER_COMMAND_S = 1
  * start, before it joins). So when someone joins while the portal is open, the host plays again once, this long after.
  */
 const REPLAY_AFTER_JOIN_S = 5
+const CLAIM_EVERY_S = 2 // an unowned store is asked for at most this often (M4)
+const HOST_GONE_CHECK_S = 3
 
 type Request = {cmd: SpotifyCommand; uri: string}
 
@@ -68,6 +70,8 @@ export class TogetherMusic extends BaseScriptComponent {
   private roleLogIn = ROLE_LOG_S
   private pollsAtJoin = 0
   private askedBy = "" // host: who the command now going to the bridge is for (empty: this wearer)
+  private wantsPlay = false // host: the last play/pause a wearer asked for (the replay itself not counted)
+  private claimAt = -1e9
   private track: InsideTheTrackInteraction | null = null
 
   onAwake(): void {
@@ -89,6 +93,7 @@ export class TogetherMusic extends BaseScriptComponent {
     const session = SessionController.getInstance()
     session.onSessionLeft.add(() => this.toSolo())
     session.onUserJoinedSession.add((_s, user) => this.replayFor(user && user.displayName ? user.displayName : "someone"))
+    session.onUserLeftSession.add((_s, user) => this.watchHostLeave(user))
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
     this.createEvent("OnDestroyEvent").bind(() => this.toSolo())
   }
@@ -104,7 +109,11 @@ export class TogetherMusic extends BaseScriptComponent {
     if (!this.entity.isSetupFinished) return
     if (!this.entity.isStoreOwned()) {
       // The host left: take the music over (the server lets one of the remaining devices have it).
-      this.entity.tryClaimOwnership()
+      // At most every CLAIM_EVERY_S: the per-frame retry would otherwise ask every frame.
+      if (getTime() - this.claimAt >= CLAIM_EVERY_S) {
+        this.claimAt = getTime()
+        this.entity.tryClaimOwnership()
+      }
       return
     }
     this.become(this.entity.doIOwnStore() ? "host" : "guest")
@@ -182,12 +191,33 @@ export class TogetherMusic extends BaseScriptComponent {
     if (deck && !deck.enabled) deck.enabled = true
   }
 
-  /** Host: someone joined while the portal is open: play again once, as their launch may have paused it. */
+  /**
+   * The host left: the server should clear the store's owner, and a guest then takes it over. If
+   * it doesn't, say so: guests' asks would go nowhere (M4).
+   */
+  private watchHostLeave(user: ConnectedLensModule.UserInfo): void {
+    const owner = this.entity.ownerInfo
+    if (!user || !owner || owner.connectionId !== user.connectionId) return
+    const later = this.createEvent("DelayedCallbackEvent")
+    later.bind(() => {
+      const now = this.entity.ownerInfo
+      if (now && now.connectionId === user.connectionId) {
+        print(`${LOG_TAG} host left but still owns itt_music`)
+      }
+    })
+    later.reset(HOST_GONE_CHECK_S)
+  }
+
+  /**
+   * Host: someone joined while the portal is open: play again once, as their launch may have
+   * paused it. Only if the last wish was to play: a wearer's pause stays a pause (M5).
+   */
   private replayFor(name: string): void {
     const later = this.createEvent("DelayedCallbackEvent")
     later.bind(() => {
       const stage = this.track ? this.track.stageName : ""
       if (togetherRole() !== "host" || !this.spotify || (stage !== "Opening" && stage !== "Inside")) return
+      if (!this.wantsPlay) return
       this.askedBy = `${name} joining`
       this.spotify.play()
       this.askedBy = ""
@@ -210,6 +240,10 @@ export class TogetherMusic extends BaseScriptComponent {
   /** Host: a command is going to the bridge now. One line each, so "exactly one play" can be counted. */
   private onBridgeCommand(what: SpotifyCommand): void {
     const forWhom = this.askedBy || SessionController.getInstance().getLocalUserName() || "this wearer"
+    if (!forWhom.endsWith(" joining")) {
+      if (what === "play" || what === "playUri") this.wantsPlay = true
+      else if (what === "pause") this.wantsPlay = false
+    }
     this.askedBy = ""
     print(`${LOG_TAG} bridge: ${what} (for ${forWhom})`)
     this.shareIn = SHARE_AFTER_COMMAND_S

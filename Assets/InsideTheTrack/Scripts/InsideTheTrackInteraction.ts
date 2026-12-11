@@ -202,6 +202,9 @@ const AIR_CONE = 0.7 // cosine: within about 45 degrees of where the wearer look
 const AIR_HOLD_S = 0.25
 const AIR_OPEN_S = 0.12 // and open this long to count as letting go
 const AIR_COVER_SIZE = 6.5 // cm: the pieces start as a cover of this size, about a cover on a phone
+// A pinch this near a button row (the Spotify controls, the Together pill) is a missed press,
+// not a pull: the row may grow or move under the finger and leave it pointing at nothing.
+const NO_AIR_PAD = 4 // cm round what is drawn
 const AIR_ON_CARD = 0.75 // of the card's size: a pinch this near its middle takes the pieces from the card itself
 
 /** A cover's place: where the loose pieces lie as its picture. */
@@ -260,6 +263,15 @@ const LET_OUT_DROPPED: Record<ReachEnd, string> = {
   [ReachEnd.Lost]: "Keep your hand in view",
   [ReachEnd.Slow]: "Push it out in one move",
 }
+
+/**
+ * Button rows a pinch in the air must leave alone: a pinch on them, or near what they draw,
+ * is theirs. Inside the Track adds its Spotify controls; Together adds its pill.
+ */
+export const buttonRows: SceneObject[] = []
+
+/** Another wearer's open world, in this device's world space (Together). */
+export type SharedOpen = {drop: vec3; head: vec3; out: vec3; by: string; world: boolean | null}
 
 @component
 export class InsideTheTrackInteraction extends BaseScriptComponent {
@@ -470,7 +482,17 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   /** The album whose whole world opens with the portal now; "" if just the picture. */
   get worldAlbum(): string {
-    return this.inWorld ? this.albumName : ""
+    return this.inWorld ? this.coverAlbum : ""
+  }
+
+  /** The album the cover showing belongs to: the bundled picture is the bee album's. */
+  get coverAlbum(): string {
+    return this.bundled ? this.beeAlbum : this.album
+  }
+
+  /** Whether what is open, or opening, is a whole world rather than a room. */
+  get opensWorld(): boolean {
+    return this.inWorld
   }
 
   /** Where the eyes of the wearer who opened the portal were (this wearer's, or another's in Together). */
@@ -484,23 +506,34 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   public onOpened: ((drop: vec3, head: vec3, out: vec3) => void) | null = null
   /** This wearer closed the portal. */
   public onClosed: (() => void) | null = null
+  /**
+   * A world another wearer opened, still open for everyone; null if none. Asked when this wearer
+   * lets go to open: they join that world where it stands instead of moving it (M10).
+   */
+  public sharedOpen: (() => SharedOpen | null) | null = null
+  private closeWhenInside = "" // a close from afar that came while Opening: done once Inside
 
   /**
    * Another wearer opened the portal: it grows here at the same spot, as for them (no carry,
    * no music: their open asked for it). Only from Ready; false if this wearer is busy.
    */
-  openFromAfar(drop: vec3, head: vec3, out: vec3, by: string): boolean {
+  openFromAfar(drop: vec3, head: vec3, out: vec3, by: string, world: boolean | null = null): boolean {
     if (this.stage !== Stage.Ready) {
       print(`${LOG_TAG} Not opening for ${by}: ${this.stage}`)
       return false
     }
-    this.openAt(drop, head, out, by)
+    this.openAt(drop, head, out, by, world)
     return true
   }
 
   /** Another wearer closed the portal: it closes here too, without touching the music. */
   closeFromAfar(by: string): boolean {
-    if (this.stage !== Stage.Opening && this.stage !== Stage.Inside) {
+    if (this.stage === Stage.Opening) {
+      // Mid-opening the picture is still small: closing now would pop it to full size first.
+      this.closeWhenInside = by
+      return true
+    }
+    if (this.stage !== Stage.Inside) {
       return false
     }
     this.closeAs(by)
@@ -722,14 +755,27 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
   }
 
-  /** True if this hand's interactor is on an interactable other than the card (a button) as it pinches. */
+  /**
+   * True if this pinch is a button row's: the hand's interactor is on one of its buttons, or the
+   * pinch is within NO_AIR_PAD of what a row draws (a missed press). Other interactables (the
+   * bees) don't count: solo stays as it was.
+   */
   private pinchOnUi(hand: TrackedHand): boolean {
+    const rows = buttonRows.filter((row) => row && !isNull(row) && row.isEnabledInHierarchy)
+    if (rows.length === 0) return false
     const side = hand.handType === "left" ? InteractorInputType.LeftHand : InteractorInputType.RightHand
     for (const interactor of IK.InteractionManager.getInteractorsByType(side | InteractorInputType.Mouse)) {
       const target = interactor.currentInteractable
-      if (target && target !== this.cardInteractable) return true
+      if (target && target !== this.cardInteractable && underAny(target.getSceneObject(), rows)) return true
+      // Its ray passing just by a row: a press that missed, as the row grew under it.
+      const from = interactor.startPoint
+      const along = interactor.direction
+      // (Hands only: the editor's mouse ray rests wherever the cursor was left.)
+      const isHand = interactor.inputType !== InteractorInputType.Mouse
+      if (isHand && !target && from && along && rows.some((row) => rayNearDrawn(row, from, along, NO_AIR_PAD))) return true
     }
-    return false
+    const tip = tipsOf(hand)
+    return rows.some((row) => nearDrawn(row, tip, NO_AIR_PAD))
   }
 
   /** The cover's pieces leave it, from `from`, for the hand that pinched; first those nearest `pinched`. */
@@ -788,6 +834,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (out.length < 8) {
       out = flat(this.camT.back) // a camera looks down its local -Z
     }
+    // Together: a world is already open for everyone. This wearer's pieces burst from the hand,
+    // and they step into that world where it stands; it does not move for the others.
+    const shared = this.sharedOpen ? this.sharedOpen() : null
+    if (shared) {
+      this.openAt(shared.drop, shared.head, shared.out, shared.by, shared.world, drop)
+      return
+    }
     this.openAt(drop, head, out.normalize(), "")
   }
 
@@ -795,10 +848,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
    * The portal opens for a drop at `drop` by a wearer whose eyes were at `head`, looking
    * level along `out`. `by` empty: this wearer's own drop; otherwise another wearer's (Together).
    */
-  private openAt(drop: vec3, head: vec3, out: vec3, by: string): void {
+  private openAt(drop: vec3, head: vec3, out: vec3, by: string, world: boolean | null = null, burstAt: vec3 | null = null): void {
     const local = by === ""
     this.roomOut = out
-    this.inWorld = this.coverHasWorld()
+    // Another wearer's open: their world or room, not what this device's cover would choose (I1).
+    this.inWorld = local || world === null ? this.coverHasWorld() : world
+    this.closeWhenInside = ""
 
     // Frozen here: nothing below follows the hand, the head or the cover again.
     this.grabber = null
@@ -829,11 +884,19 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.dust.burst(drop, away.length > 1 ? away.normalize() : this.camT.back, BURST_S, BURST_STAGGER_S)
       this.startMusic()
     } else {
+      if (burstAt) {
+        // This wearer let go while the shared world stood open: their own pieces still burst.
+        const away = burstAt.sub(this.camT.getWorldPosition())
+        this.dust.burst(burstAt, away.length > 1 ? away.normalize() : this.camT.back, BURST_S, BURST_STAGGER_S)
+      }
       this.carryPos = drop // where it was dropped, for the scripts that read it (RevealOnDrop)
       this.startedMusic = false // the opener's open asked for the music
     }
     this.hint.text = ""
-    this.setStage(Stage.Opening, local ? `dropped at ${fmt(drop)}` : `opened by ${by}`)
+    this.setStage(
+      Stage.Opening,
+      local ? `dropped at ${fmt(drop)}` : burstAt ? `joined ${by}'s open world` : `opened by ${by}`,
+    )
     this.placeDeck(false)
     this.updateOpening()
     if (local && this.onOpened) {
@@ -870,6 +933,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private enterReady(): void {
+    this.closeWhenInside = ""
     this.holdPieces(false)
     this.thinDust(1)
     this.airHome = null
@@ -1114,6 +1178,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         if (this.stageTime >= OPEN_S) {
           this.hint.text = HINT_INSIDE
           this.setStage(Stage.Inside, "")
+          if (this.closeWhenInside) {
+            const by = this.closeWhenInside
+            this.closeWhenInside = ""
+            this.closeAs(by)
+          }
         }
         break
       case Stage.Closing:
@@ -1675,6 +1744,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       const panel = findInScene((obj) => obj.getComponent(SpotifyPanel.getTypeName()))
       this.controls = panel ? panel.getSceneObject() : null
     }
+    if (this.controls && buttonRows.indexOf(this.controls) < 0) {
+      buttonRows.push(this.controls)
+    }
     this.standInCover =
       this.standInCover ??
       findInScene((obj) => obj.getComponent(StandInCover.getTypeName())) ??
@@ -1789,6 +1861,56 @@ function addInteractable(obj: SceneObject, colliderSize: vec3): Interactable {
   interactable.targetingMode = 3 // Direct + Indirect
   interactable.allowMultipleInteractors = false
   return interactable
+}
+
+/** Whether `obj` is one of `roots` or under one. */
+function underAny(obj: SceneObject | null, roots: SceneObject[]): boolean {
+  for (let o = obj; o; o = o.getParent()) {
+    if (roots.indexOf(o) >= 0) return true
+  }
+  return false
+}
+
+/** Whether `p` is within `pad` of the world bounds of a mesh drawn under `root` now. */
+function nearDrawn(root: SceneObject, p: vec3, pad: number): boolean {
+  if (!root.isEnabledInHierarchy) return false
+  for (const visual of root.getComponents("Component.RenderMeshVisual")) {
+    if (!visual.enabled) continue
+    const lo = visual.worldAabbMin()
+    const hi = visual.worldAabbMax()
+    if (
+      p.x > lo.x - pad && p.x < hi.x + pad &&
+      p.y > lo.y - pad && p.y < hi.y + pad &&
+      p.z > lo.z - pad && p.z < hi.z + pad
+    ) {
+      return true
+    }
+  }
+  for (let i = 0; i < root.getChildrenCount(); i++) {
+    if (nearDrawn(root.getChild(i), p, pad)) return true
+  }
+  return false
+}
+
+/** Whether a ray from `from` along `along` passes within `pad` of a mesh drawn under `root` now. */
+function rayNearDrawn(root: SceneObject, from: vec3, along: vec3, pad: number): boolean {
+  if (!root.isEnabledInHierarchy) return false
+  const dir = along.normalize()
+  for (const visual of root.getComponents("Component.RenderMeshVisual")) {
+    if (!visual.enabled) continue
+    const lo = visual.worldAabbMin()
+    const hi = visual.worldAabbMax()
+    const centre = lo.add(hi).uniformScale(0.5)
+    const to = centre.sub(from)
+    const ahead = to.dot(dir)
+    if (ahead <= 0) continue
+    const off = to.sub(dir.uniformScale(ahead)).length
+    if (off < hi.sub(lo).length / 2 + pad) return true
+  }
+  for (let i = 0; i < root.getChildrenCount(); i++) {
+    if (rayNearDrawn(root.getChild(i), from, along, pad)) return true
+  }
+  return false
 }
 
 /** A 1 x 1 square facing +Z, with the picture upright on it. */
