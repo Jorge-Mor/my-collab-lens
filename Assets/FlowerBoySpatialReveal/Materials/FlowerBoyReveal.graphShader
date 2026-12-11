@@ -295,11 +295,13 @@ Nodes:
             		vec2 c2 = max(noiseParams.xy, vec2(1.0));
             		float nl = mix(vnoise(uv * c2), hash2(floor(uv * c2 * 6.0) + vec2(thr * 97.0, 1.0)), 0.4);
             		float fa = smoothstep(nl * 0.55, nl * 0.55 + 0.3, local);
-            		float fs = smoothstep(0.55, 1.15, local);
+            		float fs = smoothstep(0.35, 0.8, local);
             		float flum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
             		vec3 fpale = mix(vec3(flum), vec3(1.0, 0.94, 0.92), 0.35);
             		vec3 fcol = mix(mix(tex.rgb, fpale, modeParams.w) * modeParams.z, tex.rgb, fs);
             		if (revealParams.x <= 0.0001) { fa = 0.0; }
+            		// field fully revealed: every plant is complete (rim plants have thresholds close to 1)
+            		if (revealParams.x >= 0.999) { fa = 1.0; fs = 1.0; fcol = tex.rgb; }
             		result = vec4(fcol * tintColor.rgb, tex.a * fa * tintColor.a);
             		return;
             	}
@@ -312,24 +314,29 @@ Nodes:
 
             	float seed = edgeParams.z;
             	vec2 cells = max(noiseParams.xy, vec2(1.0));
+            	// layer-normalised coordinates (0..1 over the mesh), independent of texture uv ranges
+            	vec2 lu = system.getSurfaceUVCoord1();
 
             	// --- organic boundary (independent silhouette per layer) ---
             	float bm = 1.0;
             	if (edgeParams.x > 0.0) {
-            		vec2 q = abs(uv - 0.5) * 2.0;
-            		if (edgeParams.w > 0.5 && uv.y > 0.5) { q.y = 0.0; }
-            		float sq = pow(pow(q.x, 5.0) + pow(q.y, 5.0), 0.2);
-            		float bn = fbm(uv * cells * 0.35 + vec2(seed * 3.7, seed * 1.3)) - 0.5;
+            		vec2 q = abs(lu - 0.5) * 2.0;
+            		// edgeParams.w: 0 = rounded rectangle, 1 = same but top edge left open, >=1.5 = that exponent (2 = ellipse)
+            		float ex = edgeParams.w >= 1.5 ? edgeParams.w : 5.0;
+            		if (edgeParams.w > 0.5 && edgeParams.w < 1.5 && lu.y > 0.5) { q.y = 0.0; }
+            		float sq = pow(pow(q.x, ex) + pow(q.y, ex), 1.0 / ex);
+            		// round (isotropic) noise lobes for the outline, independent of the reveal cell aspect
+            		float bn = fbm(lu * vec2(cells.x, cells.x * 0.28) * 0.12 + vec2(seed * 3.7, seed * 1.3)) - 0.5;
             		float soft = max(edgeParams.y, 0.001);
             		bm = 1.0 - smoothstep(1.0 - soft, 1.0, sq + bn * edgeParams.x);
             	}
 
             	// --- spatially propagating, flower-scale dissolve ---
             	float progress = revealParams.x;
-            	float nBig = vnoise(uv * cells + vec2(seed * 11.0, seed * 5.0));
-            	float nFine = hash2(floor(uv * cells * 7.0) + vec2(seed * 31.0, 0.0));
+            	float nBig = vnoise(lu * cells + vec2(seed * 11.0, seed * 5.0));
+            	float nFine = hash2(floor(lu * cells * 7.0) + vec2(seed * 31.0, 0.0));
             	float n = mix(nBig, nFine, 0.18);
-            	vec2 dv = (uv - revealParams.yz) * cells / max(cells.x, cells.y);
+            	vec2 dv = (lu - revealParams.yz) * cells / max(cells.x, cells.y);
             	float d = clamp(length(dv) * 1.6, 0.0, 1.0);
             	float th = mix(n, d, revealParams.w);
 
@@ -340,7 +347,7 @@ Nodes:
             	float solid = smoothstep(th + e, th + e + gw, p);
 
             	// grainy pixel scatter while a region is forming
-            	float r = hash2(floor(uv * cells * 14.0) + vec2(seed * 7.0 + floor(system.getTimeElapsed() * 24.0), 3.0));
+            	float r = hash2(floor(lu * cells * 14.0) + vec2(seed * 7.0 + floor(system.getTimeElapsed() * 24.0), 3.0));
             	float grain = modeParams.y;
             	float aa = mix(a, step(r, a) * a + a * (1.0 - grain), grain);
             	aa = mix(aa, 1.0, solid);
