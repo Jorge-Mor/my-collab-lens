@@ -14,6 +14,7 @@ lives in `Assets/Spotify/Scripts/` (`AlbumRecognizer.ts`, `CameraCoverSource.ts`
 | 4 | **Pinches** the cover on the phone (thumb and index finger, the other fingers loose) and pulls | The cover **breaks into pixels** that rise from between the fingers and follow the hand (Jorge's animation). The pinch works anywhere in front of the wearer once the card is up: the glasses don't have to know where the phone is. |
 | 5 | Pulls at least 7 cm and **opens the fingers** | The pixels fly into Jorge's **portal**, a soft-edged window on the album's world about 1.8 m ahead, and **the phone's album starts playing**. |
 | 6 | Pinches the card while the portal is open | The portal closes and the music pauses; the card comes back. |
+| 7 | Or, while the portal is open: **pinches the picture itself** (pointing at it and pinching, or with the fingers over it; a mouse click on it in the Preview) | The picture comes off as its pixels again and follows the hand; the portal (or the album's world) is put away. **Let go at once** and the picture goes straight back on the cover, on the phone when it is in view: the music pauses. **Or carry it:** the card goes onto the phone, dim, and lights up when the hand is over it; let go there and it is put back, let go anywhere else and the portal opens again there, so the same gesture also moves it. With no phone in view, the card ahead is where to let go. **On Flower Boy, while the bees fly,** a pinch out there may be meant for a bee: there the picture only comes off once the pinch has pulled it 7 cm, and a pinch that lets go before that changes nothing. |
 
 Notes:
 - Opening the fingers after pulling less than 7 cm puts the cover back; nothing opens (that's Jorge's rule).
@@ -65,6 +66,11 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[InsideTheTrack] Carrying: pinch #N, right hand in the air` | The pinch was seen and the cover taken. No line at all when you pinch: the pinching hand is not tracked (out of the glasses' view), or it was a fist, or it opened within a quarter of a second. |
 | `[InsideTheTrack] Pinch in the air ignored: no cover is up to pull yet` | The pinch was seen, but the card is not up: the album was not recognized or Spotify did not load it (see the lines above). |
 | `[InsideTheTrack] Returning: let go N cm from where it was pinched` | The fingers opened before the cover was pulled 7 cm, so it went back. Pinch again and pull further. |
+| `[InsideTheTrack] Carrying: picked the picture up, …` | With the portal open, a pinch on the picture took it. `RightHand` / `Mouse`: by pointing at it; `right hand in the air, N deg off its middle (within M)`: with the fingers over it. |
+| `[InsideTheTrack] Pinch on the picture, …: pull it 7 cm to pick it up` | Bees are flying, so the pinch was only noted. Keep pinching and pull; let go and nothing happens. |
+| `[InsideTheTrack] Pinch in the air ignored: N deg off the picture` | With the portal open, a pinch was seen but the hand was not over the picture as you see it, and not pointing at it. |
+| `[InsideTheTrack] Returning: put back, let go where the picture was pinched` / `Returning: put back on the cover` | The picture is back on the cover and the music pauses: the fingers opened at once, or over the phone (or the card). If instead `Opening …` follows, they opened somewhere else and the portal opened again there. |
+| `[InsideTheTrack] hand lost: the room opens again` (also `pinch canceled`, `trigger lost`) | The pinch carrying the picture was lost from view, not let go: the portal opens again where the pixels were, nothing is closed. |
 | `[InsideTheTrack] Opening …` | The portal is opening and the music should start. |
 | `[HeatWaves] Opening at …` | A Dreamland / Heat Waves cover was opened: its world is coming up. |
 | `[HeatWaves] All there: the waves keep flowing` | Every piece of that world is up, about 5 s after the cover was let go. |
