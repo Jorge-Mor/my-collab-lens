@@ -15,6 +15,7 @@ import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheT
 import {cardShown, FlowNews, FlowStep, FlowTone, latestFlow} from "./FlowReport"
 import {SpotifyAudioStream} from "./SpotifyAudioStream"
 import {NowPlaying, SpotifyClient, SpotifyFailure} from "./SpotifyClient"
+import {isTogetherGuest} from "../../Together/Scripts/TogetherRole"
 
 const STEP_NAMES = ["SCAN", "MATCH", "SPOTIFY", "CARD", "ROOM"]
 
@@ -191,6 +192,10 @@ export class FlowStatus extends BaseScriptComponent {
 
   private pollSpotify(dt: number): void {
     if (!this.showDetails || !this.bridge || this.polling) return
+    if (isTogetherGuest()) {
+      this.spotifyWords = "Spotify: the host's" // a Together guest never asks the bridge
+      return
+    }
     this.pollIn -= dt
     if (this.pollIn > 0) return
     this.pollIn = this.spotifyPollSeconds

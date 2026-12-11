@@ -1,0 +1,234 @@
+# Inside the Track, together (co-located multiplayer) — working spec
+
+Owner: PM agent. Branch `experiment/multiplayer-colocated`. Status: iteration 0 (spec). Time box: no new work after 08:55 CET.
+
+## Goal
+Two Specs wearers in the same room share one "Inside the Track" moment. They hear the same song from the
+host's laptop Spotify bridge, the album's world opens at one physical spot that both see, and one wearer can
+pull the cover off the phone and hand it to the other, who opens it. A wearer who never joins gets exactly
+today's solo Lens.
+
+**What it feels like.** You and a friend wear Specs. You tap a small glass "Together" pill under your cover;
+they do the same; the pill now says "Together · 2". The track on your phone is now on their card too, and
+the music in both pairs of glasses follows your Spotify. You pull the cover off your phone and, instead of
+opening it, toss it toward your friend: it waits in front of them as a glowing glass parcel saying it is from
+you. They pinch it, pull, let go, and the Flower Boy world opens on the floor between you, at the same place
+for both of you. Either of you can pinch the cover to close it for both.
+
+## Feasibility findings (iteration 0)
+Sources: KB = `QueryLensStudioKnowledgeBase`; SK = skill `specs-sync-kit` (SKILL.md, references/docs/*.mdx);
+CAM = skill `specs-camera/references/docs/{transparent-permission,permissions-and-privacy}.mdx`; PKG = installed
+`Cache/TypeScript/Src/Packages/SyncKit.lspkg` (read only).
+
+**F1. Camera + Gemini (RSG) + InternetModule (fetch, WebSocket) + SyncKit in one Lens: allowed.**
+- Transparent Permission compatibility table lists "Internet Descriptor + Connectivity type + Sensitive Sensor"
+  as supported, example `InternetModule + SyncKit + AsrModule` (CAM transparent-permission.mdx; KB
+  spectacles/permission-privacy/transparent-permission#compatibility). `CameraModule` is a Sensitive Sensor,
+  `ConnectedLensModule` the Connectivity type, `InternetModule` the Internet Descriptor: our combination is
+  that row. The unsupported row is SyncKit + sensor *without* InternetModule; we have InternetModule.
+- Cost: the wearer gets the Transparent Permission prompt at launch (camera LED blinks) unless Extended
+  Permissions is on in the Spectacles app — same as today (Docs/Phone-Album-Flow.md "Camera permission").
+- RSG "doesn't count as external connectivity" (CAM permissions-and-privacy.mdx). The bridge is reached over
+  HTTPS/WSS (Pinggy tunnel), so no Experimental APIs flag is needed for it.
+- Before vs during a session: the docs describe permissions per Lens, declared at build and granted at launch;
+  nothing says joining a session changes them. **Unknown** (not documented either way).
+- **Risk, unknown on Specs:** the Connected Lenses "Restrictions" list (KB lens-studio/.../connected-lenses-overview
+  #restrictions; Specs "Building Connected Lenses > Restrictions" links to it) disables
+  `ProceduralTextureProvider.getPixels` and ML `OutputPlaceholder.data`, among others. We use both:
+  `AlbumRecognizer.frameToSend()` (centre crop) and `PhoneFinder.onLoaded()` (phone detector). That list was
+  written for phone Lenses; whether it applies on Specs, and whether it applies to the whole Lens or only
+  while joined, is **unknown**. Both call sites already catch and fall back (whole frame sent; card waits
+  45 cm ahead instead of riding the phone), so the worst case is degraded, not broken. Preview will not show
+  this: check on device (see Known limits).
+- Not used by us and restricted anyway: hitTestWorldMesh, raycastWorldMesh, getDepth, getAudioFrame (none in Assets/).
+
+**F2. Co-location.**
+- Everything under SyncKit's `ColocatedWorld [CONFIGURE_ME]` is in the shared frame; synced transforms use
+  Location space (KB sync-transform#sync-settings, storage-properties "PropertyType.Location").
+- On device the first joiner maps; later joiners discover the nearby shared location
+  (`LocationCloudStorageModule.getNearbyLocationStores`) and align; the session is ready only when the
+  `LocatedAtComponent` reports found (SK using-connected-lenses.mdx, connected-lenses-overview.mdx).
+- In Lens Studio, discovery is skipped: `SessionController._startColocated()` sets
+  `locatedAtComponent.location = LocationAsset.getAROrigin()` when `isEditor()` (PKG Core/SessionController.ts
+  ~l.960). So **in Preview every pane's colocated frame is the AR origin: colocated coords == world coords**
+  (identity, assuming `ColocatedWorld` sits at identity). Each pane is a separate user; panes must be visible
+  (hidden previews don't join) and set to the same Specs device and Interactive room (SK §2, §11).
+- Consequence for testing: panes start at the same camera pose, so a naive per-pane open lands on the same
+  spot by accident. **Every spatial test first moves Preview 2's camera ≥ 100 cm sideways** (MovePreviewCamera).
+- Start modes (PKG StartModeController.ts; KB start-menu-and-single-player): `START_MENU`, `MULTIPLAYER`,
+  `OFF`. `OFF` starts solo with no menu and lets our own control call `StartModeController.getInstance().startMultiplayer()`
+  later (documented "Manual Multiplayer Mode Button"). Active Nearby launches still auto-join (launch param).
+
+**F3. Design constraints that follow.**
+1. One talker to the bridge: in a session only the music authority (host) polls now-playing and sends
+   play/pause/next; guests follow synced state and forward their requests. Keeps the bridge's Spotify load at
+   solo level (it backs off on 429s).
+2. Recognition (camera + Gemini) runs on the host only while joined; guests' scanner idles (Gemini is already
+   rate-limited; one Spotify account cannot follow two phones).
+3. Audio is not synced through SyncKit (events cap ~1 KB): every device opens its own `/stream` WebSocket;
+   the bridge already serves several listeners. Expect up to ~0.5 s offset between wearers.
+4. Shared state lives in storage properties (late joiners get properties, never past events); events only for
+   one-shot requests. Shared managers use fixed custom network ids.
+5. Existing content stays where it is (scene root), so solo is untouched; only the sync glue lives under
+   `ColocatedWorld / EnableOnReady`, and positions cross into/out of the colocated frame explicitly.
+
+## Decisions (PM calls, user away)
+- **D1 Start mode `OFF` + our own "Together" pill**, not SyncKit's start menu. Reason: solo must stay exactly as
+  today; a menu at launch would add a step and hide the card. (Deliberate deviation from SK §2.3, which assumes
+  a menu-first Lens.) Testers join panes by pressing our pill, not "Multiplayer".
+- **D2 Host = music authority = owner of a claim-on-create music entity** (normally the session host; a survivor
+  re-claims if it leaves). Reason: ownership is the reliable gate in SyncKit; `isHost()` is null before
+  election and flaky in two-pane mock (SK §8, §10).
+- **D3 Guests' music actions are forwarded**: guest open → host plays; guest close → host pauses; guest panel
+  buttons → request event to host. Reason: one talker (F3.1).
+- **D4 Guests don't scan** while joined (F3.2). The fist "take-in" gesture is off for guests in a session
+  (it needs the camera); "let out" still works and opens like a normal drop.
+- **D5 Shared bees: no.** Each wearer keeps their own local swarm, flying out of the same shared portal and
+  circling *them*. Reason: bees are host-simulated multi-entity motion (throttled snapshots, ownership on pinch):
+  high cost and rate-limit risk for little extra value in a 3-hour box. Revisit only if everything else passes.
+- **D6 World spot = the opener's head and drop point**, synced in colocated coordinates; every device runs the
+  same `open()` geometry from them, so portal/world position and facing are identical; the portal faces the
+  opener. Either wearer may open; a pinch on either cover while open closes it for both.
+- **D7 Hand-over trigger = release aimed at the other wearer**: while Carrying, if the drop direction from the
+  giver's head is within 25° of the direction to another wearer's head 60–400 cm away, letting go hands over
+  instead of opening. Otherwise today's open. One parcel at a time; only its receiver can pinch it.
+- **D8 Parcel place**: 45 cm in front of the receiver's head, 25 cm below eye level, facing them; it waits until
+  taken. If the receiver leaves, it returns to the giver's card (giver back in Ready with that cover).
+- **D9 Presence is quiet**: a count in the pill plus one-line "<name> is here / left" on the existing label.
+  No avatars or name tags in iterations 1–3.
+
+## Roles and vocabulary
+- **Host**: owns the music entity; its laptop bridge plays (the same bridge for everyone, configured in the Lens).
+- **Guest**: any other joined wearer. **Solo**: never pressed Together (or left).
+- Panes: A = "Preview 1", B = "Preview 2", C = "Preview 3" (late joiner). Log tag for all new lines: `[Together]`.
+- Proposed custom network ids (Engineer may rename; record in ENGINEER_LOG): `itt_music`, `itt_world`,
+  `itt_parcel`, per-player `itt_head_<connectionId>`.
+
+## Test setup (all multi-pane criteria)
+T0: Two visible panes A, B (PreviewPanelTool openPreview), same Specs device + Interactive room, Device Type
+Override Specs (WebSocket needs it); `CameraCoverSource.standInInEditor` ticked (no Gemini calls); Session ID
+randomized before the run; monitor via ConnectedLensMonitorTool after both panes joined. Spatial tests: move B's
+camera ≥ 100 cm sideways and turn it to face A's start. Pause previews when done.
+
+## User stories and acceptance criteria
+
+### Join (foundation)
+*As a wearer I tap "Together" and know I'm in, without anything else in my way.*
+- **J1 Solo start** — fresh refresh, nobody presses Together: no SyncKit start menu or colocation UI renders in
+  any pane; nothing under `EnableOnReady` is enabled; A logs `[InsideTheTrack] Ready` and shows the card; the
+  "Together" pill is visible below the playback controls.
+- **J2 Join** — press the pill in A, then B. Within 20 s: monitor `userCount ≥ 2` (excluding
+  `STUDIO_CONNECTED_LENS_MONITOR`); each pane logs `[Together] joined as host` or `joined as guest`; exactly one
+  pane says host; `itt_music` has a non-empty owner equal to the host pane's connectionId.
+- **J3 Indicator** — after J2 the pill text in both panes reads "Together · 2" (QueryRuntimeSceneTool Text).
+- **J4 Clean logs** — no exception/Error lines from SyncKit or `[Together]` in either pane during J1–J3
+  (the "Host requires authentication" mock warning is allowed).
+
+### Listen together (iteration 1)
+*As a guest I hear and see what the host's Spotify plays, and my play/pause still works.*
+- **L1 One poller** — for 60 s after join, B (guest) makes zero now-playing calls and A keeps polling: each pane
+  logs every ~20 s `[Together] role=<host|guest> polls=<n>`; B's n stays 0, A's grows by ≥ 10 per minute.
+- **L2 Track follows** — the monitor's `itt_music` store holds title, artist, album, imageUrl, playing matching
+  A's latest now-playing. Press NextButton in A: within 4 s B logs `[InsideTheTrack] Now playing: <same title>`,
+  and B's CoverLabel text shows the same title and artist as A's.
+- **L3 Play/pause follows** — PauseButton in A: `playing` becomes "0" in the store within 4 s and B logs
+  `[Together] following: paused`; PlayButton in A restores "1" the same way.
+- **L4 Guest control forwarded** — PauseButton in B: B logs `[Together] asked host: pause`; the monitor shows
+  B's request message; A logs `[Together] request from <B name>: pause`; store `playing` = "0" within 4 s.
+  B logs no direct bridge call. Same for NextButton.
+- **L5 Both hear** — both panes log `[SpotifyAudio] connected` and neither logs `disconnected; retrying` in 60 s.
+- **L6 Late joiner** — open C after a track plays, set up as T0, press Together: within 5 s C shows the current
+  title and cover, its `playing` matches the store, and C's polls stay 0.
+- **L7 Host leaves** — run with B joined first (B = host), then `closePreview` B: within 10 s A logs
+  `[Together] now host`, `itt_music` owner = A, A's polls start growing; the track keeps updating in A.
+- **L8 Guest leaves** — close B (guest): A's polling and music continue without a gap; A's pill reads
+  "Together · 1"; A's label shows "<B name> left" for ~3 s.
+- **L9 Guest opens alone** (before iteration 2 exists) — B pinch-pull-releases: B's portal opens locally and A
+  logs one `[Together] request from <B>: play`; exactly one play reaches the bridge.
+
+### Same room, same place (iteration 2)
+*As either wearer I see the world open at one real spot, the same for both of us.*
+- **W1 Mirror open** — B's camera moved per T0. In A, pinch the stand-in card, drag ≥ 10 cm (not toward B), release.
+  Within 2 s B logs `[InsideTheTrack] Opening: opened by <A name>`; both panes log
+  `[Together] world open at (x, y, z)` with equal values; the Portal object's world position in B equals A's
+  within 2 cm and its forward vectors agree (dot ≥ 0.999) (QueryRuntimeSceneTool per pane).
+- **W2 Anchored to the room, not to B** — B's portal is > 50 cm from (B's head + B's forward × portal distance).
+- **W3 Album world** — with Flower Boy or Dreamland as the shared track, W1 shows the world in both panes
+  (Fynn's reveal / HeatWaves objects enabled in B) at the same spot within 5 cm; B's `worldOpen` is true.
+- **W4 Close from the guest** — in B pinch the cover while Inside: both panes log `Closing` then `Ready` within
+  3 s; `itt_world` open = "0"; A logs exactly one pause to the bridge.
+- **W5 Music once** — on W1, exactly one play request reaches the bridge (A logs it once; B none).
+- **W6 Late joiner** — C joins while the world is open: within 5 s C is Inside with the portal/world at the same
+  spot (within 2 cm), with no gesture in C.
+- **W7 Near-simultaneous opens** — A and B release in the same message (parallel calls): the store ends with one
+  value; both panes show one portal at one spot (within 2 cm).
+- **W8 Leaving keeps the world** — closing either pane leaves the world open, unchanged, for the other.
+
+### Hand the cover over (iteration 3)
+*As the giver I toss the cover to my friend; as the receiver I find it waiting for me and open it.*
+- **H0 Presence** — each joined pane writes its head position (colocated, ≤ 5 Hz) to its own owner-scoped store;
+  moving B's camera changes B's store within 1 s; a pane that leaves loses its store.
+- **H1 Aim cue** — in A, carrying the cover with the hand moving toward B's head (within 25°): A's label hint
+  reads "Let go to hand it to <B name>"; aimed elsewhere, the normal hint.
+- **H2 Toss** — release while aimed at B: no `Opening` in either pane; A logs `[Together] parcel sent to <B name>`;
+  within 2 s both panes show the parcel enabled at the same position (within 2 cm), 30–60 cm in front of B's
+  head, 15–35 cm below B's eye level, facing B (parcel forward · direction to B's head ≥ 0.9).
+- **H3 What the receiver sees** — B's parcel: the shared cover's picture in a glass frame (BeveledPrism, as
+  `CoverFrame`), a slow light running round the rim, and a glass label "From <A name> · pinch to open". A sees
+  the same parcel labelled "For <B name>" with no pinch prompt.
+- **H4 Only the receiver** — pinch on the parcel in A: nothing happens, A logs `[Together] parcel is for <B name>`.
+  Pinch in B: B logs `[InsideTheTrack] Carrying: … parcel`; the parcel disappears in both panes within 1 s;
+  `itt_parcel` state = taken.
+- **H5 Receiver opens** — B pulls ≥ 10 cm and releases (not aimed at A): W1 holds with roles swapped.
+- **H6 Giver after the toss** — A's card is back in Ready with the same cover; A can still pinch it.
+- **H7 Miss** — release aimed at nobody: today's open (W1). No parcel.
+- **H8 Receiver leaves** — close B while the parcel waits: within 5 s the parcel is gone in A and A is Ready.
+- **H9 Late joiner** — C joining while a parcel waits sees it at the same spot (within 2 cm), labelled "For <B name>".
+
+### Solo stays as today (every iteration)
+- **S1** — one pane, never joined: pinch-pull-release opens the portal/world exactly as before (same log lines:
+  `Carrying`, `Opening`, `Inside`), close works, polling every 4 s, recognition flow unchanged on device.
+- **S2** — the only visible solo change is the Together pill: its bounds don't intersect the card, the label or the
+  playback controls (GetBoundingBox / runtime AABB); it never covers the portal or world.
+- **S3** — no `[Together]` lines in solo other than one startup line; no SyncKit errors (e.g. "Location Cloud
+  Storage Module must be set!").
+- **S4** — Leave (if a Leave control exists) returns the pane to solo: guest resumes its own polling and scanning.
+
+## Polish criteria (Specs UI style: UIKit glass, as CoverFrame / CoverLabel)
+- **P1 Pill** — a BeveledPrism glass pill ≤ 3 cm tall under the playback controls, child of the deck (follows the
+  card). States: "Together" → "Joining…" → "Together · N"; on failure "Couldn't join" for 3 s, then "Together".
+  Visible in Ready and (compact) Inside; hidden while Carrying, Opening, Closing.
+- **P2 Arrivals** — "<name> is here" / "<name> left" for ~3 s on the existing label line; no new panels or toasts.
+- **P3 Guest controls look and work the same** (forwarded), never greyed out.
+- **P4 Parcel** — as H3; arrives as the cover's glowing dots flying from the giver's hand to the parcel spot
+  (≤ 1.2 s) in every pane; pulses gently while it waits; nothing else floats in front of the receiver.
+- **P5 Nothing extra on screen** — no SyncKit Examples, start menu, debug text or colocation UI in Preview; the
+  validator (`ls-clad:specs-sync-kit-validator`) reports no issues except the intentional `OFF` start mode.
+- **P6 (optional, last)** — a faint glass dot above each other wearer's head (≤ 3 cm), only while joined.
+
+## Priority and iteration plan (~05:50–08:55)
+1. **Iteration 1, 05:50–06:45: join + Listen together.** SyncKit prefab (start mode OFF, Examples off, content
+   under ColocatedWorld/EnableOnReady), Together pill with count, music entity (claim on create), guest stops
+   polling and scanning, follows track/cover/caption/playing, forwards panel buttons and open/close music.
+   Check: J1–J4, L1–L5, L8, L9, S1–S3. Stretch: L6, L7.
+2. **Iteration 2, 06:45–07:35: Same room, same place.** World store (opener head + drop + album/image + seq),
+   mirrored open/close via the same `open()` geometry, late joiner. Check: W1–W8 (W7 stretch), re-check L2, S1.
+3. **Iteration 3, 07:35–08:25: Hand the cover over.** Head presence, aim test, parcel store + glass parcel,
+   receiver pinch → Carrying. Check: H0–H8 (H9 stretch), re-check W1, S1.
+4. **Iteration 4, 08:25–08:55: polish + docs.** P1–P5, fill the two sections below. P6 only if all green.
+Rule: if an iteration misses its box, ship what passes, record the rest under Known limits, move on.
+
+## How to try it on two Specs (stub — fill in iteration 4)
+1. Laptop: bridge + tunnel running (Docs/Phone-Album-Flow.md "Setup"); Spotify app output → BlackHole.
+2. Push the Lens to each Specs, one device awake at a time (or one Lens Studio per device with the same Session ID).
+3. Optional: same Session ID in each Specs app (Developer Settings > Skip Session Selection); Extended Permissions on.
+4. Host launches, accepts the camera prompt, taps Together, starts a session, looks around the room to map.
+5. Guest launches in the same room, taps Together, joins the host's session, looks at the same space until aligned.
+6. Try: music follows; open the cover; toss it to the other wearer. TODO: exact cues and timings after testing.
+
+## Known limits / untested (stub — fill as we go)
+- Preview's colocated frame is the AR origin in every pane: real alignment between two Specs is only provable on device.
+- F1 restriction risk (getPixels, ML output data under Connected Lenses) untested on device; fallbacks exist.
+- Device suspension / rejoin and the Specs session selector are device-only (SK §10).
+- Audio is per-device streaming; wearers may hear up to ~0.5 s apart. Bees are per wearer (D5).
+- Guests can't take in a song with the fist gesture while joined (D4).

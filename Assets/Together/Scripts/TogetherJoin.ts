@@ -19,6 +19,7 @@ import {ElementContent} from "UIKit.lspkg/Scripts/Components/Content/ElementCont
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {createChildSceneObjectWithParentLayer} from "UIKit.lspkg/Scripts/Utility/SceneUtilities"
 import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
+import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
 const LOG_TAG = "[Together]"
 
@@ -32,6 +33,7 @@ const WORDS_IDLE = "Together"
 const WORDS_JOINING = "Joining\u2026"
 const WORDS_FAILED = "Couldn't join"
 const FAILED_S = 3
+const PRESENCE_S = 3 // "<name> is here" / "<name> left" stays this long on the cover's label
 
 @component
 export class TogetherJoin extends BaseScriptComponent {
@@ -66,6 +68,9 @@ export class TogetherJoin extends BaseScriptComponent {
       this.joining = false
       print(`${LOG_TAG} Left the session (${reason})`)
     })
+    // Presence is quiet (D9): one line on the cover's label, nothing else.
+    session.onUserJoinedSession.add((_s, user) => this.presence(`${nameOf(user)} is here`))
+    session.onUserLeftSession.add((_s, user) => this.presence(`${nameOf(user)} left`))
 
     if (!this.host) {
       const panel = findSpotifyPanel()
@@ -115,6 +120,14 @@ export class TogetherJoin extends BaseScriptComponent {
     }
   }
 
+  private presence(words: string): void {
+    print(`${LOG_TAG} ${words}`)
+    const track = findInScene<InsideTheTrackInteraction>(InsideTheTrackInteraction.getTypeName())
+    // Inside the Track's own label line, the one its hints use ("say" is private to it).
+    const label = track as unknown as {say?: (words: string, seconds?: number) => void}
+    if (label && typeof label.say === "function") label.say(words, PRESENCE_S)
+  }
+
   private show(words: string): void {
     if (words !== this.shownWords && this.content) {
       this.shownWords = words
@@ -123,11 +136,19 @@ export class TogetherJoin extends BaseScriptComponent {
   }
 }
 
+function nameOf(user: ConnectedLensModule.UserInfo): string {
+  return user && user.displayName ? user.displayName : "Someone"
+}
+
 /** The SpotifyPanel in the scene, or null. */
 function findSpotifyPanel(): SpotifyPanel | null {
-  const type = SpotifyPanel.getTypeName()
-  const visit = (obj: SceneObject): SpotifyPanel | null => {
-    const here = obj.getComponent(type) as SpotifyPanel
+  return findInScene<SpotifyPanel>(SpotifyPanel.getTypeName())
+}
+
+/** The first component of this type in the scene, or null. */
+function findInScene<T>(type: string): T | null {
+  const visit = (obj: SceneObject): T | null => {
+    const here = obj.getComponent(type as keyof ComponentNameMap) as unknown as T
     if (here) {
       return here
     }

@@ -1,0 +1,47 @@
+- !<AssetImportMetadata/9d4f6ade-1ad9-422b-a4a8-42e7ddc0ed9a>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 129a36fc-ff86-474e-9e61-e827aaec33e5
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 129a36fc-ff86-474e-9e61-e827aaec33e5
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 5ea67196-6e6e-4c7e-9601-1dba759a5bec
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/5ea67196-6e6e-4c7e-9601-1dba759a5bec>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 38c489e3-5d16-47d6-b8aa-5fcc65bbd484
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    spotify: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input AssignableType_1 spotify {"hint":"The Spotify controller every playback request goes through. Not set: the one in the scene."}'

@@ -67,6 +67,7 @@ import {Portal, PORTAL_INSIDE, PORTAL_OVER} from "./Portal"
 import {CardSpot, CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
+import {isTogetherGuest} from "../../Together/Scripts/TogetherRole"
 
 enum Stage {
   Ready = "Ready",
@@ -360,7 +361,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private lostTriggerTime = 0
   private lostHandTime = 0
   // Both hands: how long each has pinched, and whether the glasses say it holds a phone.
-  private airHands: {hand: TrackedHand; held: number; holdsPhone: boolean}[] = []
+  private airHands: {hand: TrackedHand; held: number; holdsPhone: boolean; onUi: boolean}[] = []
   private airHand: TrackedHand | null = null // the hand that took the cover by a pinch in the air
   private airHome: Home | null = null // where its pieces rose from, when not from the card
   private airOpenTime = 0
@@ -595,7 +596,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.cardInteractable.onTriggerEndOutside.add((e) => this.onLetGo(e))
     this.cardInteractable.onTriggerCanceled.add((e) => this.onPinchLost(e))
     this.airHands = [IK.HandInputData.getHand("right"), IK.HandInputData.getHand("left")].map((hand) => {
-      const each = {hand, held: 0, holdsPhone: false}
+      const each = {hand, held: 0, holdsPhone: false, onUi: false}
       hand.onPhoneInHandBegin.add(() => {
         each.holdsPhone = true
       })
@@ -644,8 +645,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       const hand = each.hand
       if ((each.holdsPhone && oneHolds) || !hand.isTracked() || !hand.isPinching() || isFist(hand)) {
         each.held = 0
+        each.onUi = false
         continue
       }
+      // A pinch on a button (the Together pill, the Spotify row) is that button's, not the air's:
+      // looked at until the pinch would count, as the button may be targeted a frame late.
+      if (!each.onUi && each.held < AIR_HOLD_S) each.onUi = this.pinchOnUi(hand)
+      if (each.onUi) continue
       const before = each.held
       each.held += dt
       // Once for each pinch, when it has held. A pinch that takes nothing says why in the
@@ -675,6 +681,16 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.lift(at, `${hand.handType} hand in the air${onCard ? ", at the card" : ""}`, at)
       return
     }
+  }
+
+  /** True if this hand's interactor is on an interactable other than the card (a button) as it pinches. */
+  private pinchOnUi(hand: TrackedHand): boolean {
+    const side = hand.handType === "left" ? InteractorInputType.LeftHand : InteractorInputType.RightHand
+    for (const interactor of IK.InteractionManager.getInteractorsByType(side | InteractorInputType.Mouse)) {
+      const target = interactor.currentInteractable
+      if (target && target !== this.cardInteractable) return true
+    }
+    return false
   }
 
   /** The cover's pieces leave it, from `from`, for the hand that pinched; first those nearest `pinched`. */
@@ -846,6 +862,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private mayReach(kind: Reach): boolean {
     if (this.stage !== Stage.Ready) {
       return false
+    }
+    if (kind === Reach.TakeIn && isTogetherGuest()) {
+      return false // a Together guest doesn't take songs in: the host's Spotify plays for everyone
     }
     if (kind === Reach.TakeIn && this.song !== null) {
       this.say("Still finding the last song")

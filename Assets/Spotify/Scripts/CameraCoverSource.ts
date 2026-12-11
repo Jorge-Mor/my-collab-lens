@@ -36,6 +36,7 @@ import {SpotifyTrack} from "./SpotifyClient"
 import {SpotifyController} from "./SpotifyController"
 import {FlowStep, reportCardHidden, reportFlow} from "./FlowReport"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {isTogetherGuest} from "../../Together/Scripts/TogetherRole"
 
 const LOG_TAG = "[CameraCover]"
 
@@ -107,6 +108,12 @@ export class CameraCoverSource extends StandInCover {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
     if (!this.useCamera || !this.recognizer) {
       if (!this.recognizer) print(`${LOG_TAG} No recognizer wired; using the stand-in cover`)
+      else {
+        // The stand-in in the editor: nothing to recognize, so the scanner (Gemini) stays off.
+        // Only in the editor; on the glasses useCamera is always true.
+        this.recognizer.autoStart = false
+        this.recognizer.stop()
+      }
       this.useCamera = false
       super.activate()
       return
@@ -150,7 +157,8 @@ export class CameraCoverSource extends StandInCover {
    */
   private watchRoom(): void {
     if (!this.insideTheTrack) return
-    const ready = this.insideTheTrack.stageName === "Ready"
+    // A Together guest doesn't scan: the host's Spotify plays for everyone (the scanner would load into it).
+    const ready = this.insideTheTrack.stageName === "Ready" && !isTogetherGuest()
     if (!ready && !this.scannerPaused) {
       this.scannerPaused = true
       this.recognizer.stop()
@@ -351,6 +359,10 @@ export class CameraCoverSource extends StandInCover {
   }
 
   private onFound(seen: Recognition, track: SpotifyTrack): void {
+    if (isTogetherGuest()) {
+      this.recognizer.forgetLastMatch()
+      return
+    }
     const stage = this.insideTheTrack ? this.insideTheTrack.stageName : "Ready"
     if (stage !== "Ready") {
       print(`${LOG_TAG} Saw ${track.name}, but the cover is busy (${stage}); ignoring it`)

@@ -23,6 +23,7 @@ import { GoogleGenAITypes } from "RemoteServiceGateway.lspkg/HostedExternal/Goog
 import { SpotifyClient, SpotifyFailure, SpotifyTrack } from "./SpotifyClient";
 import { SpotifyController } from "./SpotifyController";
 import { FlowStep, FlowTone, reportFlow } from "./FlowReport";
+import { isTogetherGuest } from "../../Together/Scripts/TogetherRole";
 
 const LOG_TAG = "[AlbumRecognizer]";
 
@@ -262,6 +263,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
 
   private tick(): void {
     if (!this.scanning || this.busy || !this.cameraTexture) return;
+    if (isTogetherGuest()) return; // a Together guest doesn't scan: the host's Spotify plays for everyone
     if (this.frames === 0) {
       this.noFrameWait += getDeltaTime();
       if (this.noFrameWait >= 5) {

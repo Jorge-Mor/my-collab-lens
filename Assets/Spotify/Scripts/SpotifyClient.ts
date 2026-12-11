@@ -45,6 +45,9 @@ export interface SpotifyFailure {
 
 export type SpotifyResult<T> = T | SpotifyFailure;
 
+/** Now-playing requests this device has sent to the bridge since the Lens started (Together's one-poller check). */
+export const bridgeCalls = { nowPlaying: 0 };
+
 @component
 export class SpotifyClient extends BaseScriptComponent {
   @input
@@ -102,6 +105,7 @@ export class SpotifyClient extends BaseScriptComponent {
   }
 
   nowPlaying(): Promise<SpotifyResult<NowPlaying>> {
+    bridgeCalls.nowPlaying++;
     return this.call<NowPlaying>("GET", "/api/now-playing");
   }
 

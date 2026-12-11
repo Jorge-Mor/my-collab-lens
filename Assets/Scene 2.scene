@@ -2291,7 +2291,7 @@
     Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
     HasSegmentScaleCompensation: false
   Children:
-    []
+    - !<own> d69bbedc-8116-4e65-a247-a82021d63134
   Components:
     []
 - !<ScriptComponent/7714fa48-e566-4261-a3df-61a45f3541da>
@@ -4267,6 +4267,21 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/d69bbedc-8116-4e65-a247-a82021d63134>
+  PrefabRemaps:
+    []
+  Name: TogetherMusic
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> e0828bae-cdbc-4616-adb6-968a2a2985c2
 - !<SceneObject/d71f1a77-8eff-42a4-a914-81e030faf49a>
   PrefabRemaps:
     - 1d340e84-e66d-45f3-8c3a-9d0bfae8df05: 5baa0fe4-74f0-4f73-5ec4-e1938cca80c4
@@ -4666,6 +4681,22 @@
     []
   Components:
     - !<own> 77564cfd-98a4-4fbc-8a84-05e2c47bf57c
+- !<ScriptComponent/e0828bae-cdbc-4616-adb6-968a2a2985c2>
+  PrefabRemaps:
+    []
+  Name: TogetherMusic
+  Enabled: true
+  ScriptAsset: !<reference> 129a36fc-ff86-474e-9e61-e827aaec33e5
+  ScriptInputsDefault:
+    spotify: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/e2d87b3b-9d81-461c-b3ad-10c45e3249f8>
   PrefabRemaps:
     []
