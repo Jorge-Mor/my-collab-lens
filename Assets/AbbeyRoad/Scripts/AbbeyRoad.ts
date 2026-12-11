@@ -14,8 +14,11 @@
  * where the cover was let go and burst. Then the road spreads out from there and
  * the crossing's stripes come one by one, the middle ones first, pale at first.
  * The four walkers form on the crossing, head first, the one in front first. Then
- * the two cars up the road, the trees on either side, and last the far street and
- * the sky, out of grain.
+ * the two cars up the road, the trees and houses on either side with the far
+ * street between them, and last the sky, out of grain.
+ *
+ * It is kept clean. Every piece is a thing with its own outline, or melts away at
+ * its edges; no piece is there twice; the sky is the cover's blue and nothing else.
  *
  * The road is a raked one: it rises toward the back as a stage does, because a
  * hundred metres of street are a metre deep here. That is what keeps every piece
@@ -111,9 +114,9 @@ const OWN_EDGE = new vec4(0, 0.2, 0, 0)
 
 // Back to front: nothing here writes depth, so what is nearer is drawn later.
 const BEHIND_THE_ROAD: Standing[] = [
-  {name: "far", box: [0, 0, 1568, 800], stands: 800, behind: 16, cols: 1, rows: 1, pops: false, life: "still", bright: 1, edge: new vec4(0.45, 0.62, 1, 2.6), form: background(T_FAR, 1.0, 0.3)},
-  {name: "trees_left", box: [0, 0, 770, 800], stands: 800, behind: 0, cols: 5, rows: 5, pops: false, life: "sways", bright: 1.25, edge: new vec4(0, 0.35, 3, 1), form: background(T_TREES, 0.9, 0)},
-  {name: "trees_right", box: [800, 0, 1568, 800], stands: 800, behind: 0, cols: 5, rows: 5, pops: false, life: "sways", bright: 1.25, edge: new vec4(0, 0.35, 4, 1), form: background(T_TREES + 0.3, 0.9, 0)},
+  {name: "sky", box: [-330, -90, 1898, 800], stands: 800, behind: 16, cols: 1, rows: 1, pops: false, life: "still", bright: 1, edge: new vec4(0.45, 0.62, 1, 2.6), form: background(T_FAR, 1.0, 0.3)},
+  {name: "trees_left", box: [0, 0, 784, 800], stands: 800, behind: 0, cols: 5, rows: 5, pops: false, life: "sways", bright: 1.25, edge: new vec4(0, 0.35, 3, 1), form: background(T_TREES, 0.9, 0)},
+  {name: "trees_right", box: [784, 0, 1568, 800], stands: 800, behind: 0, cols: 5, rows: 5, pops: false, life: "sways", bright: 1.25, edge: new vec4(0, 0.35, 4, 1), form: background(T_TREES + 0.3, 0.9, 0)},
 ]
 const ON_THE_ROAD: Standing[] = [
   {name: "cab", box: [990, 728, 1138, 874], stands: 870, behind: 0, cols: 1, rows: 1, pops: true, life: "still", bright: 1.3, edge: OWN_EDGE, form: headFirst(T_CARS + 0.25)},
@@ -125,9 +128,10 @@ const ON_THE_ROAD: Standing[] = [
   {name: "john", box: [1097, 803, 1419, 1390], stands: 1386, behind: 0, cols: 1, rows: 1, pops: true, life: "walks", bright: 1.05, edge: OWN_EDGE, form: headFirst(T_WALKERS)},
 ]
 
-// The road: wider than the cover and a little nearer than its bottom edge.
-const ROAD_LEFT = -330
-const ROAD_RIGHT = 1900
+// The road: much wider than the cover, so that the whole crossing lies on it, and a
+// little nearer than the cover's bottom edge. Its picture melts away at the sides and the front.
+const ROAD_LEFT = -760
+const ROAD_RIGHT = 2360
 const ROAD_FAR_ROW = 800
 const ROAD_NEAR_ROW = 1610
 const ROAD_COLS = 10
@@ -178,7 +182,7 @@ export class AbbeyRoad {
   private readonly speckMat = requireAsset("../../FlowerBoySpatialReveal/Materials/FlowerBoyParticle.mat") as Material
   private readonly textures: {[name: string]: Texture} = {
     cover: requireAsset("../Textures/cover.jpg") as Texture,
-    far: requireAsset("../Textures/far.jpg") as Texture,
+    sky: requireAsset("../Textures/sky.jpg") as Texture,
     trees_left: requireAsset("../Textures/trees_left.png") as Texture,
     trees_right: requireAsset("../Textures/trees_right.png") as Texture,
     cab: requireAsset("../Textures/cab.png") as Texture,
@@ -187,7 +191,7 @@ export class AbbeyRoad {
     paul: requireAsset("../Textures/paul.png") as Texture,
     ringo: requireAsset("../Textures/ringo.png") as Texture,
     john: requireAsset("../Textures/john.png") as Texture,
-    asphalt: requireAsset("../Textures/asphalt.jpg") as Texture,
+    asphalt: requireAsset("../Textures/asphalt.png") as Texture,
     stripe: requireAsset("../Textures/stripe.png") as Texture,
   }
 
@@ -271,7 +275,7 @@ export class AbbeyRoad {
       })
     }
     for (let i = 0; i < SPARKLES; i++) {
-      // Fine dust up where the far street and the sky are about to form, the right side first.
+      // Fine dust up where the sky is about to form, the right side first.
       const x = (Math.random() * 2 - 1) * 70
       this.sparkleList.push({
         from: new vec3(x, 30 + 55 * Math.random(), -HORIZON_DEEP - 12 * Math.random()),
@@ -299,7 +303,7 @@ export class AbbeyRoad {
     this.dress(
       this.road,
       {at: T_ROAD, over: 1.5, fromU, fromV, spread: 1, cellsU: 50, cellsV: 30, edge: 0.12, ghost: 0.2, grain: 0.8, pale: 0.4},
-      new vec4(0.3, 0.45, 7, 0),
+      OWN_EDGE,
     )
     this.road.pass.tintColor = new vec4(1.3, 1.3, 1.3, 1)
     const data = this.road.data
@@ -446,7 +450,7 @@ export class AbbeyRoad {
     const footU = (piece.box[0] + piece.box[2]) / 2
     const footRow = piece.box[3]
     const beat = clock * 2.6 + piece.box[0] * 0.01 // each keeps its own step
-    const step = piece.life === "walks" ? 0.35 * Math.abs(Math.sin(beat)) * there : 0
+    const step = piece.life === "walks" ? 0.3 * (0.5 - 0.5 * Math.cos(beat * 2)) * there : 0
     const lean = piece.life === "walks" ? 0.012 * Math.sin(beat) * there : 0
     const sway = piece.life === "sways" ? 0.9 * Math.sin(clock * 0.9 + piece.box[0] * 0.004) * there : 0
     const data = sheet.data
@@ -493,7 +497,7 @@ export class AbbeyRoad {
     write(this.gathered)
   }
 
-  /** Fine dust where the far street and the sky are about to form. `since` is seconds from when it starts. */
+  /** Fine dust where the sky is about to form. `since` is seconds from when it starts. */
   private twinkle(since: number): void {
     const on = since >= 0 && since < 1.2
     this.sparkle.object.enabled = on

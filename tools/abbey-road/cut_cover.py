@@ -1,8 +1,8 @@
 # Cuts the Abbey Road cover (The Beatles) into the pictures AbbeyRoad.ts stands in space:
-# the four walkers, the two cars, the trees on either side, the far street and sky,
-# and the road's own stuff (asphalt, a stripe of the crossing).
+# the four walkers, the two cars, the trees and houses on either side, a clear sky to
+# stand behind them, and the road's own stuff (asphalt, a stripe of the crossing).
 #
-# Run on a Mac:  python3 cut_cover.py     (needs Pillow, and Swift for masks.swift)
+# Run on a Mac:  python3 cut_cover.py     (needs Pillow, and Swift for ../cover-cut/masks.swift)
 # masks.swift asks macOS for what stands out of a picture; that is how the walkers and
 # the cars are cut. It prints where each cut-out is on the cover, in pixels of the
 # 1568-pixel cover: left, top, right, bottom, and the row it stands on. Those are the
@@ -28,7 +28,7 @@ def stands_out(picture):
     picture.save(path)
     for old in glob.glob(os.path.join(work, 'thing_*.png')):
         os.remove(old)
-    subprocess.run(['swift', os.path.join(HERE, 'masks.swift'), path, work, 'things'], check=True, capture_output=True)
+    subprocess.run(['swift', os.path.join(HERE, '..', 'cover-cut', 'masks.swift'), path, work, 'things'], check=True, capture_output=True)
     return [Image.open(f).convert('L').resize(picture.size, Image.LANCZOS) for f in sorted(glob.glob(os.path.join(work, 'thing_*.png')))]
 
 
@@ -74,7 +74,7 @@ ROAD_ROW = 800  # the trees and houses stand on this row of the cover; below it 
 border = Image.new('L', (W, H), 0)
 ImageDraw.Draw(border).rectangle((120, 110, W - 120, H), fill=255)
 border = border.filter(ImageFilter.GaussianBlur(55))
-for name, left, right in (('trees_left', 0, 770), ('trees_right', 800, W)):
+for name, left, right in (('trees_left', 0, 784), ('trees_right', 784, W)):
     mask = ImageChops.invert(sky)
     side = Image.new('L', (W, H), 0)
     ImageDraw.Draw(side).rectangle((left, 0, right, ROAD_ROW), fill=255)
@@ -84,20 +84,31 @@ for name, left, right in (('trees_left', 0, 770), ('trees_right', 800, W)):
     out.save(f'{OUT}/{name}.png')
     print(f'{name}: box {[left, 0, right, ROAD_ROW]}, stands on row {ROAD_ROW}')
 
-# The far street and the sky, behind everything: the cover above the road, as it is.
-cover.crop((0, 0, W, ROAD_ROW)).save(f'{OUT}/far.jpg', quality=90)
-print(f'far: box {[0, 0, W, ROAD_ROW]}')
+# The sky behind everything is not cut from the cover: there the trees are in the
+# way, and a second, flat copy of them behind the real ones would show from the
+# side. It is the cover's own blue, lighter toward the street, and nothing else.
+sky_blue = Image.new('RGB', (64, 256))
+px = sky_blue.load()
+for y in range(256):
+    t = y / 255
+    for x in range(64):
+        px[x, y] = (int(152 + 26 * t), int(210 + 10 * t), int(243 - 2 * t))
+sky_blue.save(f'{OUT}/sky.jpg', quality=92)
 
-# The road's own stuff, made here, in the cover's colours.
+# The road's own stuff, made here, in the cover's colours. The asphalt is even and
+# melts away at its sides and toward the wearer; where it meets the trees it is whole.
 random.seed(7)
 asphalt = Image.new('RGB', (256, 256))
 px = asphalt.load()
 for y in range(256):
     for x in range(256):
-        n = random.randint(-14, 14)
-        px[x, y] = (66 + n, 88 + n, 86 + n)
-asphalt = asphalt.filter(ImageFilter.GaussianBlur(0.7))
-asphalt.save(f'{OUT}/asphalt.jpg', quality=90)
+        n = random.randint(-5, 5)
+        px[x, y] = (70 + n, 92 + n, 90 + n)
+asphalt = asphalt.filter(ImageFilter.GaussianBlur(1.2)).convert('RGBA')
+melt = Image.new('L', (256, 256), 0)
+ImageDraw.Draw(melt).rounded_rectangle((44, -80, 212, 214), radius=36, fill=255)
+asphalt.putalpha(melt.filter(ImageFilter.GaussianBlur(16)))
+asphalt.save(f'{OUT}/asphalt.png')
 
 stripe = Image.new('RGBA', (64, 256))
 px = stripe.load()
