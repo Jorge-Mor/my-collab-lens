@@ -32,6 +32,8 @@
     flowerBoyOnly: false
     insideTheTrack: false
     reveal: false
+    startBelowEye: false
+    startDistance: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -44,6 +46,8 @@
     - insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       reveal: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
       flowerBoyOnly: true
+      startDistance: !<float> 180.000000
+      startBelowEye: !<float> 41.000000
   ScriptTypes:
     -
       {}
@@ -51,3 +55,5 @@
     - "// @input AssignableType_1 insideTheTrack {\"hint\":\"Jorge's Inside the Track: its stage says when the card is dropped and closed\"}"
     - "// @input AssignableType_2 reveal {\"hint\":\"Fynn's Flower Boy spatial reveal (autoPlay and autoReplay off)\"}"
     - '// @input bool flowerBoyOnly = true {"hint":"Play only for the Flower Boy cover (the album the bees come from)"}'
+    - '// @input float startDistance = 180 {"hint":"How far ahead of the wearer the reveal starts, on the way to where the card was dropped (cm)"}'
+    - '// @input float startBelowEye = 41 {"hint":"How far below eye level the reveal starts (cm)"}'

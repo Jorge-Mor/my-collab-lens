@@ -1,9 +1,11 @@
 /**
- * Starts Fynn's Flower Boy spatial reveal where the wearer lets go of the Flower Boy card.
+ * Starts Fynn's Flower Boy spatial reveal when the wearer lets go of the Flower Boy card.
  *
  * Jorge's InsideTheTrackInteraction opens the card when it is dropped (or let out of the fist):
  * its stage becomes "Opening" and the drop point is frozen. At that moment this calls
- * `reveal.playAt(dropPoint)`, so the reveal's particle cluster forms where the card was let go.
+ * `reveal.playAt(...)` with a point on the way from the wearer to the drop, but further out and
+ * lower (`startDistance`, `startBelowEye`): the reveal's particle cluster forms there. At the
+ * drop itself, an arm's length away at eye level, the field came up in the wearer's face.
  * When the card is closed, or anything else takes over, the reveal is reset and hidden.
  *
  * Neither Jorge's nor Fynn's script is changed: the drop point is read from Jorge's script as it is.
@@ -27,11 +29,25 @@ export class RevealOnDrop extends BaseScriptComponent {
   @hint("Play only for the Flower Boy cover (the album the bees come from)")
   flowerBoyOnly: boolean = true
 
+  @input
+  @hint("How far ahead of the wearer the reveal starts, on the way to where the card was dropped (cm)")
+  startDistance: number = 180
+
+  @input
+  @hint("How far below eye level the reveal starts (cm)")
+  startBelowEye: number = 41
+
   private lastStage = ""
   private shown = false
 
   onAwake(): void {
     this.createEvent("UpdateEvent").bind(() => this.update())
+    // The reveal is that album's whole world. Told so, Jorge's script grows the picture out
+    // toward it and lets it thin away there, instead of leaving it standing in a portal at
+    // the very place the reveal comes up.
+    this.createEvent("OnStartEvent").bind(() => {
+      if (this.insideTheTrack && this.flowerBoyOnly) this.insideTheTrack.offerWorld(this.insideTheTrack.beeAlbum)
+    })
   }
 
   private update(): void {
@@ -47,8 +63,9 @@ export class RevealOnDrop extends BaseScriptComponent {
         print(`${LOG_TAG} no drop point: the reveal plays in front of the wearer`)
         this.reveal.play()
       } else {
-        print(`${LOG_TAG} card dropped at ${drop.toString()}: the reveal starts there`)
-        this.reveal.playAt(drop)
+        const start = this.startPoint(drop)
+        print(`${LOG_TAG} card dropped at ${drop.toString()}: the reveal starts beyond it, at ${start.toString()}`)
+        this.reveal.playAt(start)
       }
       this.shown = true
     } else if (stage !== "Inside" && this.shown) {
@@ -57,6 +74,13 @@ export class RevealOnDrop extends BaseScriptComponent {
       this.shown = false
       print(`${LOG_TAG} ${stage}: the reveal is hidden`)
     }
+  }
+
+  /** On the way from the wearer to the drop, `startDistance` out and `startBelowEye` under the eyes. */
+  private startPoint(drop: vec3): vec3 {
+    const eye = this.reveal.camera.getTransform().getWorldPosition()
+    const way = new vec3(drop.x - eye.x, 0, drop.z - eye.z).normalize()
+    return eye.add(way.uniformScale(this.startDistance)).add(new vec3(0, -this.startBelowEye, 0))
   }
 
   /** Where the card was let go: Jorge's script keeps it as `carryPos`, frozen once it opens. */
