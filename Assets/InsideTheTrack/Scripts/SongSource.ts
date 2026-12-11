@@ -26,6 +26,8 @@ export interface CardSpot {
   position: vec3
   /** Its width, in cm. */
   size: number
+  /** How it is turned in world space, its face along +Z. Not given: the card faces the wearer. */
+  rotation?: quat
 }
 
 /** What a source can tell about the song on the cover. */

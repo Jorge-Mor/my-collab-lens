@@ -29,7 +29,7 @@
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {StandInCover} from "../../InsideTheTrack/Scripts/StandInCover"
 import {CardSpot, CoverSpot, Named} from "../../InsideTheTrack/Scripts/SongSource"
-import {PhoneCover} from "../../InsideTheTrack/Scripts/PhoneCover"
+import {PhoneCover, PhoneTracking} from "../../InsideTheTrack/Scripts/PhoneCover"
 import {PhoneFinder} from "../../InsideTheTrack/Scripts/PhoneFinder"
 import {AlbumRecognizer, Recognition} from "./AlbumRecognizer"
 import {SpotifyTrack} from "./SpotifyClient"
@@ -87,6 +87,60 @@ export class CameraCoverSource extends StandInCover {
   @hint("Height of the album's picture on the phone's screen, in cm. The phone's distance is measured from it: too big a guess puts the card behind the phone")
   coverOnPhone: number = 6.5
 
+  // How the cover keeps to the phone (PhoneCover, PoseFollower). Docs/Phone-Album-Flow.md says how to tune these.
+  @input
+  @widget(new ComboBoxWidget([new ComboBoxItem("Predictive: filtered, and led ahead", "predictive"), new ComboBoxItem("Adaptive: filtered, not led", "adaptive"), new ComboBoxItem("Raw: each pose as the tracker gives it", "raw"), new ComboBoxItem("Existing: the follow before this", "existing")]))
+  @hint("How the cover keeps to the phone. The other three are for comparing on the glasses")
+  mode: string = "predictive"
+
+  @input
+  @hint("Hz. The filter's cutoff while the phone is still. Lower: steadier, but slower to start moving")
+  jitterCutoff: number = 1.5
+
+  @input
+  @hint("Hz per cm/s. How fast the filter opens as the phone moves. Higher: trails less, trembles more while moving")
+  speedGain: number = 0.25
+
+  @input
+  @hint("Hz. The same cutoff, for how the phone is turned")
+  turnJitterCutoff: number = 1.5
+
+  @input
+  @hint("Hz per degree/s. The same gain, for how the phone is turned")
+  turnSpeedGain: number = 0.04
+
+  @input
+  @hint("ms the cover is led ahead along the phone's movement, to make up for the tracker's delay. 0: none. Too high and it runs past where the phone stops")
+  leadMs: number = 30
+
+  @input
+  @hint("ms the cover's turn is led ahead, the same way")
+  turnLeadMs: number = 30
+
+  @input
+  @hint("cm. The most the lead may ever move the cover")
+  maxLeadCm: number = 4
+
+  @input
+  @hint("Degrees. The most the lead may ever turn the cover")
+  maxLeadDeg: number = 12
+
+  @input
+  @hint("ms. A pose is placed in the room with the head's pose this long ago. Raise it if the cover swims when only the head turns")
+  cameraPoseAgeMs: number = 0
+
+  @input
+  @hint("Turn the cover as the phone is turned. Off: it always faces the wearer")
+  alignToPhone: boolean = true
+
+  @input
+  @hint("Degrees about the picture's own x, y, z. Only if the cover sits turned on the phone")
+  phoneTurn: vec3 = new vec3(0, 0, 0)
+
+  @input
+  @hint("Print once a second how often poses come, how fast the phone moves and how far the cover is led")
+  logTracking: boolean = false
+
   private useCamera = false
   private track: SpotifyTrack | null = null
   private seen: Recognition | null = null
@@ -123,7 +177,9 @@ export class CameraCoverSource extends StandInCover {
       if (this.deck) this.deck.enabled = false
       else print(`${LOG_TAG} No CoverDeck found; the card shows from the start`)
     }
-    this.phone = new PhoneCover(WorldCameraFinderProvider.getInstance().getComponent().getSceneObject())
+    // The settings above are read off this component every frame: changed in the Inspector, they take hold at once.
+    const tuning: PhoneTracking = this
+    this.phone = new PhoneCover(WorldCameraFinderProvider.getInstance().getComponent().getSceneObject(), tuning)
     this.startSilent()
     this.createEvent("UpdateEvent").bind(() => this.watchRoom())
     print(`${LOG_TAG} Show an album on a phone to the glasses`)

@@ -204,7 +204,10 @@ type Home = {position: vec3; right: vec3; up: vec3; size: number}
 
 // The cover riding on a phone the song source is tracking (SongSource.cardAt).
 const HINT_PHONE = "Pinch the cover and pull it off your phone"
-const PHONE_FOLLOW_RATE = 18 // 1/s: how closely the cover keeps to the phone
+// The cover takes this long to get onto the phone when it first rides there. After
+// that it is where the song source says, with nothing in between: the source has
+// already steadied the pose, and following it again would make the cover trail.
+const PHONE_SETTLE_S = 0.2
 const PHONE_SIZE_RATE = 8 // 1/s: the cover shrinking to the phone's picture, and growing back
 // The picture drops out of sight for a moment whenever the phone moves. Not seen
 // for this long, the phone is gone, and the cover goes back before the wearer.
@@ -305,6 +308,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   paintedBees: boolean = false
 
   @input
+  @hint("How solid the cover is drawn while it sits on the phone: 0.7 is 70 %, 1 is whole. Off the phone it is always whole")
+  coverOpacityOnPhone: number = 0.7
+
+  @input
   @allowUndefined
   @hint("A cover across the room, to grab with a fist (StandInCover). Not set: the one in the scene, or a new one.")
   standInCover: StandInCover
@@ -338,7 +345,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private stageTime = 0
   private hovered = false
   private cardGlow = 1
+  private cardSolid = 1 // how solid the card is drawn: less while it sits on a phone
   private shownGlow = -1
+  private shownSolid = -1
+  private wholeBlend: BlendMode // how the card's material blends and writes depth as it was made: put back when it is whole
+  private wholeDepthWrite = true
 
   private grabId = 0
   private grabber: Interactor | null = null
@@ -366,6 +377,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private onPhone = false // the cover is riding on a phone's picture
   private phoneSpot: CardSpot | null = null // where that picture was last seen
   private phoneSeenAt = 0 // and when, on this.clock
+  private rideIn = 1 // 0 to 1: the cover's way from where it stood onto the phone
+  private rideFromPos = vec3.zero()
+  private rideFromRot = quat.quatIdentity()
+  private rideTurned = false // the phone's own turn is known: the cover lies on it, not facing the wearer
 
   private strayTime = 0
   private glide = 1
@@ -484,6 +499,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.beeSprites = this.beeSprites ?? (requireAsset("../Textures/FlowerBoyBees.png") as Texture)
 
     this.cardMat = this.coverMaterial.clone()
+    this.wholeBlend = this.cardMat.mainPass.blendMode
+    this.wholeDepthWrite = this.cardMat.mainPass.depthWrite
     this.dustMat = this.coverMaterial.clone()
     this.heroMat = this.coverMaterial.clone()
 
@@ -1255,9 +1272,23 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       const target = out ? GHOST_GLOW : 0
       this.cardGlow += (target - this.cardGlow) * (1 - Math.exp(-GLOW_RATE * dt))
     }
-    if (Math.abs(this.cardGlow - this.shownGlow) > 0.002) {
+    // On the phone the cover is drawn less solid, so that it reads as lying on the
+    // screen, not as a bright tile over it. Its colours are not changed: it is blended,
+    // colours scaled with it, over what is behind. Whole again, the material is as it was made.
+    const solid = this.onPhone ? Math.min(1, Math.max(0.05, this.coverOpacityOnPhone)) : 1
+    this.cardSolid += (solid - this.cardSolid) * (1 - Math.exp(-GLOW_RATE * dt))
+    if (Math.abs(solid - this.cardSolid) < 0.004) {
+      this.cardSolid = solid
+    }
+    if (Math.abs(this.cardGlow - this.shownGlow) > 0.002 || Math.abs(this.cardSolid - this.shownSolid) > 0.002) {
       this.shownGlow = this.cardGlow
-      this.cardMat.mainPass.baseColor = new vec4(this.cardGlow, this.cardGlow, this.cardGlow, 1)
+      this.shownSolid = this.cardSolid
+      const whole = this.cardSolid >= 1
+      const light = this.cardGlow * this.cardSolid
+      const pass = this.cardMat.mainPass
+      pass.blendMode = whole ? this.wholeBlend : BlendMode.PremultipliedAlphaAuto
+      pass.depthWrite = whole ? this.wholeDepthWrite : false
+      pass.baseColor = new vec4(light, light, light, this.cardSolid)
     }
   }
 
@@ -1335,7 +1366,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   /**
    * While the cover waits to be pulled, and while it is being pulled, it rides on the
    * phone's own picture if the song source is tracking one: there, at that picture's
-   * size, turned to the wearer. So it is pulled off the phone. True while it rides.
+   * size, turned as the phone is (or to the wearer, if the source can't tell). So it
+   * is pulled off the phone. True while it rides.
+   *
+   * The cover is put where the source says, each frame, with nothing in between. The
+   * source has already steadied the pose and carried it on to where the phone is by
+   * now; following that again, however closely, would make the cover trail the phone.
    */
   private ridePhone(dt: number): boolean {
     const pullable = this.stage === Stage.Ready || this.stage === Stage.Carrying || this.stage === Stage.Returning
@@ -1346,6 +1382,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
     const spot = pullable && this.clock - this.phoneSeenAt <= PHONE_LOST_S ? this.phoneSpot : null
     const size = spot ? spot.size / CARD_SIZE : 1
+    const turned = spot !== null && spot.rotation !== undefined
+    if ((spot !== null) !== this.onPhone || (spot !== null && turned !== this.rideTurned)) {
+      // Onto the phone, or from one way of finding it to another: a short way there, not a jump.
+      this.rideIn = 0
+      this.rideFromPos = this.deckT.getWorldPosition()
+      this.rideFromRot = this.deckT.getWorldRotation()
+      this.rideTurned = turned
+    }
     if ((spot !== null) !== this.onPhone) {
       this.onPhone = spot !== null
       const shape = Shape.createBoxShape()
@@ -1375,11 +1419,16 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (spot === null) {
       return false
     }
-    const k = 1 - Math.exp(-PHONE_FOLLOW_RATE * dt)
     const toward = spot.position.sub(this.camT.getWorldPosition())
-    this.deckT.setWorldPosition(vec3.lerp(this.deckT.getWorldPosition(), spot.position, k))
-    if (toward.length > 1) {
-      this.deckT.setWorldRotation(quat.slerp(this.deckT.getWorldRotation(), facingBack(toward.normalize()), k))
+    const rotation = spot.rotation ?? (toward.length > 1 ? facingBack(toward.normalize()) : this.deckT.getWorldRotation())
+    if (this.rideIn < 1) {
+      this.rideIn = Math.min(1, this.rideIn + dt / PHONE_SETTLE_S)
+      const k = easeOutCubic(this.rideIn)
+      this.deckT.setWorldPosition(vec3.lerp(this.rideFromPos, spot.position, k))
+      this.deckT.setWorldRotation(quat.slerp(this.rideFromRot, rotation, k))
+    } else {
+      this.deckT.setWorldPosition(spot.position)
+      this.deckT.setWorldRotation(rotation)
     }
     this.glide = 1 // riding ends any glide
     return true
