@@ -87,6 +87,10 @@ export class CameraCoverSource extends StandInCover {
   @hint("Height of the album's picture on the phone's screen, in cm. The phone's distance is measured from it: too big a guess puts the card behind the phone")
   coverOnPhone: number = 6.5
 
+  @input
+  @hint("Seconds between scans for another album once a card is up. Each scan costs the glasses a hitch and one call to the model. Before a card is up the recognizer's own, shorter gap is used")
+  rescanSeconds: number = 4
+
   // How the cover keeps to the phone (PhoneCover, PoseFollower). Docs/Phone-Album-Flow.md says how to tune these.
   @input
   @widget(new ComboBoxWidget([new ComboBoxItem("Predictive: filtered, and led ahead", "predictive"), new ComboBoxItem("Adaptive: filtered, not led", "adaptive"), new ComboBoxItem("Raw: each pose as the tracker gives it", "raw"), new ComboBoxItem("Existing: the follow before this", "existing")]))
@@ -153,6 +157,7 @@ export class CameraCoverSource extends StandInCover {
   private scannerPaused = false // the wearer has the card: the scanner waits until it is back in Ready
   private loading = false // an album is on its way to Spotify and the card
   private resting = false // the card is up: another album confirmed now swaps it
+  private scanSeconds = 0.3 // the recognizer's own gap between scans, as the scene sets it
   private previous: {track: SpotifyTrack; picture: Texture | null; uri: string} | null = null // the card a swap replaces
   private phone: PhoneCover | null = null // tracks the album's picture on the phone
   private finder: PhoneFinder | null = null // finds the phone itself in the camera's picture
@@ -166,6 +171,7 @@ export class CameraCoverSource extends StandInCover {
       return
     }
     this.recognizer.autoPlay = false
+    this.scanSeconds = this.recognizer.scanIntervalSeconds
     this.recognizer.onRecognized = (seen, track) => this.onFound(seen, track)
     // A name a scan finds on Spotify gets its cover downloaded at once, before the scans confirm it.
     this.recognizer.onLookedUp = (track) => {
@@ -203,10 +209,18 @@ export class CameraCoverSource extends StandInCover {
   /**
    * The scanner keeps looking while the card waits, so a wrong card can be put right by showing the
    * album again. It pauses from the pinch until the card is back in Ready (the room has closed).
+   *
+   * What looks at the camera's picture costs the glasses frame time for as long as it looks. So with
+   * a card up the scanner looks less often; and while the room is open, when the cover can't ride on
+   * the phone anyway, the tracker of the phone's picture rests. (The phone finder's model rests by
+   * itself whenever nobody asks where the phone is.)
    */
   private watchRoom(): void {
     if (!this.insideTheTrack) return
-    const ready = this.insideTheTrack.stageName === "Ready"
+    const stage = this.insideTheTrack.stageName
+    const ready = stage === "Ready"
+    if (this.phone) this.phone.rest(stage === "Opening" || stage === "Inside" || stage === "Closing")
+    this.recognizer.scanIntervalSeconds = this.resting ? Math.max(this.scanSeconds, this.rescanSeconds) : this.scanSeconds
     if (!ready && !this.scannerPaused) {
       this.scannerPaused = true
       this.recognizer.stop()

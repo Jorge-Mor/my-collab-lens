@@ -1,5 +1,5 @@
 /**
- * Finds the phone the wearer is holding up, on the glasses, many times a second.
+ * Finds the phone the wearer is holding up, on the glasses, several times a second.
  *
  * Two things say where it is, neither of which needs to know what is on its screen:
  *
@@ -20,6 +20,12 @@
  * The model answers with a score for each cell of a grid laid over its picture, and
  * a box for each cell, as offsets from the cell's middle. Reading that follows
  * MLController.js in Snap's Object Detection package.
+ *
+ * A look by the model takes the glasses a good part of a frame's time. So no frame
+ * waits for one: a look runs alongside the frames and its answer is used when it
+ * comes; there are at most ten a second; and there are none at all while nobody
+ * asks where the phone is (spot). Run every frame and waited for, as it first was,
+ * the model alone held the whole Lens to its own pace.
  */
 import {IK} from "InteractionKit.lspkg/IK"
 import type TrackedHand from "InteractionKit.lspkg/Providers/HandInputData/TrackedHand"
@@ -45,8 +51,16 @@ const HAND_ON_THE_WAY = 0.978
 // A phone in a hand: its middle is about this far up the hand from the palm, in cm.
 const OVER_THE_PALM = 6
 const FOLLOW_RATE = 14 // 1/s: how closely the place keeps to each new answer
+// The model looks at most this often: enough to place a phone held in a hand.
+const LOOK_EVERY_S = 0.1
+// A look not answered for this long is given up, and another may begin.
+const LOOK_PATIENCE_S = 1
+// An answer stands until the next one comes; with none for this long, it is stale.
+const ANSWER_STANDS_S = 0.4
 // Not seen for this long, the phone is gone. Longer than the gaps between the model's answers.
 const LOST_S = 0.6
+// How often the model has looked and how long a look took is printed this often, while it looks.
+const REPORT_S = 5
 
 export class PhoneFinder {
   private readonly ml: MLComponent
@@ -61,6 +75,18 @@ export class PhoneFinder {
   private fromModel: mat3 | null = null
   private stripHalf = 1 // half the strip's width, as a part of half the camera picture's
   private stripFor = -1 // the camera picture's width over its height that the strip was cut for
+
+  private ready = false // the model is loaded
+  private looking = false // a look is under way
+  private lookBegan = -1 // when the latest look began
+  private headThen: mat4 | null = null // the head as that look began: its answer is of the picture taken then
+  private inView: vec3 | null = null // the phone as the latest answer has it, in the room; null if it showed none
+  private inViewHow = ""
+  private answeredAt = -1
+  // For the report: looks answered and the seconds they took since it was last printed.
+  private looks = 0
+  private lookSeconds = 0
+  private reportedAt = -1
 
   private place = vec3.zero()
   private seenAt = -1
@@ -116,19 +142,24 @@ export class PhoneFinder {
       print(`${LOG_TAG} Can't use the model: ${e}`)
       return
     }
-    this.ml.runScheduled(true, MachineLearning.FrameTiming.Update, MachineLearning.FrameTiming.Update)
-    print(`${LOG_TAG} Looking for a phone, ${this.columns} x ${this.rows} cells`)
+    this.ml.onRunningFinished = () => this.onAnswer()
+    this.ready = true
+    print(`${LOG_TAG} Looking for a phone, ${this.columns} x ${this.rows} cells, up to ${Math.round(1 / LOOK_EVERY_S)} times a second`)
   }
 
-  /** Where the phone is now, in the room; null when none has been seen for a moment. */
+  /** Where the phone is now, in the room; null when none has been seen for a moment. Asking is what keeps the model looking. */
   spot(): vec3 | null {
     const now = getTime()
     if (now !== this.lookedAt) {
       const dt = this.lookedAt < 0 ? 0 : now - this.lookedAt
       this.lookedAt = now
-      const eye = this.eye()
-      const at = this.inPicture(eye) ?? this.inHand()
+      this.look(now)
+      const stands = this.answeredAt >= 0 && now - this.answeredAt <= ANSWER_STANDS_S
+      const at = (stands ? this.inView : null) ?? this.inHand()
       if (at) {
+        if (at === this.inView) {
+          this.how = this.inViewHow
+        }
         const fresh = this.seenAt < 0 || now - this.seenAt > LOST_S
         this.place = fresh ? at : vec3.lerp(this.place, at, 1 - Math.exp(-FOLLOW_RATE * dt))
         this.seenAt = now
@@ -147,8 +178,38 @@ export class PhoneFinder {
     return seeing ? this.place : null
   }
 
-  /** The phone as the model's latest answer has it, if it is in it. */
-  private inPicture(eye: vec3): vec3 | null {
+  /** Has the model look at the camera's picture as it is now, unless it is looking or has just looked. Not waited for. */
+  private look(now: number): void {
+    if (!this.ready || now - this.lookBegan < (this.looking ? LOOK_PATIENCE_S : LOOK_EVERY_S)) {
+      return
+    }
+    this.looking = true
+    this.lookBegan = now
+    this.headThen = this.camera.getTransform().getWorldTransform()
+    this.ml.runImmediate(false)
+  }
+
+  /** The model has answered: where the phone was in the picture it looked at, placed with the head as it was then. */
+  private onAnswer(): void {
+    const now = getTime()
+    this.looking = false
+    this.inView = this.headThen ? this.inPicture(this.headThen) : null
+    this.answeredAt = now
+    this.looks++
+    this.lookSeconds += now - this.lookBegan
+    if (this.reportedAt < 0) {
+      this.reportedAt = now
+    } else if (now - this.reportedAt >= REPORT_S) {
+      const each = (this.lookSeconds / this.looks) * 1000
+      print(`${LOG_TAG} ${(this.looks / (now - this.reportedAt)).toFixed(1)} looks a second, answered ${each.toFixed(0)} ms after each began`)
+      this.looks = 0
+      this.lookSeconds = 0
+      this.reportedAt = now
+    }
+  }
+
+  /** The phone as the model's latest answer has it, if it is in it. `head` is the head when the picture was taken. */
+  private inPicture(head: mat4): vec3 | null {
     const scores = this.scores
     const boxes = this.boxes
     const fromModel = this.fromModel
@@ -196,7 +257,8 @@ export class PhoneFinder {
       return null
     }
 
-    const way = this.wayTo((mx + 1) / 2, (my + 1) / 2, eye)
+    const eye = this.eye(head)
+    const way = this.wayTo((mx + 1) / 2, (my + 1) / 2, eye, head)
     let far = clamp((this.focal(h) * PHONE_LONG) / tall, NEAREST, FARTHEST)
     // The hand that holds it knows better how far it is than its size in the picture does.
     for (const each of this.hands) {
@@ -209,7 +271,7 @@ export class PhoneFinder {
         far = along
       }
     }
-    this.how = `in the camera's picture (${sure.toFixed(2)} sure)`
+    this.inViewHow = `in the camera's picture (${sure.toFixed(2)} sure)`
     return eye.add(way.uniformScale(far))
   }
 
@@ -241,14 +303,13 @@ export class PhoneFinder {
     cut.cropRect = Rect.create(-this.stripHalf, this.stripHalf, -1, 1)
   }
 
-  /** Where the camera that takes the picture is, in the room. */
-  private eye(): vec3 {
-    const head = this.camera.getTransform().getWorldTransform()
+  /** Where the camera that takes the picture is, in the room, for the head at `head`. */
+  private eye(head: mat4): vec3 {
     return this.device ? head.multiplyPoint(this.device.pose.multiplyPoint(vec3.zero())) : head.multiplyPoint(vec3.zero())
   }
 
-  /** The way from `eye` out through a point of the picture (0 to 1, from the bottom left), unit length. */
-  private wayTo(u: number, v: number, eye: vec3): vec3 {
+  /** The way from `eye` out through a point of the picture (0 to 1, from the bottom left), unit length, for the head at `head`. */
+  private wayTo(u: number, v: number, eye: vec3, head: mat4): vec3 {
     const device = this.device
     if (device === null) {
       return this.camera.screenSpaceToWorldSpace(new vec2(u, 1 - v), 100).sub(eye).normalize()
@@ -261,7 +322,6 @@ export class PhoneFinder {
       (v * device.resolution.y - py) / device.focalLength.y,
       -1,
     )
-    const head = this.camera.getTransform().getWorldTransform()
     return head.multiplyPoint(device.pose.multiplyPoint(inCamera)).sub(eye).normalize()
   }
 

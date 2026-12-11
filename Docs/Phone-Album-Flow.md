@@ -54,7 +54,8 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. |
 | `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or the Spotify app isn't open on the Mac. |
 | `[CameraCover] Card shown: pinch it` | The card is up. Go to step 4. |
-| `[PhoneFinder] Looking for a phone, 16 x 32 cells` | The on-device model is loaded and running on the camera's picture. |
+| `[PhoneFinder] Looking for a phone, 16 x 32 cells, up to 10 times a second` | The on-device model is loaded. It looks at the camera's picture only while the card can ride on the phone and the cover on its screen is not tracked yet. |
+| `[PhoneFinder] N looks a second, answered M ms after each began` | Every 5 s while the model looks: how often it really looks, and how long an answer takes. On the glasses M is what one look costs. |
 | `[PhoneFinder] Sees a phone in the camera's picture (0.xx sure), N cm away` | The model found the phone; the card will ride on it. Under about 0.35 sure it may drop in and out. |
 | `[PhoneFinder] Sees a phone in the hand, N cm away` | The model sees no phone, but the glasses say a hand is holding one: the card rides at that hand. |
 | `[PhoneFinder] Lost the phone` | Neither sees a phone any more. Hold it upright, near the middle of your view. |
@@ -99,6 +100,20 @@ The cover on the phone is drawn where the glasses track the album's picture. The
 The log line reads: the mode; how many poses the tracker gave in the last second and how far apart they came; how fast the phone moves and turns; the filter's cutoff; how far the cover is led right now; how long the latest pose has been held. If the poses come as often as the picture is drawn (about 17 ms apart), the tracker updates every frame and **Lead Ms** makes up for its delay alone.
 
 `bun tools/tracking/bench.ts [tracker Hz] [pose age ms] [lead ms] [most lead cm]` measures the four modes against a simulated hand, off the glasses.
+
+## Frame rate on the glasses
+
+Tick **Show Frame Rate** on the **InsideTheTrackInteraction** component: the frame rate, the longest frame of the last second and the stage show in the view, and print in the Logger once a second (`[InsideTheTrack] 42 fps, longest frame 31 ms, Ready`). Untick it for a Lens to show.
+
+What looks at the camera's picture costs frame time for as long as it looks, so each thing looks only while it is of use:
+
+| What | Looks while |
+| --- | --- |
+| Phone finder (on-device model) | the card waits or is carried, and the cover on the phone's screen is not tracked. At most ten looks a second, never waited for by a frame. |
+| Tracker of the cover on the phone | the card waits or is carried. It rests while the portal is open. |
+| Album recognizer (camera frame to the model in the cloud) | the card waits. With a card up it scans every **Rescan Seconds** (CameraCoverSource, 4 by default) instead of as fast as answers come; it stops while the portal is open. |
+
+If the frame rate is low only with the portal open, it is what is drawn there (the world's pieces, the bees), not the camera's picture.
 
 ## If something's off
 

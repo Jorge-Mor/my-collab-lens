@@ -336,6 +336,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   coverOpacityOnPhone: number = 0.7
 
   @input
+  @hint("Shows the frame rate in the view, and prints it once a second: for finding what costs the glasses their time. Untick it for a Lens to show")
+  showFrameRate: boolean = false
+
+  @input
   @allowUndefined
   @hint("A cover across the room, to grab with a fist (StandInCover). Not set: the one in the scene, or a new one.")
   standInCover: StandInCover
@@ -393,6 +397,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   // A pinch on the picture, among bees, that has not pulled it yet: who pinches, and where it began.
   private armed: {hand: TrackedHand | null; grabber: Interactor | null; from: vec3; who: string} | null = null
   private fromRoom = false // the pieces in the hand are the open room's picture, picked up to put back
+  // The frame rate shown (showFrameRate): frames and seconds since it was last worked out, and the longest frame among them.
+  private frameText: Text | null = null
+  private frames = 0
+  private frameSeconds = 0
+  private longestFrame = 0
 
   private roomPos = vec3.zero()
   private heroFromPos = vec3.zero()
@@ -1201,9 +1210,38 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
   }
 
+  /** The frame rate, where the wearer sees it and in the log, once a second: only while showFrameRate is ticked. */
+  private countFrames(seconds: number): void {
+    if (!this.showFrameRate) {
+      if (this.frameText) {
+        this.frameText.getSceneObject().enabled = false
+      }
+      return
+    }
+    this.frames++
+    this.frameSeconds += seconds
+    this.longestFrame = Math.max(this.longestFrame, seconds)
+    if (this.frameSeconds < 1) {
+      return
+    }
+    if (!this.frameText) {
+      // It rides with the head, a little above the middle of the view.
+      this.frameText = this.text("FrameRate", this.camT.getSceneObject(), 30)
+      this.frameText.getTransform().setLocalPosition(new vec3(0, 9, -60))
+    }
+    const words = `${Math.round(this.frames / this.frameSeconds)} fps, longest frame ${(this.longestFrame * 1000).toFixed(0)} ms, ${this.stage}`
+    this.frameText.getSceneObject().enabled = true
+    this.frameText.text = words
+    print(`${LOG_TAG} ${words}`)
+    this.frames = 0
+    this.frameSeconds = 0
+    this.longestFrame = 0
+  }
+
   // ---------------------------------------------------------------- frame
 
   private onUpdate(): void {
+    this.countFrames(getDeltaTime())
     const dt = Math.min(getDeltaTime(), 0.05)
     this.clock += dt
     this.stageTime += dt

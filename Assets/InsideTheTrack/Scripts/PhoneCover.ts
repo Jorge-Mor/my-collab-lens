@@ -43,6 +43,8 @@ export class PhoneCover {
   private readonly tracker: MarkerTrackingComponent
   private readonly follower = new PoseFollower()
   private size = 0
+  private wanted = false // a picture is being looked for (look), whether the tracker rests or not
+  private resting = false
   private pretended: CardSpot | null = null
 
   private sampledAt = -1 // the frame's time the tracker was last read at
@@ -90,16 +92,32 @@ export class PhoneCover {
       this.size = heightCm * marker.getAspectRatio()
     } catch (e) {
       print(`${LOG_TAG} Can't track this picture: ${e}`)
+      this.wanted = false
       this.object.enabled = false
       return false
     }
-    this.object.enabled = true
+    this.wanted = true
+    this.object.enabled = !this.resting
     print(`${LOG_TAG} Looking for the picture on a phone, ${heightCm} cm tall there`)
     return true
   }
 
   stop(): void {
+    this.wanted = false
     this.object.enabled = false
+  }
+
+  /**
+   * Has the tracker rest, or wakes it. It takes the glasses' time for as long as it
+   * looks, whether anyone asks where the picture is or not: so it rests while the
+   * cover can't ride on the phone anyway.
+   */
+  rest(on: boolean): void {
+    if (on === this.resting) {
+      return
+    }
+    this.resting = on
+    this.object.enabled = this.wanted && !on
   }
 
   /** Where the phone's picture is now and how it is turned, or null while it is not in view. */
