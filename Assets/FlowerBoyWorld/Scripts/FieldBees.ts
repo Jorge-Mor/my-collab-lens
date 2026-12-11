@@ -9,11 +9,12 @@
  *
  * The bees are the realistic 3D bumblebee of Tyler's world (RealBees.ts: Models/RealBee.glb,
  * its see-through wings beating), nose into its flight. The cover's own painted bees, flat
- * cut-outs in Fynn's field, are 3D bees too (PaintedBees), hovering where they are painted.
+ * cut-outs in Fynn's field, are 3D bees too (PaintedBees), hovering where they are painted. And
+ * the bees that fly out of the cover when it pops up (Jorge's CoverBees) wear the same bee.
  * Nothing in Fynn's script is changed; his flower heads are only read.
  */
 import {FLOWER_SPRITES} from "../../FlowerBoySpatialReveal/Scripts/FlowerBoySpatialAtlas"
-import {BeeKit, PaintedBees} from "./RealBees"
+import {BeeKit, PaintedBees, dressCoverBees} from "./RealBees"
 
 const LOG_TAG = "[FieldBees]"
 
@@ -38,19 +39,21 @@ export class FieldBees {
 
   private kit: BeeKit
   private painted: PaintedBees
+  private coverTries = 600 // frames to look for Jorge's cover bees: he makes them at his start
 
   /** `reveal` is Fynn's FlowerBoySpatialReveal; `camera` the wearer's camera. */
   constructor(
     private reveal: ScriptComponent,
     private camera: SceneObject,
   ) {
-    this.kit = new BeeKit(camera)
+    this.kit = new BeeKit()
     this.painted = new PaintedBees(reveal, this.kit)
   }
 
   update(dt: number): void {
     if (!this.reveal) return
     this.painted.update()
+    if (this.coverTries > 0) this.coverTries = dressCoverBees(this.kit) > 0 ? 0 : this.coverTries - 1
     this.kit.flap()
     if (this.failed || !this.camera) return
     const r = this.reveal as any

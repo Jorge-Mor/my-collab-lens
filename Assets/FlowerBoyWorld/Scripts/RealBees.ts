@@ -3,9 +3,10 @@
  * wings that beat, for Fynn's Flower Boy field (FlowerBoySpatialReveal).
  *
  * BeeKit builds the bee once and hands out copies: one unit long, nose along +Z, back along +Y,
- * its wings beating with a fainter copy half a beat behind for the blur. The model needs light
- * and the scene has none, so the bees are drawn on a layer of their own with two lights that
- * light nothing else (as Jorge's CoverBees do).
+ * its wings beating with a fainter copy half a beat behind for the blur. The model's own material
+ * is fully metallic: it shows only what it reflects, and on Specs there is nothing to reflect,
+ * so its body came out black (see-through on the display) and only the wings were left. The body
+ * is drawn unlit instead, with the model's own colour texture, so it looks the same everywhere.
  *
  * PaintedBees puts one of those bees where each bee of the cover is painted (Fynn's `bee_*`
  * cut-outs, flat and low-res up close): his cut-out is no longer drawn, and the 3D bee hovers
@@ -28,10 +29,6 @@ export class BeeKit {
   private template: SceneObject | null = null
   private wings: Wing[] = []
   private tried = false
-  private layer: LayerSet | null = null
-
-  /** `camera` is the wearer's camera: it is told to draw the bees' layer. */
-  constructor(private camera: SceneObject | null) {}
 
   /** A copy of the bee under `parent`, at its origin, one unit long; null if the model is missing. */
   make(parent: SceneObject): SceneObject | null {
@@ -73,8 +70,10 @@ export class BeeKit {
       const body = model.instantiate(bee)
       const k = 1 / BEE_LENGTH
       body.getTransform().setLocalScale(new vec3(k, k, k))
+      const unlit = requireAsset("../../InsideTheTrack/Materials/CoverUnlit.mat") as Material
+      const bodies = unlitBody(body, unlit)
       const wingTex = requireAsset("../Textures/BeeWing.png") as Texture
-      const mat = (requireAsset("../../InsideTheTrack/Materials/CoverUnlit.mat") as Material).clone()
+      const mat = unlit.clone()
       mat.mainPass.baseTex = wingTex
       mat.mainPass.twoSided = true
       mat.mainPass.blendMode = BlendMode.Add
@@ -99,41 +98,59 @@ export class BeeKit {
           if (ghost) pivot.name += "Ghost"
         }
       }
-      this.lightUp(bee)
       bee.enabled = false
       this.template = bee
+      print(`${LOG_TAG} bee built: ${bodies} body part(s) drawn unlit with the model's own texture`)
     } catch (e) {
       print(`${LOG_TAG} could not build the bee: ${e}`)
     }
   }
+}
 
-  /** The bee on a layer of its own, drawn by the camera and lit by two lights for it alone. */
-  private lightUp(bee: SceneObject): void {
-    try {
-      const layer = LayerSet.makeUnique()
-      this.layer = layer
-      const set = (o: SceneObject) => {
-        o.layer = layer
-        for (let i = 0; i < o.getChildrenCount(); i++) set(o.getChild(i))
+/**
+ * The bees that fly out of the Flower Boy cover when it pops up (Jorge's CoverBees, the
+ * `Bee0`, `Bee1`... under his InsideTheTrack object) wear the realistic bee too: his flight,
+ * his pinch and his swarm are kept, his own model or picture is switched off. Returns how many
+ * were dressed (0 until his bees exist). Nothing in his script is changed.
+ */
+export function dressCoverBees(kit: BeeKit, inside: SceneObject | null = null): number {
+  const track = inside ?? findInScene("InsideTheTrack")
+  if (!track) return 0
+  let n = 0
+  const visit = (o: SceneObject) => {
+    for (let i = 0; i < o.getChildrenCount(); i++) {
+      const c = o.getChild(i)
+      if (/^Bee\d+$/.test(c.name)) {
+        let worn = false
+        for (let j = 0; j < c.getChildrenCount(); j++) worn = worn || c.getChild(j).name.indexOf("RealBee") === 0
+        if (worn) continue // already wearing it (Tyler's world dresses them too, when it is on)
+        for (let j = 0; j < c.getChildrenCount(); j++) c.getChild(j).enabled = false
+        if (kit.make(c)) n++
+      } else {
+        visit(c)
       }
-      set(bee)
-      const cam = this.camera ? (this.camera.getComponent("Component.Camera") as Camera) : null
-      if (cam) cam.renderLayer = cam.renderLayer.union(layer)
-      const sun = global.scene.createSceneObject("RealBeeSun")
-      sun.getTransform().setWorldRotation(quat.fromEulerAngles(-0.7, 0.44, 0))
-      const direct = sun.createComponent("Component.LightSource") as LightSource
-      direct.lightType = LightType.Directional
-      direct.intensity = 1.1
-      direct.renderLayer = layer
-      const sky = global.scene.createSceneObject("RealBeeSky")
-      const ambient = sky.createComponent("Component.LightSource") as LightSource
-      ambient.lightType = LightType.Ambient
-      ambient.intensity = 0.45
-      ambient.renderLayer = layer
-    } catch (e) {
-      print(`${LOG_TAG} could not light the bees: ${e}`)
     }
   }
+  visit(track)
+  if (n > 0) print(`${LOG_TAG} the ${n} bees of the Flower Boy pop-up are the realistic bee now`)
+  return n
+}
+
+function findInScene(name: string): SceneObject | null {
+  const search = (o: SceneObject, depth: number): SceneObject | null => {
+    if (o.name === name) return o
+    if (depth === 0) return null
+    for (let i = 0; i < o.getChildrenCount(); i++) {
+      const found = search(o.getChild(i), depth - 1)
+      if (found) return found
+    }
+    return null
+  }
+  for (let i = 0; i < global.scene.getRootObjectsCount(); i++) {
+    const found = search(global.scene.getRootObject(i), 3)
+    if (found) return found
+  }
+  return null
 }
 
 type Painted = {start: number; dur: number; bee: SceneObject; spot: vec3; size: number; radius: number; speed: number; phase: number}
@@ -210,6 +227,32 @@ export class PaintedBees {
     print(`${LOG_TAG} ${this.bees.length} painted bees are 3D bees now`)
     return true
   }
+}
+
+/** Every visual of the model drawn unlit, with the texture its own material carries. */
+function unlitBody(body: SceneObject, unlit: Material): number {
+  let n = 0
+  const visit = (o: SceneObject) => {
+    for (const v of o.getComponents("Component.RenderMeshVisual") as RenderMeshVisual[]) {
+      const own = v.mainMaterial
+      // glTF imports carry their colour as baseColorTexture; other materials as baseTex
+      const pass = own ? (own.mainPass as any) : null
+      const tex = pass ? ((pass.baseColorTexture || pass.baseTex) as Texture) : null
+      if (!tex) continue
+      const m = unlit.clone()
+      m.mainPass.baseTex = tex
+      m.mainPass.baseColor = new vec4(1, 1, 1, 1)
+      m.mainPass.blendMode = BlendMode.Disabled
+      m.mainPass.depthWrite = true
+      m.mainPass.depthTest = true
+      m.mainPass.twoSided = true
+      v.mainMaterial = m
+      n++
+    }
+    for (let i = 0; i < o.getChildrenCount(); i++) visit(o.getChild(i))
+  }
+  visit(body)
+  return n
 }
 
 function wingQuad(): RenderMesh {
