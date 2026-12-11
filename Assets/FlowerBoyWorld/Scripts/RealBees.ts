@@ -113,8 +113,8 @@ export class BeeKit {
  * his pinch and his swarm are kept, his own model or picture is switched off. Returns how many
  * were dressed (0 until his bees exist). Nothing in his script is changed.
  */
-export function dressCoverBees(kit: BeeKit): number {
-  const track = findInScene("InsideTheTrack")
+export function dressCoverBees(kit: BeeKit, inside: SceneObject | null = null): number {
+  const track = inside ?? findInScene("InsideTheTrack")
   if (!track) return 0
   let n = 0
   const visit = (o: SceneObject) => {

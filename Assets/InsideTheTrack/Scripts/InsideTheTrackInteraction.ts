@@ -65,6 +65,7 @@ import {Portal, PORTAL_INSIDE, PORTAL_OVER} from "./Portal"
 import {CardSpot, CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
+import {BeeKit, dressCoverBees} from "../../FlowerBoyWorld/Scripts/RealBees"
 
 enum Stage {
   Ready = "Ready",
@@ -378,6 +379,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private album = "" // of the picture that is showing, as Spotify names it
   private bundled = true // the picture that is showing is the bundled one
   private bees: CoverBees | null = null
+  // Bo: the bees wear the realistic 3D bee (FlowerBoyWorld/Scripts/RealBees.ts); its wings beat here.
+  private realBees = new BeeKit()
   private depthPending = true
   private depthWait = -1 // seconds since depth was asked for; -1 when not waiting
   private depthTries = 0
@@ -516,6 +519,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
     const beeModel = this.paintedBees ? null : (requireAsset("../Models/BeeFlight/BeeFlight.glb") as ObjectPrefab)
     this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT, beeModel)
+    dressCoverBees(this.realBees, this.sceneObject)
     this.showCover(this.fallbackCover, "")
 
     // IK subscriptions and the camera are ready from OnStartEvent on, not in onAwake.
@@ -1034,6 +1038,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       }
       this.bees.out = out
       this.bees.update(dt, this.beeFrame())
+      this.realBees.flap()
       if (this.bees.caught !== this.beeCaught) {
         this.beeCaught = this.bees.caught
         print(`${LOG_TAG} ${this.beeCaught ? "Bee caught" : "Bee let go"}`)
