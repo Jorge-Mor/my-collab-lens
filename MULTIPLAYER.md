@@ -1,6 +1,6 @@
 # Inside the Track, together (co-located multiplayer) — working spec
 
-Owner: PM agent. Branch `experiment/multiplayer-colocated`. Status: iteration 0 (spec). Time box: no new work after 08:55 CET.
+Owner: PM agent. Branch `experiment/multiplayer-colocated`. Status: spec v2 (after review-iter0 + test-plan). Time box: no new work after 08:55 CET.
 
 ## Goal
 Two Specs wearers in the same room share one "Inside the Track" moment. They hear the same song from the
@@ -95,7 +95,13 @@ CAM = skill `specs-camera/references/docs/{transparent-permission,permissions-an
 - **D8 Parcel place**: 45 cm in front of the receiver's head, 25 cm below eye level, facing them; it waits until
   taken. If the receiver leaves, it returns to the giver's card (giver back in Ready with that cover).
 - **D9 Presence is quiet**: a count in the pill plus one-line "<name> is here / left" on the existing label.
-  No avatars or name tags in iterations 1–3.
+  No avatars or name tags in passes 1–2.
+- **D10 Leaving takes two pinches** (pill → "Leave?" for 3 s → pinch again). Reason: the pill sits near the media
+  buttons; one stray pinch must not drop a wearer out (review I2).
+- **D11 No Gemini in Preview tests**: with the stand-in cover in the editor, the album scanner does not auto-start.
+  Reason: two panes double an already rate-limited quota, and tests use the stand-in (test-plan G).
+- **D12 Timing counts from what the host knows**: the host learns a new track only at its next poll (4 s), so
+  "follows within N s" counts from the host's `track changed` line, not from the button press.
 
 ## Roles and vocabulary
 - **Host**: owns the music entity; its laptop bridge plays (the same bridge for everyone, configured in the Lens).
@@ -106,9 +112,13 @@ CAM = skill `specs-camera/references/docs/{transparent-permission,permissions-an
 
 ## Test setup (all multi-pane criteria)
 T0: Two visible panes A, B (PreviewPanelTool openPreview), same Specs device + Interactive room, Device Type
-Override Specs (WebSocket needs it); `CameraCoverSource.standInInEditor` ticked (no Gemini calls); Session ID
-randomized before the run; monitor via ConnectedLensMonitorTool after both panes joined. Spatial tests: move B's
-camera ≥ 100 cm sideways and turn it to face A's start. Pause previews when done.
+Override Specs (WebSocket needs it); `CameraCoverSource.standInInEditor` ticked and no `[AlbumRecognizer]` scan
+lines (D11); Session ID randomized before the run; join panes ≥ 2 s apart (near-simultaneous joins can each create
+a store); monitor via ConnectedLensMonitorTool after both panes joined, showing exactly one store per custom id.
+Spatial tests: move B's camera ≥ 100 cm sideways and turn it to face A's start. Shared coordinates = ColocatedWorld's
+frame (not `EnableOnReady`, which sits at +40 cm z). Pause previews when done.
+Bridge evidence: every command a device really sends to the bridge logs `[Together] bridge: <cmd> (for <name>)`;
+the host logs `[Together] track changed: <title>` when its poll sees a new track.
 
 ## User stories and acceptance criteria
 
@@ -123,48 +133,61 @@ camera ≥ 100 cm sideways and turn it to face A's start. Pause previews when do
 - **J3 Indicator** — after J2 the pill text in both panes reads "Together · 2" (QueryRuntimeSceneTool Text).
 - **J4 Clean logs** — no exception/Error lines from SyncKit or `[Together]` in either pane during J1–J3
   (the "Host requires authentication" mock warning is allowed).
+- **J5 Two-step Leave** (D10) — one pinch on the joined pill shows "Leave?" and nothing else changes; after 3 s it
+  reverts to "Together · N". A pinch while "Leave?" shows leaves: the pane logs `[Together] solo again: polling and
+  scanning`, and the other pane's count drops within 10 s. Pressing Together again rejoins (in Preview this resumes
+  the same session, `onSessionResumed`): role and following come back (L2 holds again) with no refresh.
+- **J6 The pill never lifts the cover** — a pinch held ≥ 0.6 s on the pill (join, "Leave?", leave) while Ready logs no
+  `[InsideTheTrack] Carrying` line, and the stage stays Ready. Same for Play/Pause/Next.
+- **J7 Pill clear of the buttons** — the pill's bounds are ≥ 1.5 cm below the media buttons at their grown (hover)
+  size. A pinch during "Joining…" cancels the join (pill back to "Together").
+- **J8 Guest sees a card** — on becoming guest, the deck (card, controls, pill) is shown with the host's cover even if
+  this device never scanned an album. (Preview can't show the hidden-deck case; check in code review and on device.)
 
-### Listen together (iteration 1)
+### Listen together (pass 1)
 *As a guest I hear and see what the host's Spotify plays, and my play/pause still works.*
 - **L1 One poller** — for 60 s after join, B (guest) makes zero now-playing calls and A keeps polling: each pane
-  logs every ~20 s `[Together] role=<host|guest> polls=<n>`; B's n stays 0, A's grows by ≥ 10 per minute.
+  logs every ~20 s `[Together] role=<host|guest> polls=<n>` (n = all now-playing calls from this device, FlowStatus
+  included, counted from the join); B's n stays 0, A's grows by ≥ 10 per minute.
 - **L2 Track follows** — the monitor's `itt_music` store holds title, artist, album, imageUrl, playing matching
-  A's latest now-playing. Press NextButton in A: within 4 s B logs `[InsideTheTrack] Now playing: <same title>`,
-  and B's CoverLabel text shows the same title and artist as A's.
-- **L3 Play/pause follows** — PauseButton in A: `playing` becomes "0" in the store within 4 s and B logs
-  `[Together] following: paused`; PlayButton in A restores "1" the same way.
+  A's latest now-playing. Press NextButton in A; A logs `[Together] track changed: <title>` at its next poll. Within
+  4 s of that line (D12), B logs `[InsideTheTrack] Now playing: <same title>` and B's CoverLabel text shows the same
+  title and artist as A's.
+- **L3 Play/pause follows** — PauseButton in A: `playing` becomes "0" in the store within 4 s of A's bridge line and
+  B logs `[Together] following: paused`; PlayButton in A restores "1" the same way.
 - **L4 Guest control forwarded** — PauseButton in B: B logs `[Together] asked host: pause`; the monitor shows
-  B's request message; A logs `[Together] request from <B name>: pause`; store `playing` = "0" within 4 s.
-  B logs no direct bridge call. Same for NextButton.
+  B's request message; A logs `[Together] request from <B name>: pause` and `[Together] bridge: pause (for <B name>)`;
+  store `playing` = "0" within 4 s. B logs no `bridge:` line. Same for NextButton.
 - **L5 Both hear** — both panes log `[SpotifyAudio] connected` and neither logs `disconnected; retrying` in 60 s.
 - **L6 Late joiner** — open C after a track plays, set up as T0, press Together: within 5 s C shows the current
   title and cover, its `playing` matches the store, and C's polls stay 0.
 - **L7 Host leaves** — run with B joined first (B = host), then `closePreview` B: within 10 s A logs
   `[Together] now host`, `itt_music` owner = A, A's polls start growing; the track keeps updating in A.
 - **L8 Guest leaves** — close B (guest): A's polling and music continue without a gap; A's pill reads
-  "Together · 1"; A's label shows "<B name> left" for ~3 s.
-- **L9 Guest opens alone** (before iteration 2 exists) — B pinch-pull-releases: B's portal opens locally and A
-  logs one `[Together] request from <B>: play`; exactly one play reaches the bridge.
+  "Together · 1". (The "<B name> left" label line is P2, pass 3.)
+- (L9 retired: pass 1 ships world mirroring, so a guest's open is covered by W1/W5 with roles swapped.)
 
-### Same room, same place (iteration 2)
+### Same room, same place (pass 1)
 *As either wearer I see the world open at one real spot, the same for both of us.*
 - **W1 Mirror open** — B's camera moved per T0. In A, pinch the stand-in card, drag ≥ 10 cm (not toward B), release.
   Within 2 s B logs `[InsideTheTrack] Opening: opened by <A name>`; both panes log
-  `[Together] world open at (x, y, z)` with equal values; the Portal object's world position in B equals A's
-  within 2 cm and its forward vectors agree (dot ≥ 0.999) (QueryRuntimeSceneTool per pane).
+  `[Together] world open at (x, y, z) by <A name>, world: <album|none>` with equal values; the Portal object's world
+  position in B equals A's within 2 cm and its forward vectors agree (dot ≥ 0.999) (QueryRuntimeSceneTool per pane).
 - **W2 Anchored to the room, not to B** — B's portal is > 50 cm from (B's head + B's forward × portal distance).
 - **W3 Album world** — with Flower Boy or Dreamland as the shared track, W1 shows the world in both panes
-  (Fynn's reveal / HeatWaves objects enabled in B) at the same spot within 5 cm; B's `worldOpen` is true.
+  (Fynn's reveal / HeatWaves objects enabled in B) at the same spot within 5 cm; both panes' `world open` line
+  names the same album (`worldOpen` itself is a getter, not queryable). Never a world in one pane and a portal in the other.
 - **W4 Close from the guest** — in B pinch the cover while Inside: both panes log `Closing` then `Ready` within
-  3 s; `itt_world` open = "0"; A logs exactly one pause to the bridge.
-- **W5 Music once** — on W1, exactly one play request reaches the bridge (A logs it once; B none).
+  3 s; `itt_world` open = "0"; exactly one `[Together] bridge: pause` line across both panes.
+- **W5 Music once** — on W1 (and on W1 opened from B), exactly one `[Together] bridge: play` line across both panes,
+  from the host; no dust burst or music in a pane that only mirrors.
 - **W6 Late joiner** — C joins while the world is open: within 5 s C is Inside with the portal/world at the same
   spot (within 2 cm), with no gesture in C.
 - **W7 Near-simultaneous opens** — A and B release in the same message (parallel calls): the store ends with one
   value; both panes show one portal at one spot (within 2 cm).
 - **W8 Leaving keeps the world** — closing either pane leaves the world open, unchanged, for the other.
 
-### Hand the cover over (iteration 3)
+### Hand the cover over (pass 2)
 *As the giver I toss the cover to my friend; as the receiver I find it waiting for me and open it.*
 - **H0 Presence** — each joined pane writes its head position (colocated, ≤ 5 Hz) to its own owner-scoped store;
   moving B's camera changes B's store within 1 s; a pane that leaves loses its store.
@@ -185,20 +208,23 @@ camera ≥ 100 cm sideways and turn it to face A's start. Pause previews when do
 - **H8 Receiver leaves** — close B while the parcel waits: within 5 s the parcel is gone in A and A is Ready.
 - **H9 Late joiner** — C joining while a parcel waits sees it at the same spot (within 2 cm), labelled "For <B name>".
 
-### Solo stays as today (every iteration)
+### Solo stays as today (every pass)
 - **S1** — one pane, never joined: pinch-pull-release opens the portal/world exactly as before (same log lines:
   `Carrying`, `Opening`, `Inside`), close works, polling every 4 s, recognition flow unchanged on device.
 - **S2** — the only visible solo change is the Together pill: its bounds don't intersect the card, the label or the
   playback controls (GetBoundingBox / runtime AABB); it never covers the portal or world.
 - **S3** — no `[Together]` lines in solo other than one startup line; no SyncKit errors (e.g. "Location Cloud
   Storage Module must be set!").
-- **S4** — Leave (if a Leave control exists) returns the pane to solo: guest resumes its own polling and scanning.
+- **S4** — Leave (J5) returns the pane to solo: a former guest resumes its own polling (and scanning on device);
+  role = solo, no relay left attached (a tap while solo never reaches another device later).
 
 ## Polish criteria (Specs UI style: UIKit glass, as CoverFrame / CoverLabel)
 - **P1 Pill** — a BeveledPrism glass pill ≤ 3 cm tall under the playback controls, child of the deck (follows the
-  card). States: "Together" → "Joining…" → "Together · N"; on failure "Couldn't join" for 3 s, then "Together".
+  card). States: "Together" → "Joining…" → "Together · N" → "Leave?"; on failure "Couldn't join" (reason on the
+  label line) for 3 s, then "Together"; "Reconnecting…" while the connection is lost (never "Together · 0").
   Visible in Ready and (compact) Inside; hidden while Carrying, Opening, Closing.
-- **P2 Arrivals** — "<name> is here" / "<name> left" for ~3 s on the existing label line; no new panels or toasts.
+- **P2 Arrivals** — "<name> is here" / "<name> left" for ~3 s on the existing label line; no new panels or toasts;
+  never for the Connected Lens Monitor's own connection.
 - **P3 Guest controls look and work the same** (forwarded), never greyed out.
 - **P4 Parcel** — as H3; arrives as the cover's glowing dots flying from the giver's hand to the parcel spot
   (≤ 1.2 s) in every pane; pulses gently while it waits; nothing else floats in front of the receiver.
@@ -206,19 +232,16 @@ camera ≥ 100 cm sideways and turn it to face A's start. Pause previews when do
   validator (`ls-clad:specs-sync-kit-validator`) reports no issues except the intentional `OFF` start mode.
 - **P6 (optional, last)** — a faint glass dot above each other wearer's head (≤ 3 cm), only while joined.
 
-## Priority and iteration plan (~05:50–08:55)
-1. **Iteration 1, 05:50–06:45: join + Listen together.** SyncKit prefab (start mode OFF, Examples off, content
-   under ColocatedWorld/EnableOnReady), Together pill with count, music entity (claim on create), guest stops
-   polling and scanning, follows track/cover/caption/playing, forwards panel buttons and open/close music.
-   Check: J1–J4, L1–L5, L8, L9, S1–S3. Stretch: L6, L7.
-2. **Iteration 2, 06:45–07:35: Same room, same place.** World store (opener head + drop + album/image + seq),
-   mirrored open/close via the same `open()` geometry, late joiner. Check: W1–W8 (W7 stretch), re-check L2, S1.
-3. **Iteration 3, 07:35–08:25: Hand the cover over.** Head presence, aim test, parcel store + glass parcel,
-   receiver pinch → Carrying. Check: H0–H8 (H9 stretch), re-check W1, S1.
-4. **Iteration 4, 08:25–08:55: polish + docs.** P1–P5, fill the two sections below. P6 only if all green.
-Rule: if an iteration misses its box, ship what passes, record the rest under Known limits, move on.
+## Priority and plan (Engineer passes, to ~08:55)
+1. **Pass 1 (now): join + Listen together + Same room.** SyncKit (OFF), pill with count and two-step Leave, music
+   entity, guests follow and forward, mirrored world open/close at the shared spot, late joiner.
+   Check: J1–J8, L1–L5, L8, W1–W6, W8, S1–S4. Stretch: L6, L7, W7.
+2. **Pass 2: Hand the cover over + presence.** Head presence, aim test, parcel store + glass parcel, receiver pinch
+   → Carrying. Check: H0–H8 (H9 stretch); re-check W1, L2, S1.
+3. **Pass 3: polish, fixes, docs.** P1–P5, review/test fixes, fill the two sections below. P6 only if all green.
+Rule: if a pass misses its box, ship what passes, record the rest under Known limits, move on.
 
-## How to try it on two Specs (stub — fill in iteration 4)
+## How to try it on two Specs (stub — fill in pass 3)
 1. Laptop: bridge + tunnel running (Docs/Phone-Album-Flow.md "Setup"); Spotify app output → BlackHole.
 2. Push the Lens to each Specs, one device awake at a time (or one Lens Studio per device with the same Session ID).
 3. Optional: same Session ID in each Specs app (Developer Settings > Skip Session Selection); Extended Permissions on.
@@ -227,8 +250,14 @@ Rule: if an iteration misses its box, ship what passes, record the rest under Kn
 6. Try: music follows; open the cover; toss it to the other wearer. TODO: exact cues and timings after testing.
 
 ## Known limits / untested (stub — fill as we go)
-- Preview's colocated frame is the AR origin in every pane: real alignment between two Specs is only provable on device.
+- Preview's colocated frame is the AR origin in every pane (colocated == world at ColocatedWorld): real alignment
+  between two Specs is only provable on device.
 - F1 restriction risk (getPixels, ML output data under Connected Lenses) untested on device; fallbacks exist.
+- Device only, hidden by the stand-in in Preview (review I1): the deck stays hidden until this device's camera
+  recognizes an album, so a fresh guest had no pill and no card. Engineer is fixing it (J8); verify on device.
+- Device only (review m7): launching the Lens on a second pair of glasses runs `startSilent()`, which pauses the
+  shared Spotify (at launch and 4 s later), and its scanner can load albums into it before joining. Engineer is
+  adding a mitigation; until verified, the guest launches before the host opens the world.
 - Device suspension / rejoin and the Specs session selector are device-only (SK §10).
 - Audio is per-device streaming; wearers may hear up to ~0.5 s apart. Bees are per wearer (D5).
 - Guests can't take in a song with the fist gesture while joined (D4).

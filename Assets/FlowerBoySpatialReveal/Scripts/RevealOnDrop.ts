@@ -82,9 +82,12 @@ export class RevealOnDrop extends BaseScriptComponent {
         print(`${LOG_TAG} no drop point: the reveal plays in front of the wearer`)
         this.reveal.play()
       } else {
-        const start = this.startPoint(drop)
+        // From the eyes of whoever opened it (in Together that may be another wearer), so the
+        // field stands at the same spot for everyone.
+        const eye = this.openerEye()
+        const start = this.startPoint(drop, eye)
         print(`${LOG_TAG} card dropped at ${drop.toString()}: the reveal starts beyond it, at ${start.toString()}`)
-        this.reveal.playAt(start)
+        this.reveal.playAt(start, eye)
       }
       this.shown = true
     } else if (stage !== "Inside" && this.shown) {
@@ -97,10 +100,15 @@ export class RevealOnDrop extends BaseScriptComponent {
   }
 
   /** On the way from the wearer to the drop, `startDistance` out and `startBelowEye` under the eyes. */
-  private startPoint(drop: vec3): vec3 {
-    const eye = this.reveal.camera.getTransform().getWorldPosition()
+  private startPoint(drop: vec3, eye: vec3): vec3 {
     const way = new vec3(drop.x - eye.x, 0, drop.z - eye.z).normalize()
     return eye.add(way.uniformScale(this.startDistance)).add(new vec3(0, -this.startBelowEye, 0))
+  }
+
+  /** The opener's eyes as the portal opened (set by every open; the origin is a real spot in Preview). */
+  private openerEye(): vec3 {
+    const head = this.insideTheTrack.openerHead
+    return head && typeof head.x === "number" ? head : this.reveal.camera.getTransform().getWorldPosition()
   }
 
   /** Where the card was let go: Jorge's script keeps it as `carryPos`, frozen once it opens. */

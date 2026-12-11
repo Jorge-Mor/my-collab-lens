@@ -2292,6 +2292,7 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> d69bbedc-8116-4e65-a247-a82021d63134
+    - !<own> df7ae5df-595d-4ade-a059-9f64b3fe8052
   Components:
     []
 - !<ScriptComponent/7714fa48-e566-4261-a3df-61a45f3541da>
@@ -3417,6 +3418,22 @@
       hideUntilDismissed: !<reference.SceneObject[]>
         - !<reference> da16e234-d426-4fff-94c5-3437d0c02a93
         - !<reference> 5c107932-b6de-45d9-9cbb-c9dee8b38304
+  ScriptTypes:
+    "":
+      {}
+- !<ScriptComponent/b3cd4a1f-0ab3-4a1e-9aa9-922d3d63ee9c>
+  PrefabRemaps:
+    []
+  Name: TogetherWorld
+  Enabled: true
+  ScriptAsset: !<reference> da31d2d5-7960-497a-9491-664e39c4baa3
+  ScriptInputsDefault:
+    insideTheTrack: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     "":
       {}
@@ -4681,6 +4698,21 @@
     []
   Components:
     - !<own> 77564cfd-98a4-4fbc-8a84-05e2c47bf57c
+- !<SceneObject/df7ae5df-595d-4ade-a059-9f64b3fe8052>
+  PrefabRemaps:
+    []
+  Name: TogetherWorld
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> b3cd4a1f-0ab3-4a1e-9aa9-922d3d63ee9c
 - !<ScriptComponent/e0828bae-cdbc-4616-adb6-968a2a2985c2>
   PrefabRemaps:
     []

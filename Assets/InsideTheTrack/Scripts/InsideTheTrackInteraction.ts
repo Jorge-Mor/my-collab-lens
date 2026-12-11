@@ -67,7 +67,7 @@ import {Portal, PORTAL_INSIDE, PORTAL_OVER} from "./Portal"
 import {CardSpot, CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
-import {isTogetherGuest} from "../../Together/Scripts/TogetherRole"
+import {isTogetherGuest, togetherRole} from "../../Together/Scripts/TogetherRole"
 
 enum Stage {
   Ready = "Ready",
@@ -468,6 +468,45 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     return this.heroToPos
   }
 
+  /** The album whose whole world opens with the portal now; "" if just the picture. */
+  get worldAlbum(): string {
+    return this.inWorld ? this.albumName : ""
+  }
+
+  /** Where the eyes of the wearer who opened the portal were (this wearer's, or another's in Together). */
+  get openerHead(): vec3 {
+    return this.roomPos
+  }
+
+  // ---------------------------------------------------------------- Together (null/unused when solo)
+
+  /** This wearer opened the portal: drop, head and level direction out, in world space. */
+  public onOpened: ((drop: vec3, head: vec3, out: vec3) => void) | null = null
+  /** This wearer closed the portal. */
+  public onClosed: (() => void) | null = null
+
+  /**
+   * Another wearer opened the portal: it grows here at the same spot, as for them (no carry,
+   * no music: their open asked for it). Only from Ready; false if this wearer is busy.
+   */
+  openFromAfar(drop: vec3, head: vec3, out: vec3, by: string): boolean {
+    if (this.stage !== Stage.Ready) {
+      print(`${LOG_TAG} Not opening for ${by}: ${this.stage}`)
+      return false
+    }
+    this.openAt(drop, head, out, by)
+    return true
+  }
+
+  /** Another wearer closed the portal: it closes here too, without touching the music. */
+  closeFromAfar(by: string): boolean {
+    if (this.stage !== Stage.Opening && this.stage !== Stage.Inside) {
+      return false
+    }
+    this.closeAs(by)
+    return true
+  }
+
   /**
    * Whether something `room` cm across at `p` stands wholly beyond the portal, as
    * the wearer sees it. A world plants only there: nothing of it stands on the
@@ -749,7 +788,15 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (out.length < 8) {
       out = flat(this.camT.back) // a camera looks down its local -Z
     }
-    out = out.normalize()
+    this.openAt(drop, head, out.normalize(), "")
+  }
+
+  /**
+   * The portal opens for a drop at `drop` by a wearer whose eyes were at `head`, looking
+   * level along `out`. `by` empty: this wearer's own drop; otherwise another wearer's (Together).
+   */
+  private openAt(drop: vec3, head: vec3, out: vec3, by: string): void {
+    const local = by === ""
     this.roomOut = out
     this.inWorld = this.coverHasWorld()
 
@@ -777,24 +824,49 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
     // The pieces burst from the hand out into the room, as the picture grows out of them.
     this.holdPieces(false)
-    const away = drop.sub(head)
-    this.dust.burst(drop, away.length > 1 ? away.normalize() : this.camT.back, BURST_S, BURST_STAGGER_S)
+    if (local) {
+      const away = drop.sub(head)
+      this.dust.burst(drop, away.length > 1 ? away.normalize() : this.camT.back, BURST_S, BURST_STAGGER_S)
+      this.startMusic()
+    } else {
+      this.carryPos = drop // where it was dropped, for the scripts that read it (RevealOnDrop)
+      this.startedMusic = false // the opener's open asked for the music
+    }
     this.hint.text = ""
-    this.startMusic()
-    this.setStage(Stage.Opening, `dropped at ${fmt(drop)}`)
+    this.setStage(Stage.Opening, local ? `dropped at ${fmt(drop)}` : `opened by ${by}`)
     this.placeDeck(false)
     this.updateOpening()
+    if (local && this.onOpened) {
+      this.onOpened(drop, head, out)
+    }
   }
 
   private close(): void {
+    this.closeAs("")
+  }
+
+  /** The portal closes: `by` empty, this wearer pinched the cover; otherwise another wearer did (Together). */
+  private closeAs(by: string): void {
+    const local = by === ""
     this.holdPieces(false)
     this.thinDust(1) // the pieces are back, to fly home
     this.dust.begin(DustPlace.Card, CLOSE_DUST_S, CLOSE_STAGGER_S)
     this.heroFromPos = this.heroT.getWorldPosition()
     this.hint.text = ""
-    this.stopMusic()
-    this.setStage(Stage.Closing, "pinched the cover")
+    if (local) {
+      // Together: whoever closes pauses, once, for everyone (they may not be the one who opened).
+      if (togetherRole() !== "solo") {
+        this.startedMusic = true
+      }
+      this.stopMusic()
+    } else {
+      this.startedMusic = false
+    }
+    this.setStage(Stage.Closing, local ? "pinched the cover" : `closed by ${by}`)
     this.placeDeck(false)
+    if (local && this.onClosed) {
+      this.onClosed()
+    }
   }
 
   private enterReady(): void {

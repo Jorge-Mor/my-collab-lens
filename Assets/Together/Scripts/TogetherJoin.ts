@@ -3,9 +3,11 @@
  *
  * The Lens starts alone, exactly as it always has: SyncKit's start mode is Off, so no
  * start menu stands in front of the cover. A small glass "Together" pill waits under the
- * Spotify controls (it rides with them under the cover, and hides with them while the
- * cover is on a phone). Pinch it and SyncKit joins a session; once the session is ready
- * the pill counts who is there, and pinching it again leaves.
+ * Spotify controls: it follows them under the cover, and shows only while the cover is in
+ * Ready. It is not their child, so it shows even while the scanner keeps the cover hidden
+ * (a guest-to-be has nothing to scan). Pinch it and SyncKit joins a session (pinch again
+ * while joining to cancel); once the session is ready the pill counts who is there.
+ * Leaving takes two pinches: "Leave?", then a second pinch within 3 s.
  *
  * A launch into multiplayer from the system (SyncKit's StartMultiplayer launch
  * parameter) still joins on its own. A failed join brings up SyncKit's own start menu
@@ -26,13 +28,16 @@ const LOG_TAG = "[Together]"
 // In the Spotify row's own cm (the row is scaled 0.55 under the cover).
 const PILL_WIDTH = 13
 const PILL_HEIGHT = 4.4
-const PILL_BELOW_ROW = 5.6 // the pill's middle, below the row's middle
+const PILL_BELOW_ROW = 7 // the pill's middle, below the row's middle (2 cm clear of the buttons)
 const TEXT_SIZE = 34
 
 const WORDS_IDLE = "Together"
 const WORDS_JOINING = "Joining\u2026"
 const WORDS_FAILED = "Couldn't join"
 const FAILED_S = 3
+const LEAVE_CONFIRM_S = 3
+const PINCH_GAP_S = 0.6 // one pinch can end twice (two interactors): pinches closer than this count once // a second pinch within this long leaves
+const STUDIO_MONITOR = "STUDIO_CONNECTED_LENS_MONITOR" // Lens Studio's monitor joins every session in Preview
 const PRESENCE_S = 3 // "<name> is here" / "<name> left" stays this long on the cover's label
 
 @component
@@ -47,6 +52,11 @@ export class TogetherJoin extends BaseScriptComponent {
   private joining = false
   private failedFor = 0 // seconds left to show that the last join failed
   private shownWords = ""
+  private lastPinchAt = -10
+  private leaveFor = 0 // seconds left in which a second pinch leaves
+  private pill: SceneObject | null = null
+  private rowT: Transform | null = null // the Spotify row the pill follows
+  private track: InsideTheTrackInteraction | null = null
 
   onAwake(): void {
     this.createEvent("OnStartEvent").bind(() => this.onStart())
@@ -64,20 +74,31 @@ export class TogetherJoin extends BaseScriptComponent {
       this.joining = false
       print(`${LOG_TAG} Session ready: ${session.getUsers().length} here, host: ${session.isHost()}`)
     })
+    session.onSessionResumed.add(() => {
+      this.joining = false // a rejoin in the same Lens run resumes instead of firing onReady
+      print(`${LOG_TAG} Session resumed: ${session.getUsers().length} here`)
+    })
     session.onSessionLeft.add((reason: string) => {
       this.joining = false
+      this.leaveFor = 0
       print(`${LOG_TAG} Left the session (${reason})`)
     })
     // Presence is quiet (D9): one line on the cover's label, nothing else.
     session.onUserJoinedSession.add((_s, user) => this.presence(`${nameOf(user)} is here`))
-    session.onUserLeftSession.add((_s, user) => this.presence(`${nameOf(user)} left`))
+    session.onUserLeftSession.add((_s, user) => {
+      if (user && user.displayName !== STUDIO_MONITOR) this.presence(`${nameOf(user)} left`)
+    })
+    this.track = findInScene<InsideTheTrackInteraction>(InsideTheTrackInteraction.getTypeName())
 
     if (!this.host) {
       const panel = findSpotifyPanel()
       this.host = panel ? panel.getSceneObject() : this.sceneObject
     }
-    const pill = createChildSceneObjectWithParentLayer("TogetherPill", this.host)
-    pill.getTransform().setLocalPosition(new vec3(0, -PILL_BELOW_ROW, 0))
+    // The pill follows the row (see follow()) without being its child: the row's cover may be hidden.
+    this.rowT = this.host.getTransform()
+    const pill = createChildSceneObjectWithParentLayer("TogetherPill", this.sceneObject)
+    this.pill = pill
+    this.follow()
     const button = pill.createComponent(Button.getTypeName()) as Button
     button.setVariant({theme: "System3", shape: "Capsule", style: "Prism"})
     button.size = new vec3(PILL_WIDTH, PILL_HEIGHT, 1)
@@ -89,13 +110,24 @@ export class TogetherJoin extends BaseScriptComponent {
   }
 
   private onPinch(): void {
+    const now = getTime()
+    if (now - this.lastPinchAt < PINCH_GAP_S) return
+    this.lastPinchAt = now
     const session = SessionController.getInstance()
     if (session.getIsReady()) {
+      if (this.leaveFor <= 0) {
+        this.leaveFor = LEAVE_CONFIRM_S // "Leave?": the next pinch within 3 s leaves
+        return
+      }
+      this.leaveFor = 0
       print(`${LOG_TAG} Leaving the session`)
       session.leaveSession()
       return
     }
     if (this.joining) {
+      this.joining = false
+      print(`${LOG_TAG} Join cancelled`)
+      session.leaveSession()
       return
     }
     this.joining = true
@@ -108,11 +140,14 @@ export class TogetherJoin extends BaseScriptComponent {
     if (!this.button) {
       return
     }
+    this.follow()
     this.failedFor = Math.max(0, this.failedFor - getDeltaTime())
+    this.leaveFor = Math.max(0, this.leaveFor - getDeltaTime())
     const session = SessionController.getInstance()
     if (session.getIsReady()) {
       const n = session.getUsers().length
-      this.show(session.isSingleplayer() ? "Solo \u00b7 leave" : `Together \u00b7 ${n}`)
+      if (this.leaveFor > 0) this.show("Leave?")
+      else this.show(session.isSingleplayer() ? "Solo \u00b7 leave" : `Together \u00b7 ${n}`)
     } else if (this.joining) {
       this.show(WORDS_JOINING)
     } else {
@@ -120,9 +155,21 @@ export class TogetherJoin extends BaseScriptComponent {
     }
   }
 
+  /** Under the Spotify row, as if its child; shown only while the cover is in Ready (not carried or open). */
+  private follow(): void {
+    if (!this.pill || !this.rowT) return
+    const ready = !this.track || this.track.stageName === "Ready"
+    if (this.pill.enabled !== ready) this.pill.enabled = ready
+    if (!ready) return
+    const t = this.pill.getTransform()
+    t.setWorldPosition(this.rowT.getWorldTransform().multiplyPoint(new vec3(0, -PILL_BELOW_ROW, 0)))
+    t.setWorldRotation(this.rowT.getWorldRotation())
+    t.setWorldScale(this.rowT.getWorldScale())
+  }
+
   private presence(words: string): void {
     print(`${LOG_TAG} ${words}`)
-    const track = findInScene<InsideTheTrackInteraction>(InsideTheTrackInteraction.getTypeName())
+    const track = this.track
     // Inside the Track's own label line, the one its hints use ("say" is private to it).
     const label = track as unknown as {say?: (words: string, seconds?: number) => void}
     if (label && typeof label.say === "function") label.say(words, PRESENCE_S)

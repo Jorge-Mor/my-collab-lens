@@ -26,6 +26,7 @@ import {NetworkIdType} from "SyncKit.lspkg/Core/NetworkIdType"
 import {NetworkMessage} from "SyncKit.lspkg/Core/NetworkMessage"
 import {bridgeCalls} from "../../Spotify/Scripts/SpotifyClient"
 import {SharedNowPlaying, SpotifyCommand, SpotifyController} from "../../Spotify/Scripts/SpotifyController"
+import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {setTogetherRole, TogetherRole, togetherRole} from "./TogetherRole"
 
 const LOG_TAG = "[Together]"
@@ -37,6 +38,11 @@ const COMMANDS: SpotifyCommand[] = ["play", "pause", "next", "previous", "playUr
 const ROLE_LOG_S = 20
 /** After a play/pause/skip the host asks Spotify again this soon, so the guests follow within a second or two. */
 const SHARE_AFTER_COMMAND_S = 1
+/**
+ * A second pair of glasses pauses the shared Spotify as it launches (CameraCoverSource's silent
+ * start, before it joins). So when someone joins while the portal is open, the host plays again once, this long after.
+ */
+const REPLAY_AFTER_JOIN_S = 5
 
 type Request = {cmd: SpotifyCommand; uri: string}
 
@@ -62,9 +68,11 @@ export class TogetherMusic extends BaseScriptComponent {
   private roleLogIn = ROLE_LOG_S
   private pollsAtJoin = 0
   private askedBy = "" // host: who the command now going to the bridge is for (empty: this wearer)
+  private track: InsideTheTrackInteraction | null = null
 
   onAwake(): void {
     if (!this.spotify) this.spotify = findInScene<SpotifyController>(SpotifyController.getTypeName())
+    this.track = findInScene<InsideTheTrackInteraction>(InsideTheTrackInteraction.getTypeName())
     const props = [this.title, this.artist, this.album, this.imageUrl, this.uri, this.playing]
     this.entity = new SyncEntity(
       this,
@@ -80,6 +88,7 @@ export class TogetherMusic extends BaseScriptComponent {
 
     const session = SessionController.getInstance()
     session.onSessionLeft.add(() => this.toSolo())
+    session.onUserJoinedSession.add((_s, user) => this.replayFor(user && user.displayName ? user.displayName : "someone"))
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
     this.createEvent("OnDestroyEvent").bind(() => this.toSolo())
   }
@@ -122,6 +131,7 @@ export class TogetherMusic extends BaseScriptComponent {
       }
       this.changed = true // show the host's music now (a late joiner sees the current track at once)
       this.followed = null
+      this.showCard()
       print(`${LOG_TAG} ${this.announced ? "now guest" : "joined as guest"}`)
     }
     this.announced = true
@@ -142,8 +152,14 @@ export class TogetherMusic extends BaseScriptComponent {
   }
 
   private onUpdate(): void {
-    const role = togetherRole()
-    if (role === "solo") return
+    let role = togetherRole()
+    if (role === "solo") {
+      // Every session, a rejoin too (which resumes rather than firing the ready events again).
+      if (!SessionController.getInstance().getIsReady() || !this.entity.isSetupFinished) return
+      this.onJoined()
+      role = togetherRole()
+      if (role === "solo") return
+    }
     const dt = getDeltaTime()
     this.roleLogIn -= dt
     if (this.roleLogIn <= 0) {
@@ -160,9 +176,29 @@ export class TogetherMusic extends BaseScriptComponent {
     }
   }
 
+  /** Guest: the card shows the host's music; the scanner, which would show it, doesn't run here. */
+  private showCard(): void {
+    const deck = this.track ? findChild(this.track.getSceneObject(), "CoverDeck") : null
+    if (deck && !deck.enabled) deck.enabled = true
+  }
+
+  /** Host: someone joined while the portal is open: play again once, as their launch may have paused it. */
+  private replayFor(name: string): void {
+    const later = this.createEvent("DelayedCallbackEvent")
+    later.bind(() => {
+      const stage = this.track ? this.track.stageName : ""
+      if (togetherRole() !== "host" || !this.spotify || (stage !== "Opening" && stage !== "Inside")) return
+      this.askedBy = `${name} joining`
+      this.spotify.play()
+      this.askedBy = ""
+    })
+    later.reset(REPLAY_AFTER_JOIN_S)
+  }
+
   /** Host: Spotify's latest report goes into the shared music (only what changed is sent). */
   private share(now: SharedNowPlaying): void {
     if (!this.entity.doIOwnStore()) return
+    if (now.title !== this.title.currentOrPendingValue) print(`${LOG_TAG} track changed: ${now.title}`)
     setIfChanged(this.title, now.title)
     setIfChanged(this.artist, now.artist)
     setIfChanged(this.album, now.album)
@@ -209,8 +245,12 @@ export class TogetherMusic extends BaseScriptComponent {
     if (!this.entity.doIOwnStore() || !this.spotify) return
     const request = message.data as Request
     if (!request || COMMANDS.indexOf(request.cmd) < 0) return
-    const user = SessionController.getInstance().getUserByConnectionId(message.senderConnectionId)
-    const name = user && user.displayName ? user.displayName : "a guest"
+    // Only a request from another wearer in this session (never one of ours, or a stranger's).
+    const session = SessionController.getInstance()
+    const sender = message.senderConnectionId
+    const user = sender && sender !== session.getLocalConnectionId() ? session.getUserByConnectionId(sender) : null
+    if (!user) return
+    const name = user.displayName || "a guest"
     print(`${LOG_TAG} request from ${name}: ${request.cmd}`)
     const spotify = this.spotify
     this.askedBy = name // read by onBridgeCommand, which the call below runs at once
@@ -254,6 +294,16 @@ function searchFor(obj: SceneObject, typeName: string): Component | null {
   for (let i = 0; i < obj.getChildrenCount(); i++) {
     const found = searchFor(obj.getChild(i), typeName)
     if (found) return found
+  }
+  return null
+}
+
+function findChild(root: SceneObject, name: string): SceneObject | null {
+  for (let i = 0; i < root.getChildrenCount(); i++) {
+    const child = root.getChild(i)
+    if (child.name === name) return child
+    const deeper = findChild(child, name)
+    if (deeper) return deeper
   }
   return null
 }
