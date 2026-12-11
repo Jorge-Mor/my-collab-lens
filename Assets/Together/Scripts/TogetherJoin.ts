@@ -8,8 +8,8 @@
  * to open here). It is not their child, so it shows even while the scanner keeps the cover
  * hidden (a guest-to-be has nothing to scan). Pinch it and SyncKit joins a session (pinch
  * again while joining to cancel); once the session is ready the pill counts who is there.
- * Leaving takes two pinches: "Leave?", then a second pinch within 3 s; the label line then
- * says "Back on your own".
+ * Leaving takes two pinches: "Leave?", then a second pinch 0.6 to 3 s later; the label line
+ * then says "Back on your own".
  *
  * The pill's words: "Together", "Joining…", "Together · N", "Reconnecting…" (ready but no
  * users or no host yet: never "Together · 0"), "Leave?", "Leave" (a singleplayer session
@@ -23,6 +23,8 @@
  */
 import {SessionController} from "SyncKit.lspkg/Core/SessionController"
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
+import {InteractorTriggerType} from "InteractionKit.lspkg/Core/Interactor/Interactor"
+import type {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
 import {ElementContent} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
 import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/ElementContentFactory"
 import {createChildSceneObjectWithParentLayer} from "UIKit.lspkg/Scripts/Utility/SceneUtilities"
@@ -51,6 +53,7 @@ const WORDS_LEAVE = "Leave" // a singleplayer session (launch parameter): one wo
 const WORDS_BACK = "Back on your own"
 const FAILED_S = 3
 const LEAVE_CONFIRM_S = 3
+const LEAVE_MIN_GAP_S = 0.6 // the second Leave pinch comes at least this long after the first (and within 3 s)
 const PINCH_GAP_S = 0.6 // one pinch can end twice (two interactors): pinches closer than this count once
 const STUDIO_MONITOR = "STUDIO_CONNECTED_LENS_MONITOR" // Lens Studio's monitor joins every session in Preview
 const SAY_S = 3 // words on the cover's label line: "<name> is here", "Back on your own", a failed join
@@ -72,6 +75,7 @@ export class TogetherJoin extends BaseScriptComponent {
   private shownWords = ""
   private lastPinchAt = -10
   private leaveFor = 0 // seconds left in which a second pinch leaves
+  private leaveAskedAt = -10 // when "Leave?" came up
   private pill: SceneObject | null = null
   private rowT: Transform | null = null // the Spotify row the pill follows
   private track: InsideTheTrackInteraction | null = null
@@ -140,23 +144,35 @@ export class TogetherJoin extends BaseScriptComponent {
     button.size = new vec3(PILL_WIDTH, PILL_HEIGHT, 1)
     button.initialize()
     this.content = addContentToElement(pill, {text: WORDS_IDLE, textSize: TEXT_SIZE})
-    button.onTriggerUp.add(() => this.onPinch())
+    // A poke counts as a press too: up close the pill's fingertip press arrives as a poke (also the
+    // tool's Pinch in Preview), so a pinch-only pill would not answer. The two-step Leave's timing
+    // (0.6 to 3 s) is what keeps one gesture from leaving. Each press logs which trigger it was.
+    button.onTriggerUp.add((e: InteractorEvent) => this.onPinch(isPinch(e) ? "pinch" : "poke"))
     this.button = button
     this.show(WORDS_IDLE)
   }
 
-  private onPinch(): void {
+  private onPinch(kind: string): void {
     if (coverBusy()) {
-      print(`${LOG_TAG} ignored the pill: the cover is moving`) // a hand passing through, not a press
+      print(`${LOG_TAG} ignored the pill (${kind}): the cover is moving`) // a hand passing through, not a press
       return
     }
     const now = getTime()
-    if (now - this.lastPinchAt < PINCH_GAP_S) return
+    if (now - this.lastPinchAt < PINCH_GAP_S) {
+      print(`${LOG_TAG} ignored a pill ${kind} ${(now - this.lastPinchAt).toFixed(2)} s after the last`)
+      return
+    }
     this.lastPinchAt = now
     const session = SessionController.getInstance()
     if (session.getIsReady()) {
       if (this.leaveFor <= 0) {
         this.leaveFor = LEAVE_CONFIRM_S // "Leave?": the next pinch within 3 s leaves
+        this.leaveAskedAt = now
+        print(`${LOG_TAG} Leave? (${kind})`)
+        return
+      }
+      if (now - this.leaveAskedAt < LEAVE_MIN_GAP_S) {
+        print(`${LOG_TAG} ignored a second Leave pinch ${(now - this.leaveAskedAt).toFixed(2)} s after the first`)
         return
       }
       this.leaveFor = 0
@@ -238,6 +254,12 @@ export class TogetherJoin extends BaseScriptComponent {
       this.content.text = words
     }
   }
+}
+
+/** The press is (or was, at its end) a pinch rather than a poke. */
+function isPinch(e: InteractorEvent): boolean {
+  const i = e ? e.interactor : null
+  return !!i && ((i.currentTrigger | i.previousTrigger) & InteractorTriggerType.Pinch) !== 0
 }
 
 /** Wearers in the session, this one included: Lens Studio's monitor is no wearer. */
