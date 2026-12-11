@@ -29,10 +29,14 @@
 // Recording Spotify's output is an unofficial use: fine for a personal demo,
 // not for a published Lens.
 //
+// On a Mac, play/pause/next/previous and now-playing use the Web API, and the
+// Spotify app on this Mac (through AppleScript) whenever the Web API refuses,
+// e.g. Spotify's rate limit. PLAYER=web or PLAYER=mac picks one only.
+//
 // Sign-in is Spotify's Authorization Code flow with PKCE: it needs the app's
 // client ID and no client secret. Playback control needs Spotify Premium.
 // No dependencies; Node 18 or newer.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -50,6 +54,15 @@ const TOKENS_FILE = path.join(HERE, ".tokens.json");
 const KEY_FILE = path.join(HERE, ".bridge-key");
 const API = "https://api.spotify.com/v1";
 const ACCOUNTS = "https://accounts.spotify.com";
+// Where playback (play, pause, next, previous, now-playing) is driven:
+// - "auto", the default on a Mac: Spotify's Web API, and the Spotify app on
+//   this Mac through AppleScript whenever the Web API refuses (rate limit, no
+//   Premium, no device, signed out). The glasses hear the Mac app anyway.
+// - "web": the Web API only, on whichever device is active.
+// - "mac": the Mac app only; no Web API calls for playback at all.
+// Search always uses the Web API.
+const PLAYER = process.env.PLAYER || (process.platform === "darwin" ? "auto" : "web");
+const OSASCRIPT = process.env.OSASCRIPT || "/usr/bin/osascript";
 
 // The key the Lens sends in X-Bridge-Key. The bridge is reachable through a
 // public tunnel; without the key nobody else can drive this Spotify account.
@@ -114,13 +127,17 @@ async function accessToken() {
 // Spotify allows an app only so many calls in a rolling 30 s window. Past
 // that it answers 429 with a Retry-After (seconds), and calling again before
 // then only keeps it refusing. Until that time has passed the bridge sends
-// Spotify nothing and answers 429 itself.
-let spotifyBlockedUntil = 0;
-const secondsBlocked = () => Math.max(0, Math.ceil((spotifyBlockedUntil - Date.now()) / 1000));
+// Spotify nothing and answers 429 itself. Spotify has blocked the player
+// endpoints (/me/player...) while search still answered, so the player and
+// everything else are waited for separately.
+const blockedUntil = { player: 0, other: 0 };
+const familyOf = (pathname) => (pathname.startsWith("/me/player") ? "player" : "other");
+const secondsBlocked = (family = "player") => Math.max(0, Math.ceil((blockedUntil[family] - Date.now()) / 1000));
 
 // One Spotify Web API call. A 401 forces a token refresh and one retry.
 async function spotify(method, pathname, body) {
-  if (secondsBlocked() > 0) return { status: 429 };
+  const family = familyOf(pathname);
+  if (secondsBlocked(family) > 0) return { status: 429, retryIn: secondsBlocked(family) };
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await accessToken();
     if (!token) return { status: 0 };
@@ -135,8 +152,8 @@ async function spotify(method, pathname, body) {
     }
     if (res.status === 429) {
       const wait = Number(res.headers.get("retry-after"));
-      spotifyBlockedUntil = Date.now() + (Number.isFinite(wait) && wait > 0 ? wait : 5) * 1000;
-      console.log(`spotify-bridge: Spotify says too many requests (${method} ${pathname.split("?")[0]}); sending it nothing for ${secondsBlocked()} s`);
+      blockedUntil[family] = Date.now() + (Number.isFinite(wait) && wait > 0 ? wait : 5) * 1000;
+      console.log(`spotify-bridge: Spotify says too many requests (${method} ${pathname.split("?")[0]}); sending it no ${family === "player" ? "player" : "non-player"} calls for ${secondsBlocked(family)} s`);
     }
     const text = await res.text();
     let json = null;
@@ -145,7 +162,7 @@ async function spotify(method, pathname, body) {
     } catch {
       json = null;
     }
-    return { status: res.status, json };
+    return { status: res.status, json, retryIn: res.status === 429 ? secondsBlocked(family) : 0 };
   }
   return { status: 401 };
 }
@@ -158,7 +175,7 @@ function failure(r) {
   if (r.status === 404 || reason === "NO_ACTIVE_DEVICE") return { status: 409, code: "no_device", message: "Open Spotify on your phone or laptop, then try again." };
   if (reason === "PREMIUM_REQUIRED") return { status: 403, code: "premium_required", message: "Playing from the glasses needs Spotify Premium." };
   if (r.status === 403) return { status: 403, code: "not_allowed", message: err.message || "Spotify refused: is this account on the app's user list?" };
-  if (r.status === 429) return { status: 429, code: "rate_limited", message: secondsBlocked() > 1 ? `Spotify is busy. Try again in ${secondsBlocked()} s.` : "Spotify is busy. Try again in a moment." };
+  if (r.status === 429) return { status: 429, code: "rate_limited", message: r.retryIn > 1 ? `Spotify is busy. Try again in ${r.retryIn} s.` : "Spotify is busy. Try again in a moment." };
   return { status: 502, code: "spotify_error", message: err.message || `Spotify answered ${r.status}` };
 }
 
@@ -176,39 +193,79 @@ const deviceOf = (d) => d && { id: d.id, name: d.name, type: d.type, active: d.i
 
 // Now playing. Every Lens that is running (the glasses, any Lens Studio
 // preview) asks for it every few seconds, from several scripts, which is what
-// ran into Spotify's limit. Spotify is asked at most once every
+// ran into Spotify's limit. The player is asked at most once every
 // NOW_PLAYING_TTL_MS, and that answer is shared by every request meanwhile.
 // While Spotify is refusing (429), the last answer it gave is used instead.
 // Either way the song's position is run on to now, so lyrics keep time.
-// A playback command makes the next request ask Spotify again.
+// A refusal (signed out, not allowed, no device...) is kept as long, so a
+// Lens polling into an error doesn't ask Spotify any more often either.
+// A playback command makes the next request ask the player again.
+// The Mac app is local and has no limit, so its answers are kept only 1 s.
 const NOW_PLAYING_TTL_MS = Number(process.env.NOW_PLAYING_TTL_MS || 3000);
-let lastNowPlaying = null; // {at, until, body}: Spotify's latest answer, when it came, until when it is used
-let askingNowPlaying = null; // the request to Spotify under way, which callers share
+const MAC_TTL_MS = Math.min(1000, NOW_PLAYING_TTL_MS);
+let lastNowPlaying = null; // {at, until, body}: the player's latest answer, when it came, until when it is used
+let lastRefusal = null; // {until, out}: the latest refusal, as sent to the Lens, until when it is used
+let askingNowPlaying = null; // the request to the player under way, which callers share
 let lastControlAt = 0; // when a playback command last went through
+
+async function webNowPlaying() {
+  const r = await spotify("GET", "/me/player?additional_types=episode");
+  if (r.status !== 200 && r.status !== 204) return { refused: fail(r) };
+  const p = r.status === 200 ? r.json : null;
+  return {
+    source: "web",
+    body: p
+      ? { ok: true, playing: p.is_playing, progressMs: p.progress_ms || 0, track: trackOf(p.item), device: deviceOf(p.device) }
+      : { ok: true, playing: false, track: null, device: null, progressMs: 0 },
+  };
+}
+
+// With PLAYER=auto: the Web API, and the Mac app when the Web API refuses.
+// If both refuse, the Lens is told the Web API's reason.
+async function playerNowPlaying() {
+  if (PLAYER === "mac") return macNowPlaying();
+  const web = await webNowPlaying();
+  if (PLAYER !== "auto") return web;
+  if (!web.refused) return using("web", web);
+  const mac = await macNowPlaying();
+  return mac.refused ? web : using("mac", mac, web.refused);
+}
+
+// Logs when PLAYER=auto moves between the Web API and the Mac app, and why.
+let playingThrough = "";
+function using(source, result, refused) {
+  if (source !== playingThrough) {
+    playingThrough = source;
+    if (source === "mac") console.log(`spotify-bridge: playback now through the Spotify app on this Mac (Spotify's Web API: ${refused.body.code}${secondsBlocked() ? `, for ${secondsBlocked()} s` : ""})`);
+    else console.log("spotify-bridge: playback through Spotify's Web API");
+  }
+  return result;
+}
 
 async function askNowPlaying() {
   const started = Date.now();
-  const r = await spotify("GET", "/me/player?additional_types=episode");
-  if (r.status !== 200 && r.status !== 204) return r;
-  const p = r.status === 200 ? r.json : null;
-  const body = p
-    ? { ok: true, playing: p.is_playing, progressMs: p.progress_ms || 0, track: trackOf(p.item), device: deviceOf(p.device) }
-    : { ok: true, playing: false, track: null, device: null, progressMs: 0 };
+  const got = await playerNowPlaying();
   // An answer to a question asked before a play or pause may be out of date already: use it once.
-  const at = Date.now();
-  lastNowPlaying = { at, until: started < lastControlAt ? 0 : at + NOW_PLAYING_TTL_MS, body };
+  const until = started < lastControlAt ? 0 : Date.now() + (got.source === "mac" ? MAC_TTL_MS : NOW_PLAYING_TTL_MS);
+  if (got.refused) {
+    lastRefusal = { until, out: got.refused };
+    return got.refused;
+  }
+  lastRefusal = null;
+  lastNowPlaying = { at: Date.now(), until, body: got.body };
   return null;
 }
 
 async function nowPlaying() {
   let via = "cached";
-  if (!lastNowPlaying || Date.now() >= lastNowPlaying.until) {
+  let refused = lastRefusal && Date.now() < lastRefusal.until ? lastRefusal.out : null;
+  if (!refused && (!lastNowPlaying || Date.now() >= lastNowPlaying.until)) {
     via = askingNowPlaying ? "shared" : "";
     if (!askingNowPlaying) askingNowPlaying = askNowPlaying().finally(() => (askingNowPlaying = null));
-    const refused = await askingNowPlaying;
-    if (refused && (refused.status !== 429 || !lastNowPlaying)) return fail(refused);
-    if (refused) via = "stale";
+    refused = await askingNowPlaying;
   }
+  if (refused && (refused.status !== 429 || !lastNowPlaying)) return { ...refused, via };
+  if (refused) via = "stale";
   const { at, body } = lastNowPlaying;
   const ran = body.playing && body.track ? Date.now() - at : 0;
   const progressMs = Math.min(body.progressMs + ran, (body.track && body.track.durationMs) || Infinity);
@@ -241,11 +298,80 @@ async function control(method, pathname, body, done) {
     if (p.status === 200 && p.json && done(p.json)) return { status: 200, body: { ok: true } };
   }
   if (r.status < 200 || r.status >= 300) return fail(r);
-  // The next now-playing request asks Spotify, so the Lens sees the change at once.
-  lastControlAt = Date.now();
-  if (lastNowPlaying) lastNowPlaying.until = 0;
+  playbackChanged();
   return { status: 200, body: { ok: true } };
 }
+
+// After a playback command, the next now-playing request asks the player, so the Lens sees the change at once.
+function playbackChanged() {
+  lastControlAt = Date.now();
+  if (lastNowPlaying) lastNowPlaying.until = 0;
+  if (lastRefusal) lastRefusal.until = 0;
+}
+
+// ---- The Spotify app on this Mac, through AppleScript (PLAYER=mac) ----
+
+const MAC_DEVICE = { id: "this-mac", name: "Spotify on this Mac", type: "Computer", active: true, volume: null };
+
+function macApp(lines) {
+  return new Promise((resolve) => {
+    execFile(OSASCRIPT, ["-e", `tell application "Spotify"\n${lines}\nend tell`], { timeout: 8000 }, (err, stdout, stderr) =>
+      resolve(err ? { error: String(stderr || err.message).trim() } : { out: String(stdout).replace(/\n$/, "") }),
+    );
+  });
+}
+
+function macFailure(error) {
+  console.log(`spotify-bridge: the Spotify app on this Mac didn't answer: ${error}`);
+  const blocked = /-1743|not authori[sz]ed|not allowed/i.test(error);
+  return {
+    status: 502,
+    body: {
+      ok: false,
+      code: blocked ? "mac_app_not_allowed" : "mac_app",
+      message: blocked ? "Let the bridge control Spotify: System Settings > Privacy & Security > Automation." : "Open the Spotify app on this Mac, then try again.",
+    },
+  };
+}
+
+async function macNowPlaying() {
+  // Fields separated by a character no title contains (ASCII unit separator).
+  const r = await macApp(`set d to character id 31
+set s to player state as string
+if s is "stopped" then return s
+set t to current track
+return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (spotify url of t) & d & (duration of t) & d & (player position) & d & (artwork url of t)`);
+  if (r.error) return { refused: macFailure(r.error) };
+  const f = r.out.split("\x1f");
+  if (f.length < 8) return { source: "mac", body: { ok: true, playing: false, track: null, device: MAC_DEVICE, progressMs: 0 } };
+  const [state, name, artists, album, uri, duration, position, imageUrl] = f;
+  const progressMs = Math.round(Number(position.replace(",", ".")) * 1000) || 0; // the position is written in the Mac's locale
+  return {
+    source: "mac",
+    body: { ok: true, playing: state === "playing", progressMs, track: { name, artists, album, imageUrl, uri, durationMs: Number(duration) || 0 }, device: MAC_DEVICE },
+  };
+}
+
+async function macControl(lines) {
+  const r = await macApp(lines);
+  if (r.error) return macFailure(r.error);
+  playbackChanged();
+  return { status: 200, body: { ok: true } };
+}
+
+// A playback command, by PLAYER: `web` sends it through the Web API, `mac`
+// lines are the AppleScript for the Mac app. With "auto" the Mac app takes
+// over when the Web API refuses; if it refuses too, the Lens gets the Web API's reason.
+async function playerControl(web, mac) {
+  if (PLAYER === "mac") return macControl(mac);
+  const r = await web();
+  if (PLAYER !== "auto") return r;
+  if (r.status === 200) return using("web", r);
+  const m = await macControl(mac);
+  return m.status === 200 ? using("mac", m, r) : r;
+}
+
+const SPOTIFY_URI = /^spotify:(track|album|playlist|artist|episode|show):[A-Za-z0-9]+$/;
 
 const fail = (r) => {
   const f = failure(r);
@@ -324,13 +450,15 @@ const routes = {
 
   // {uri} plays a track, {contextUri} an album or playlist; neither resumes.
   "POST /api/play": async (body) => {
+    const uri = body.uri || body.contextUri;
+    if (uri && !SPOTIFY_URI.test(uri)) return { status: 400, body: { ok: false, code: "bad_request", message: "Not a Spotify URI" } };
     const payload = body.uri ? { uris: [body.uri] } : body.contextUri ? { context_uri: body.contextUri } : undefined;
     const where = body.deviceId ? `?device_id=${encodeURIComponent(body.deviceId)}` : "";
-    return control("PUT", `/me/player/play${where}`, payload, payload ? null : (p) => p.is_playing);
+    return playerControl(() => control("PUT", `/me/player/play${where}`, payload, payload ? null : (p) => p.is_playing), uri ? `play track "${uri}"` : "play");
   },
-  "POST /api/pause": async () => control("PUT", "/me/player/pause", undefined, (p) => !p.is_playing),
-  "POST /api/next": async () => control("POST", "/me/player/next"),
-  "POST /api/previous": async () => control("POST", "/me/player/previous"),
+  "POST /api/pause": async () => playerControl(() => control("PUT", "/me/player/pause", undefined, (p) => !p.is_playing), "pause"),
+  "POST /api/next": async () => playerControl(() => control("POST", "/me/player/next"), "next track"),
+  "POST /api/previous": async () => playerControl(() => control("POST", "/me/player/previous"), "previous track"),
 };
 
 // Sign-in pages answer only on this laptop: a request through a tunnel
@@ -441,6 +569,7 @@ function onPcm(chunk) {
 // SPOTIFY_APP_DEVICE in .env picks the device by name if there are several computers.
 async function playOnThisMac() {
   const r = await spotify("GET", "/me/player/devices");
+  if (r.status !== 200) return;
   const devices = (r.json && r.json.devices) || [];
   const d = devices.find((x) => x.name === process.env.SPOTIFY_APP_DEVICE) || devices.find((x) => x.type === "Computer");
   if (!d) return console.log("spotify-bridge: open the Spotify app on this Mac so playback can move to it");
@@ -513,7 +642,8 @@ function onStreamUpgrade(req, socket) {
           wsSend(socket, 1, Buffer.from(JSON.stringify({ type: "format", sampleRate: SAMPLE_RATE, channels: 1, bits: 16 })));
           console.log(`spotify-bridge: glasses listening (${listeners.size})`);
           startCapture();
-          playOnThisMac().catch((e) => console.log(`spotify-bridge: couldn't move playback: ${e.message}`));
+          // With PLAYER=mac, or while the Web API refuses, the bridge plays on this Mac's app anyway.
+          if (PLAYER !== "mac" && !secondsBlocked()) playOnThisMac().catch((e) => console.log(`spotify-bridge: couldn't move playback: ${e.message}`));
         } else if (!listeners.has(socket)) {
           wsSend(socket, 1, Buffer.from(JSON.stringify({ type: "error", message: "Wrong bridge key" })));
           wsSend(socket, 8, Buffer.alloc(0));
@@ -537,6 +667,8 @@ http
   })
   .listen(PORT, "127.0.0.1", () => {
     console.log(`spotify-bridge: listening on http://127.0.0.1:${PORT}`);
+    const players = { auto: "Spotify's Web API, or the Spotify app on this Mac when the Web API refuses", web: "Spotify's Web API only", mac: "the Spotify app on this Mac only (AppleScript)" };
+    console.log(`spotify-bridge: playback through ${players[PLAYER] || `?? unknown PLAYER=${PLAYER}, using the Web API`}`);
     console.log(`spotify-bridge: ${tokens && tokens.refresh_token ? `signed in as ${tokens.user || "?"}` : `sign in: http://127.0.0.1:${PORT}/login`}`);
     console.log(`spotify-bridge: bridge key ${bridgeKey}`);
   });
