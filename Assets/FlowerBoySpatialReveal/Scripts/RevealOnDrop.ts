@@ -23,6 +23,11 @@ import {ABBEY_ROAD_ALBUMS, AbbeyRoad, isAbbeyRoadAlbum} from "../../AbbeyRoad/Sc
 
 const LOG_TAG = "[RevealOnDrop]"
 
+// Bo's bees in Fynn's field (FieldBees: the painted bees made 3D and hovering, and bees that lift
+// off the flowers) are off: Jorge's cover bees, flying out of the card, are this world's only
+// bees, and Fynn's painted bees stay as he painted them. True brings Bo's back.
+const FIELD_BEES = false
+
 @component
 export class RevealOnDrop extends BaseScriptComponent {
   @input
@@ -53,7 +58,7 @@ export class RevealOnDrop extends BaseScriptComponent {
   private readonly abbeyRoad = new AbbeyRoad()
 
   onAwake(): void {
-    if (this.reveal) this.bees = new FieldBees(this.reveal, this.reveal.camera)
+    if (this.reveal && FIELD_BEES) this.bees = new FieldBees(this.reveal, this.reveal.camera)
     this.createEvent("UpdateEvent").bind(() => this.update())
     // The reveal is that album's whole world. Told so, Jorge's script grows the picture out
     // toward it and lets it thin away there, instead of leaving it standing in a portal at

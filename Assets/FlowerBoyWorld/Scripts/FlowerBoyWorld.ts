@@ -333,7 +333,7 @@ export class FlowerBoyWorld extends BaseScriptComponent {
       }
     }
     this.sunflower = this.sunflower ?? findByName(this.getSceneObject(), "Sunflower")
-    this.beeModel = tryAsset(() => requireAsset("../Models/RealBee.glb"), "RealBee.glb") as ObjectPrefab
+    this.beeModel = tryAsset(() => requireAsset("../Models/RealBeeLite.glb"), "RealBeeLite.glb") as ObjectPrefab
 
     // A root-level holder: everything in it is placed in world space, and it renders after
     // Jorge's objects, which the see-through sunflowers and the glow need.

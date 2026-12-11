@@ -47,14 +47,28 @@ const OVER_THE_PALM = 6
 const FOLLOW_RATE = 14 // 1/s: how closely the place keeps to each new answer
 // Not seen for this long, the phone is gone. Longer than the gaps between the model's answers.
 const LOST_S = 0.6
+// The model is asked at most this often (s): about 15 times a second, which is as fast as a held
+// phone needs following. It runs beside the frame, not in it, and only while someone asks where
+// the phone is (spot): the rest of the time, in the room above all, it doesn't run at all.
+const ASK_EVERY_S = 1 / 15
+// A run not answered in this long is given up on, so one lost answer can't stop the finder.
+const GIVE_UP_S = 2
 
 export class PhoneFinder {
   private readonly ml: MLComponent
   private readonly strip: Texture
   private readonly device: DeviceCamera | null
   private readonly hands: {hand: TrackedHand; holdsPhone: boolean}[]
+  // The model writes its answer into these while it runs...
+  private modelScores: Float32Array | null = null
+  private modelBoxes: Float32Array | null = null
+  // ...and its last whole answer is copied here, so a run under way is never read half done.
   private scores: Float32Array | null = null
   private boxes: Float32Array | null = null
+  private loaded = false
+  private running = false
+  private askedAt = -1 // when the run under way (or the last one) was started
+  private answeredAt = -1 // when the answer in `scores` and `boxes` came
   private columns = 0
   private rows = 0
   private shape = 0.5 // the model's picture: its width over its height
@@ -108,21 +122,52 @@ export class PhoneFinder {
       this.shape = input.shape.x / input.shape.y
       this.fromModel = input.transformer.inverseMatrix
       const where = this.ml.getOutput("loc")
-      this.scores = this.ml.getOutput("cls").data
-      this.boxes = where.data
+      this.modelScores = this.ml.getOutput("cls").data
+      this.modelBoxes = where.data
+      this.scores = new Float32Array(this.modelScores.length)
+      this.boxes = new Float32Array(this.modelBoxes.length)
       this.columns = where.shape.x
       this.rows = where.shape.y
     } catch (e) {
       print(`${LOG_TAG} Can't use the model: ${e}`)
       return
     }
-    this.ml.runScheduled(true, MachineLearning.FrameTiming.Update, MachineLearning.FrameTiming.Update)
-    print(`${LOG_TAG} Looking for a phone, ${this.columns} x ${this.rows} cells`)
+    // Not runScheduled(true, Update, Update), as Snap's Object Detection package has it: that makes
+    // every frame wait for a whole run, and keeps running when nothing reads the answer.
+    this.ml.onRunningFinished = () => this.onAnswered()
+    this.loaded = true
+    print(`${LOG_TAG} Ready to look for a phone, ${this.columns} x ${this.rows} cells`)
+  }
+
+  /** Starts a run of the model beside the frame, unless one is under way or the last began a moment ago. */
+  private ask(now: number): void {
+    if (!this.loaded) return
+    if (this.running && now - this.askedAt < GIVE_UP_S) return
+    if (now - this.askedAt < ASK_EVERY_S) return
+    this.askedAt = now
+    this.running = true
+    try {
+      this.ml.runImmediate(false)
+    } catch (e) {
+      this.running = false
+      print(`${LOG_TAG} Can't run the model: ${e}`)
+    }
+  }
+
+  /** A run is done: its answer is copied out before the next run can write over it. */
+  private onAnswered(): void {
+    this.running = false
+    if (this.modelScores && this.modelBoxes && this.scores && this.boxes) {
+      this.scores.set(this.modelScores)
+      this.boxes.set(this.modelBoxes)
+      this.answeredAt = getTime()
+    }
   }
 
   /** Where the phone is now, in the room; null when none has been seen for a moment. */
   spot(): vec3 | null {
     const now = getTime()
+    this.ask(now)
     if (now !== this.lookedAt) {
       const dt = this.lookedAt < 0 ? 0 : now - this.lookedAt
       this.lookedAt = now
@@ -155,6 +200,10 @@ export class PhoneFinder {
     const w = this.picture.getWidth()
     const h = this.picture.getHeight()
     if (scores === null || boxes === null || fromModel === null || w < 2 || h < 2) {
+      return null
+    }
+    // An answer from before the finder was last asked is about a picture long gone.
+    if (this.answeredAt < 0 || getTime() - this.answeredAt > LOST_S) {
       return null
     }
     this.cutStrip(w / h)

@@ -44,6 +44,8 @@ export class PhoneCover {
   private readonly follower = new PoseFollower()
   private size = 0
   private pretended: CardSpot | null = null
+  private wanted = false // a picture is set to look for
+  private held = false // looking is paused: nothing asks where the picture is
 
   private sampledAt = -1 // the frame's time the tracker was last read at
   private tracking = false
@@ -90,16 +92,35 @@ export class PhoneCover {
       this.size = heightCm * marker.getAspectRatio()
     } catch (e) {
       print(`${LOG_TAG} Can't track this picture: ${e}`)
+      this.wanted = false
       this.object.enabled = false
       return false
     }
-    this.object.enabled = true
+    this.wanted = true
+    this.object.enabled = !this.held
     print(`${LOG_TAG} Looking for the picture on a phone, ${heightCm} cm tall there`)
     return true
   }
 
   stop(): void {
+    this.wanted = false
     this.object.enabled = false
+  }
+
+  /**
+   * Pauses looking for the picture (true), as while the room is open and nothing asks
+   * where the phone is: the tracker costs frames even when its answer goes unread.
+   * False looks again, for the same picture.
+   */
+  hold(held: boolean): void {
+    if (held === this.held) {
+      return
+    }
+    this.held = held
+    this.object.enabled = this.wanted && !held
+    if (this.wanted) {
+      print(`${LOG_TAG} ${held ? "Paused" : "Looking again for"} the picture on the phone`)
+    }
   }
 
   /** Where the phone's picture is now and how it is turned, or null while it is not in view. */

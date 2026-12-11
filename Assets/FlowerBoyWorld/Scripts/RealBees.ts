@@ -65,7 +65,7 @@ export class BeeKit {
   private build(): void {
     this.tried = true
     try {
-      const model = requireAsset("../Models/RealBee.glb") as ObjectPrefab
+      const model = requireAsset("../Models/RealBeeLite.glb") as ObjectPrefab
       const bee = global.scene.createSceneObject("RealBeeTemplate")
       const body = model.instantiate(bee)
       const k = 1 / BEE_LENGTH

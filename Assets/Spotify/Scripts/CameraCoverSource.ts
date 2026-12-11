@@ -38,6 +38,12 @@ import {FlowStep, reportCardHidden, reportFlow} from "./FlowReport"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
 const LOG_TAG = "[CameraCover]"
+// On the glasses the frame rate is printed this often (s), with the stage it ended in: what costs frames shows where.
+const FRAME_REPORT_S = 5
+// With skipScan on, the card is this album, as if the scans had agreed on it.
+const SKIP_TO: Recognition = {artist: "Tyler, The Creator", album: "Flower Boy", track: "See You Again", confidence: 1, evidence: "text_read"}
+// Seconds between asks while Spotify hasn't found it yet.
+const SKIP_RETRY_S = 3
 
 @component
 export class CameraCoverSource extends StandInCover {
@@ -141,6 +147,10 @@ export class CameraCoverSource extends StandInCover {
   @hint("Print once a second how often poses come, how fast the phone moves and how far the cover is led")
   logTracking: boolean = false
 
+  @input
+  @hint("Skip the camera scan: the card is Flower Boy from the start, on the phone, for when recognition keeps failing. Off: show an album on the phone")
+  skipScan: boolean = true
+
   private useCamera = false
   private track: SpotifyTrack | null = null
   private seen: Recognition | null = null
@@ -156,6 +166,7 @@ export class CameraCoverSource extends StandInCover {
   private previous: {track: SpotifyTrack; picture: Texture | null; uri: string} | null = null // the card a swap replaces
   private phone: PhoneCover | null = null // tracks the album's picture on the phone
   private finder: PhoneFinder | null = null // finds the phone itself in the camera's picture
+  private frames = {count: 0, time: 0, slowest: 0, stages: new Set<string>()} // for the frame-rate report
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -182,7 +193,26 @@ export class CameraCoverSource extends StandInCover {
     this.phone = new PhoneCover(WorldCameraFinderProvider.getInstance().getComponent().getSceneObject(), tuning)
     this.startSilent()
     this.createEvent("UpdateEvent").bind(() => this.watchRoom())
-    print(`${LOG_TAG} Show an album on a phone to the glasses`)
+    if (this.skipScan) this.skipTheScan()
+    else print(`${LOG_TAG} Show an album on a phone to the glasses`)
+  }
+
+  /**
+   * No scanning: the card is SKIP_TO, asked of Spotify until it is found. The camera is still
+   * asked for (start, then stop at once), because the phone finder looks at the same frames.
+   */
+  private skipTheScan(): void {
+    this.recognizer.autoStart = false
+    this.recognizer.start()
+    this.recognizer.stop()
+    print(`${LOG_TAG} Skipping the scan: the card is ${SKIP_TO.album}`)
+    const ask = this.createEvent("DelayedCallbackEvent")
+    ask.bind(() => {
+      const ready = !this.insideTheTrack || this.insideTheTrack.stageName === "Ready"
+      if (ready && !this.loadedUri && !this.loading) this.recognizer.injectRecognition({...SKIP_TO}).catch(() => {})
+      ask.reset(SKIP_RETRY_S)
+    })
+    ask.reset(0.5)
   }
 
   /**
@@ -206,15 +236,38 @@ export class CameraCoverSource extends StandInCover {
    */
   private watchRoom(): void {
     if (!this.insideTheTrack) return
-    const ready = this.insideTheTrack.stageName === "Ready"
+    const stage = this.insideTheTrack.stageName
+    // The cover's place on the phone is only asked for while it can be pulled off it (cardAt): the
+    // rest of the time, in the room above all, the picture tracker would only cost frames.
+    if (this.phone) this.phone.hold(stage !== "Ready" && stage !== "Carrying" && stage !== "Returning")
+    this.countFrame(stage)
+    const ready = stage === "Ready"
     if (!ready && !this.scannerPaused) {
       this.scannerPaused = true
       this.recognizer.stop()
     } else if (ready && this.scannerPaused) {
       this.scannerPaused = false
+      if (this.skipScan) return
       print(`${LOG_TAG} Card back: looking for albums again`)
       this.recognizer.start()
     }
+  }
+
+  /** Counts this frame; every few seconds prints frames a second, the slowest frame and the stages they were in. */
+  private countFrame(stage: string): void {
+    const f = this.frames
+    const dt = getDeltaTime()
+    f.count++
+    f.time += dt
+    f.slowest = Math.max(f.slowest, dt)
+    f.stages.add(stage)
+    if (f.time < FRAME_REPORT_S) return
+    const rate = f.count / f.time
+    print(`${LOG_TAG} ${rate.toFixed(0)} frames/s, slowest ${(f.slowest * 1000).toFixed(0)} ms (${Array.from(f.stages).join(", ")})`)
+    f.count = 0
+    f.time = 0
+    f.slowest = 0
+    f.stages.clear()
   }
 
   spotAt(camera: Transform): CoverSpot | null {
@@ -452,6 +505,16 @@ export class CameraCoverSource extends StandInCover {
         this.picture = texture
         if (this.phone) this.phone.look(texture, this.coverOnPhone)
         print(`${LOG_TAG} Ready to take in: ${track.name} - ${track.artists} (seen as ${seen.album || seen.track})`)
+        if (this.skipScan) {
+          // No scan to wait for, and on the glasses' network Spotify can take many seconds to answer:
+          // the card comes up now and Spotify gets the album in the background (opening resumes it).
+          this.loadPaused(track, () => {})
+          this.loading = false
+          this.resting = true
+          this.previous = null
+          this.reveal(0, timing)
+          return
+        }
         if (this.loadIntoSpotify) reportFlow(FlowStep.Spotify, `Loading ${track.name} into Spotify...`)
         // The card waits for Spotify: opening it before the album is there would play the old one.
         const loadAsked = getTime()

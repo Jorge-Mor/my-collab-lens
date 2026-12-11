@@ -592,7 +592,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.setCaptionAlpha(0)
 
     // Bo's realistic bumblebee and his see-through wings: the cover's bees in the round.
-    const beeModel = this.paintedBees ? null : (requireAsset("../../FlowerBoyWorld/Models/RealBee.glb") as ObjectPrefab)
+    const beeModel = this.paintedBees ? null : (requireAsset("../../FlowerBoyWorld/Models/RealBeeLite.glb") as ObjectPrefab)
     const beeWings = this.paintedBees ? null : (requireAsset("../../FlowerBoyWorld/Textures/BeeWing.png") as Texture)
     // Its textures at a size that does not sparkle, and the glow that says it can be caught.
     const beeSkin = this.paintedBees
