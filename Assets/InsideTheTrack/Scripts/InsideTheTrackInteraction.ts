@@ -66,6 +66,7 @@ import {BeeFrame, CoverBees} from "./CoverBees"
 import {CoverFrame} from "./CoverFrame"
 import {CoverLabel} from "./CoverLabel"
 import {CoverParticleTransition} from "./CoverParticleTransition"
+import {CoverSounds} from "./CoverSounds"
 import {HandReach, isFist, Reach, ReachEnd} from "./HandReach"
 import {handFor, pinchPoint, tipsOf} from "./PinchPoint"
 import {Portal, PORTAL_INSIDE, PORTAL_OVER} from "./Portal"
@@ -453,6 +454,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private source: SongSource | null = null
   private reach: HandReach | null = null
   private beeCaught = false
+  private sounds: CoverSounds | null = null // the pinch, the carry, the letting go: see CoverSounds
   private reachHint: Text
   private away: CoverSpot | null = null // the cover out in the world whose pieces are out
   private song: {id: number; at: number; answer: SongAnswer | null; landed: boolean} | null = null
@@ -651,6 +653,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
     this.placeDeck(true)
     this.hideHero()
+    this.sounds = new CoverSounds(this.sceneObject)
 
     this.cardInteractable.onHoverEnter.add((e) => this.setHover(true, e.interactor))
     this.cardInteractable.onHoverExit.add(() => this.setHover(false, null))
@@ -1058,6 +1061,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.pictureInteractable.enabled = grip
     this.pictureCollider.enabled = grip
     this.applyHover()
+    if (this.sounds) {
+      this.sounds.enter(stage)
+    }
     print(`${LOG_TAG} ${stage}${why ? ": " + why : ""}`)
   }
 
@@ -1295,6 +1301,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
 
     this.updateGlow(dt)
+    if (this.sounds) {
+      // The pieces ride a pinch, or a fist taking the cover in or letting it out.
+      const carried =
+        this.stage === Stage.Carrying || this.stage === Stage.TakingIn || this.stage === Stage.LettingOut
+      this.sounds.update(dt, carried ? this.carryPos : null)
+    }
     this.frame.update(dt, {
       pinchable: this.stage === Stage.Ready || this.stage === Stage.Inside,
       pressed: this.stage === Stage.Carrying,
@@ -1323,6 +1335,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         print(`${LOG_TAG} ${this.beeCaught ? "Bee caught" : "Bee let go"}`)
         if (this.beeCaught) {
           this.say(SAY_BEE_CAUGHT)
+          if (this.sounds) {
+            this.sounds.beeCaught()
+          }
         } else if (this.sayText === SAY_BEE_CAUGHT) {
           this.sayTime = 0 // the words were about carrying it
         }
@@ -1580,6 +1595,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private setHover(hovered: boolean, who: Interactor | null): void {
+    // A hand coming onto the cover where a pinch would take it (or, in the room, close it).
+    const pinchable = this.stage === Stage.Ready || this.stage === Stage.Inside
+    if (hovered && !this.hovered && pinchable && this.sounds) {
+      this.sounds.hover()
+    }
     this.hovered = hovered
     this.hoverer = who
     this.applyHover()
