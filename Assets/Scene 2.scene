@@ -710,6 +710,8 @@
   ScriptAsset: !<reference> c42e36d6-0d7d-4f27-9c4f-d61b2da0a462
   ScriptInputsDefault:
     flowerBoyOnly: true
+    startDistance: true
+    startBelowEye: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -717,6 +719,8 @@
       insideTheTrack: !<MappingBased.AssignableType_1> 9f1bd44d-a10c-4f6d-a1a9-3a26f0420e67
       reveal: !<MappingBased.AssignableType_2> c5704770-6705-4e3e-a5a3-0c27e1e2be82
       flowerBoyOnly: true
+      startDistance: !<float> 180.000000
+      startBelowEye: !<float> 41.000000
   ScriptTypes:
     "":
       {}
@@ -1558,6 +1562,7 @@
     bridge: true
     showDetails: true
     showInRoom: true
+    quietOnceCovered: true
     distance: true
     height: true
     spotifyPollSeconds: true
@@ -1570,6 +1575,7 @@
       bridge: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
       showDetails: true
       showInRoom: true
+      quietOnceCovered: true
       distance: !<float> 55.000000
       height: !<float> 9.000000
       spotifyPollSeconds: !<float> 3.000000
@@ -1809,7 +1815,6 @@
     controls: true
     portalHeight: true
     portalDistance: true
-    tilesPerSide: true
     beeSprites: true
     beeAlbum: true
     paintedBees: true
@@ -1824,7 +1829,7 @@
       controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       portalHeight: !<float> 100.000000
       portalDistance: !<float> 180.000000
-      tilesPerSide: !<float> 20.000000
+      tilesPerSide: !<float> 32.000000
       beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       beeAlbum: Flower Boy
       paintedBees: false

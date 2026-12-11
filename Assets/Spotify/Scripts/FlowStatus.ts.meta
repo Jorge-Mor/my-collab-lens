@@ -34,6 +34,7 @@
     distance: false
     height: false
     insideTheTrack: false
+    quietOnceCovered: false
     showDetails: false
     showInRoom: false
     spotifyPollSeconds: false
@@ -51,6 +52,7 @@
       bridge: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
       showDetails: true
       showInRoom: true
+      quietOnceCovered: true
       distance: !<float> 55.000000
       height: !<float> 9.000000
       spotifyPollSeconds: !<float> 3.000000
@@ -63,6 +65,7 @@
     - '// @input AssignableType_3 bridge {"hint":"Bridge client, to show whether Spotify is playing. Not set: the one in the scene."}'
     - '// @input bool showDetails = true {"hint":"Show the small line with the audio stream and what Spotify is doing."}'
     - '// @input bool showInRoom = true {"hint":"Keep the panel up inside the room. Off: it hides while the room is open."}'
+    - '// @input bool quietOnceCovered = true {"hint":"Step back once the cover is up: the label over the cover then says what to do, and this panel shows only trouble. Off: it always shows."}'
     - '// @input float distance = 55 {"hint":"Distance in front of the eyes, in cm."}'
     - '// @input float height = 9 {"hint":"Height above the eyes, in cm (the phone and card sit below)."}'
     - '// @input float spotifyPollSeconds = 3 {"hint":"Seconds between Spotify checks for the detail line."}'
