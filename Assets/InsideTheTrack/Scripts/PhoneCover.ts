@@ -22,6 +22,9 @@ import type {CardSpot} from "./SongSource"
 const LOG_TAG = "[PhoneCover]"
 const HEAD_POSES = 32 // camera poses remembered, one a frame: half a second
 const REPORT_S = 1
+// A picture can't be tracked nearer the camera than this. The tracker's object lies
+// at the camera itself until its first pose is in: that is not a pose.
+const NEAREST_CM = 8
 
 /** How the phone's picture is followed. CameraCoverSource has these in the Inspector. */
 export interface PhoneTracking extends FollowSettings {
@@ -73,10 +76,6 @@ export class PhoneCover {
     this.object.setParent(camera)
     this.object.enabled = false
     this.tracker = this.object.createComponent("Component.MarkerTrackingComponent")
-    this.tracker.onMarkerFound = () => {
-      const away = this.object.getTransform().getWorldPosition().distance(camera.getTransform().getWorldPosition())
-      print(`${LOG_TAG} Sees the picture on the phone, ${away.toFixed(0)} cm away`)
-    }
     this.tracker.onMarkerLost = () => print(`${LOG_TAG} Lost the picture on the phone`)
   }
 
@@ -190,14 +189,20 @@ export class PhoneCover {
       // As it was: where the tracker's object is this frame, head movement since its last pose and all.
       const at = tracked.getWorldPosition()
       const turn = tracked.getWorldRotation()
+      if (tracked.getLocalPosition().length < NEAREST_CM) {
+        return
+      }
       this.follower.measure(now, at.x, at.y, at.z, turn.x, turn.y, turn.z, turn.w, this.tuning)
-      this.tracking = true
+      this.found(tracked.getLocalPosition().length)
       this.poses++
       return
     }
     // A pose is new when the object has moved under the camera: the tracker gives no other sign, and no time.
     const at = tracked.getLocalPosition()
     const turn = tracked.getLocalRotation()
+    if (at.length < NEAREST_CM) {
+      return
+    }
     const l = this.last
     if (this.tracking && at.x === l[0] && at.y === l[1] && at.z === l[2] && turn.x === l[3] && turn.y === l[4] && turn.z === l[5] && turn.w === l[6]) {
       return
@@ -217,8 +222,16 @@ export class PhoneCover {
     if (this.tracking) {
       this.longestMs = Math.max(this.longestMs, this.follower.intervalMs)
     }
-    this.tracking = true
+    this.found(at.length)
     this.poses++
+  }
+
+  /** A pose is in. The first after none says so, with how far away the picture is. */
+  private found(away: number): void {
+    if (!this.tracking) {
+      print(`${LOG_TAG} Sees the picture on the phone, ${away.toFixed(0)} cm away`)
+    }
+    this.tracking = true
   }
 
   /** The head's pose at time `t`: the remembered one nearest before it, or the oldest there is. */

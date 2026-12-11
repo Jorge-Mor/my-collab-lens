@@ -192,6 +192,12 @@ export class PhoneFinder {
   /** The model has answered: where the phone was in the picture it looked at, placed with the head as it was then. */
   private onAnswer(): void {
     const now = getTime()
+    if (this.answeredAt >= 0 && now - this.answeredAt > 1) {
+      // It has rested since its last look: the report counts from here.
+      this.looks = 0
+      this.lookSeconds = 0
+      this.reportedAt = now
+    }
     this.looking = false
     this.inView = this.headThen ? this.inPicture(this.headThen) : null
     this.answeredAt = now

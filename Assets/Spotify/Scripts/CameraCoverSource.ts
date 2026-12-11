@@ -38,6 +38,10 @@ import {FlowStep, reportCardHidden, reportFlow} from "./FlowReport"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
 const LOG_TAG = "[CameraCover]"
+// The tracker of the cover on the phone is started from a frame's update, and tried
+// again this often, this many times, should the glasses refuse it.
+const MARKER_RETRY_S = 0.5
+const MARKER_TRIES = 6
 
 @component
 export class CameraCoverSource extends StandInCover {
@@ -161,6 +165,7 @@ export class CameraCoverSource extends StandInCover {
   private previous: {track: SpotifyTrack; picture: Texture | null; uri: string} | null = null // the card a swap replaces
   private phone: PhoneCover | null = null // tracks the album's picture on the phone
   private finder: PhoneFinder | null = null // finds the phone itself in the camera's picture
+  private markerFor: {picture: Texture; tries: number; at: number} | null = null // a cover the tracker has yet to be started on
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -216,6 +221,7 @@ export class CameraCoverSource extends StandInCover {
    * itself whenever nobody asks where the phone is.)
    */
   private watchRoom(): void {
+    this.startTracker()
     if (!this.insideTheTrack) return
     const stage = this.insideTheTrack.stageName
     const ready = stage === "Ready"
@@ -229,6 +235,23 @@ export class CameraCoverSource extends StandInCover {
       print(`${LOG_TAG} Card back: looking for albums again`)
       this.recognizer.start()
     }
+  }
+
+  /**
+   * Starts the tracker on the cover just found. Not from where the cover arrives, a
+   * network answer: there the glasses have refused it ("global command buffer
+   * disabled"), and the cover then went untracked for the whole run. From a frame's
+   * update instead, and again a few times should it still be refused.
+   */
+  private startTracker(): void {
+    const marker = this.markerFor
+    if (!marker || !this.phone || getTime() < marker.at) return
+    marker.tries++
+    if (this.phone.look(marker.picture, this.coverOnPhone) || marker.tries >= MARKER_TRIES) {
+      this.markerFor = null
+      return
+    }
+    marker.at = getTime() + MARKER_RETRY_S
   }
 
   spotAt(camera: Transform): CoverSpot | null {
@@ -464,7 +487,7 @@ export class CameraCoverSource extends StandInCover {
         timing.cover = getTime() - coverAsked
         this.track = track
         this.picture = texture
-        if (this.phone) this.phone.look(texture, this.coverOnPhone)
+        this.markerFor = {picture: texture, tries: 0, at: 0}
         print(`${LOG_TAG} Ready to take in: ${track.name} - ${track.artists} (seen as ${seen.album || seen.track})`)
         if (this.loadIntoSpotify) reportFlow(FlowStep.Spotify, `Loading ${track.name} into Spotify...`)
         // The card waits for Spotify: opening it before the album is there would play the old one.

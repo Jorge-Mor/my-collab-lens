@@ -214,6 +214,8 @@ const HINT_PHONE = "Pinch the cover and pull it off your phone"
 // already steadied the pose, and following it again would make the cover trail.
 const PHONE_SETTLE_S = 0.2
 const PHONE_SIZE_RATE = 8 // 1/s: the cover shrinking to the phone's picture, and growing back
+// The frame rate is written to the log this often, and at each change of stage.
+const FRAME_LOG_S = 5
 // The picture drops out of sight for a moment whenever the phone moves. Not seen
 // for this long, the phone is gone, and the cover goes back before the wearer.
 const PHONE_LOST_S = 0.8
@@ -336,7 +338,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   coverOpacityOnPhone: number = 0.7
 
   @input
-  @hint("Shows the frame rate in the view, and prints it once a second: for finding what costs the glasses their time. Untick it for a Lens to show")
+  @hint("Shows the frame rate in the view, once a second: for finding what costs the glasses their time. It is written to the log every few seconds either way. Untick it for a Lens to show")
   showFrameRate: boolean = false
 
   @input
@@ -397,7 +399,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   // A pinch on the picture, among bees, that has not pulled it yet: who pinches, and where it began.
   private armed: {hand: TrackedHand | null; grabber: Interactor | null; from: vec3; who: string} | null = null
   private fromRoom = false // the pieces in the hand are the open room's picture, picked up to put back
-  // The frame rate shown (showFrameRate): frames and seconds since it was last worked out, and the longest frame among them.
+  // The frame rate: frames and seconds since it was last worked out, and the longest frame among them.
   private frameText: Text | null = null
   private frames = 0
   private frameSeconds = 0
@@ -1023,6 +1025,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private setStage(stage: Stage, why: string): void {
+    this.reportFrames() // what was counted belongs to the stage that ends here
     this.stage = stage
     this.stageTime = 0
     // The picture can be pinched while the room is open. While it is carried its grip
@@ -1210,29 +1213,38 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
   }
 
-  /** The frame rate, where the wearer sees it and in the log, once a second: only while showFrameRate is ticked. */
+  /**
+   * The frame rate. It is counted always, and written to the log every few seconds
+   * and at each change of stage: a run on the glasses then says what each stage costs
+   * them. With showFrameRate ticked it is also shown in view, once a second.
+   */
   private countFrames(seconds: number): void {
-    if (!this.showFrameRate) {
-      if (this.frameText) {
-        this.frameText.getSceneObject().enabled = false
-      }
-      return
-    }
     this.frames++
     this.frameSeconds += seconds
     this.longestFrame = Math.max(this.longestFrame, seconds)
-    if (this.frameSeconds < 1) {
+    if (this.frameText && !this.showFrameRate) {
+      this.frameText.getSceneObject().enabled = false
+    }
+    if (this.frameSeconds >= (this.showFrameRate ? 1 : FRAME_LOG_S)) {
+      this.reportFrames()
+    }
+  }
+
+  private reportFrames(): void {
+    if (this.frames === 0 || this.frameSeconds <= 0) {
       return
     }
-    if (!this.frameText) {
-      // It rides with the head, a little above the middle of the view.
-      this.frameText = this.text("FrameRate", this.camT.getSceneObject(), 30)
-      this.frameText.getTransform().setLocalPosition(new vec3(0, 9, -60))
-    }
     const words = `${Math.round(this.frames / this.frameSeconds)} fps, longest frame ${(this.longestFrame * 1000).toFixed(0)} ms, ${this.stage}`
-    this.frameText.getSceneObject().enabled = true
-    this.frameText.text = words
     print(`${LOG_TAG} ${words}`)
+    if (this.showFrameRate) {
+      if (!this.frameText) {
+        // It rides with the head, a little above the middle of the view.
+        this.frameText = this.text("FrameRate", this.camT.getSceneObject(), 30)
+        this.frameText.getTransform().setLocalPosition(new vec3(0, 9, -60))
+      }
+      this.frameText.getSceneObject().enabled = true
+      this.frameText.text = words
+    }
     this.frames = 0
     this.frameSeconds = 0
     this.longestFrame = 0

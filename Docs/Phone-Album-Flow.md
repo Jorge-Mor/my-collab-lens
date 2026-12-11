@@ -61,7 +61,7 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[PhoneFinder] Lost the phone` | Neither sees a phone any more. Hold it upright, near the middle of your view. |
 | `[PhoneCover] Looking for the picture on a phone…` | The glasses now try to track that album's cover on the phone. |
 | `[PhoneCover] Sees the picture on the phone, N cm away` | The phone is tracked; the card rides on it. If N is far off the real distance, fix **Cover On Phone**. |
-| `[PhoneCover] Can't track this picture: …` | Tracking that cover isn't possible; the card waits ahead of the wearer instead. |
+| `[PhoneCover] Can't track this picture: …` | The glasses refused to start tracking that cover. It is tried again for a few seconds; a `Looking for the picture on a phone` line after it means it then worked. If none follows, the card rides on the phone finder alone for that run. |
 | `[PhoneCover] predictive: 28 poses in 1.0 s, 35 ms apart (longest 70), moving 24 cm/s, …` | Only with **Log Tracking** ticked, once a second: how the cover is keeping to the phone. See "Making the cover stick to the phone" below. |
 | `[InsideTheTrack] Cover on the phone` / `Cover off the phone` | The card went onto the phone / back to its place ahead. |
 | `[InsideTheTrack] Carrying: pinch #N, right hand in the air` | The pinch was seen and the cover taken. No line at all when you pinch: the pinching hand is not tracked (out of the glasses' view), or it was a fist, or it opened within a quarter of a second. |
@@ -103,7 +103,7 @@ The log line reads: the mode; how many poses the tracker gave in the last second
 
 ## Frame rate on the glasses
 
-Tick **Show Frame Rate** on the **InsideTheTrackInteraction** component: the frame rate, the longest frame of the last second and the stage show in the view, and print in the Logger once a second (`[InsideTheTrack] 42 fps, longest frame 31 ms, Ready`). Untick it for a Lens to show.
+The Lens writes its frame rate to the Logger every 5 s and at each change of stage: `[InsideTheTrack] 42 fps, longest frame 31 ms, Ready` is the rate over the time just ended, the longest single frame in it, and the stage it was in. So any run on the glasses, with Lens Studio connected, says what each stage costs. Tick **Show Frame Rate** on the **InsideTheTrackInteraction** component to also see it in the view, once a second; untick it for a Lens to show.
 
 What looks at the camera's picture costs frame time for as long as it looks, so each thing looks only while it is of use:
 
