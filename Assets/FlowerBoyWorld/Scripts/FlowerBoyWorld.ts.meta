@@ -45,4 +45,20 @@
     -
       {}
   InputLines:
-    []
+    - "// @input AssignableType_1 insideTheTrack {\"hint\":\"Jorge's Inside the Track: the world opens out of its cover. Not set: the InsideTheTrack object's.\"}"
+    - "// @input Asset.Material material {\"hint\":\"Unlit material with a base texture; copies show the sky, the field and the glow. Not set: Jorge's CoverUnlit.\"}"
+    - '// @input Asset.Texture skyLeft {"hint":"Left half (u 0 to 0.5) of the 360 panorama. Not set: FlowerBoyWorld360_L, from this folder."}'
+    - '// @input Asset.Texture skyRight {"hint":"Right half (u 0.5 to 1) of the 360 panorama. Not set: FlowerBoyWorld360_R, from this folder."}'
+    - '// @input float radius = 3000 {"hint":"Radius of the sky sphere, in cm. The field stands inside it."}'
+    - '// @input SceneObject tyler {"hint":"Tyler: the imported, animated 3D model. Not set: the child of this object named TylerFlowerBoy."}'
+    - '// @input float eyeHeight = 160 {"hint":"Eye height above the ground, in cm: the ground is this far below the eyes"}'
+    - '// @input float turnAfter = 3.2 {"hint":"Seconds after the swap before Tyler turns round to face the wearer"}'
+    - '// @input float turnSeconds = 2 {"hint":"Seconds the turn takes"}'
+    - "// @input float beeCount = 6 {\"hint\":\"How many bees of our own fly round the wearer (Jorge's are on top)\"}"
+    - "// @input bool dressJorgesBees = true {\"hint\":\"Jorge's bees wear the realistic bee too\"}"
+    - '// @input float cardCount = 260 {"hint":"How many painted sunflowers fill the patch"}'
+    - '// @input bool modelSunflowers {"hint":"Also stand the 3D sunflower models among the painted ones"}'
+    - '// @input SceneObject sunflower {"hint":"One 3D sunflower, copied close round the wearer. Not set: the child of this object named Sunflower."}'
+    - '// @input float sunflowerCount = 14 {"hint":"How many 3D sunflowers stand close by"}'
+    - '// @input float sunflowerHeight = 140 {"hint":"Sunflower height, in cm (each varies)"}'
+    - '// @input float pushRadius = 80 {"hint":"How close the wearer gets before a sunflower bends away, in cm"}'

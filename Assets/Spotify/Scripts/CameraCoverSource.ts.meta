@@ -98,4 +98,5 @@
     - '// @input bool loadIntoSpotify = true {"hint":"Load the recognized album into Spotify, paused, so the card shows it and opening plays it"}'
     - "// @input AssignableType_3 insideTheTrack {\"hint\":\"Jorge's Inside the Track; its card is hidden until the phone's album is recognized\"}"
     - "// @input bool hideUntilFound = true {\"hint\":\"Start with nothing in view: the card appears once the phone's album is recognized\"}"
-    - '// @input float revealDelay = 1.5 {"hint":"Seconds after Spotify has the album before the card appears, so it already shows the new cover"}'
+    - "// @input float revealDelay = 0.3 {\"hint\":\"Seconds after Spotify has the album before the card appears. The card is handed the album's cover as soon as it is found, so it has been downloading meanwhile\"}"
+    - "// @input float coverOnPhone = 6.5 {\"hint\":\"Height of the album's picture on the phone's screen, in cm. The phone's distance is measured from it: too big a guess puts the card behind the phone\"}"

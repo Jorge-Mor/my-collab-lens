@@ -68,10 +68,11 @@
     - '// @input AssignableType_2 bridge {"hint":"Optional: the bridge client used for search. Found in the scene if empty."}'
     - '// @input Component.Text statusText {"hint":"Optional: a Text that shows what the scanner sees."}'
     - '// @input bool autoStart = true {"hint":"Start scanning as soon as the Lens starts."}'
-    - '// @input float scanIntervalSeconds = 2.5 {"hint":"Seconds between camera frames sent for recognition."}'
+    - "// @input float scanIntervalSeconds = 0.3 {\"hint\":\"Seconds from one scan's answer to the next frame sent. Answers take 2-4 s on the glasses, so a short pause keeps scans back to back.\"}"
     - "// @input float confirmMatches = 2 {\"hint\":\"Scans that must agree on an album named from the artwork alone before it is used. A name read on the screen, and found on Spotify, needs one scan. Scans that see nothing in between don't reset it.\"}"
     - "// @input float imageSize = 756 {\"hint\":\"Camera frame size (smaller side, px). A phone at arm's length is small in the frame, so it needs detail. SPECS gives at most 756.\"}"
     - "// @input float cropToCentre = 0.6 {\"hint\":\"Share of the frame's width and height sent to the model, from its middle, where the phone is held: the cover gets more of the model's attention. 1 sends the whole frame.\"}"
     - '// @input string model = "gemini-3.6-flash" {"hint":"Gemini model used through the Remote Service Gateway. Gemini 3 and later think briefly (low) before answering."}'
     - '// @input string fallbackModel = "gemini-2.5-flash" {"hint":"Model used if the gateway refuses Model (the log says why)."}'
     - '// @input bool autoPlay = true {"hint":"Play the match right away. Off: only find it and fire onRecognized (e.g. for CameraCoverSource)."}'
+    - "// @input bool logTimings = true {\"hint\":\"Print how long each scan took on the glasses: crop and encode, the JPEG's size, the model's answer and its tokens.\"}"
