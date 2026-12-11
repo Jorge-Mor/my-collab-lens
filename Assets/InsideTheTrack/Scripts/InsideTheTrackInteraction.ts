@@ -68,6 +68,7 @@ import {CardSpot, CoverSpot, findSong, SongAnswer, SongSource} from "./SongSourc
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
 import {isTogetherGuest, togetherCount, togetherRole} from "../../Together/Scripts/TogetherRole"
+import {coverMoment, setCoverBusy} from "./CoverBusy"
 
 enum Stage {
   Ready = "Ready",
@@ -735,10 +736,22 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
     this.cardInteractable.onHoverEnter.add((e) => this.setHover(true, e.interactor))
     this.cardInteractable.onHoverExit.add(() => this.setHover(false, null))
-    this.cardInteractable.onTriggerStart.add((e) => this.onPinch(e))
-    this.cardInteractable.onTriggerEnd.add((e) => this.onLetGo(e))
-    this.cardInteractable.onTriggerEndOutside.add((e) => this.onLetGo(e))
-    this.cardInteractable.onTriggerCanceled.add((e) => this.onPinchLost(e))
+    this.cardInteractable.onTriggerStart.add((e) => {
+      coverMoment() // a card pinch: the row below it ignores presses a moment (CoverBusy)
+      this.onPinch(e)
+    })
+    this.cardInteractable.onTriggerEnd.add((e) => {
+      coverMoment()
+      this.onLetGo(e)
+    })
+    this.cardInteractable.onTriggerEndOutside.add((e) => {
+      coverMoment()
+      this.onLetGo(e)
+    })
+    this.cardInteractable.onTriggerCanceled.add((e) => {
+      coverMoment()
+      this.onPinchLost(e)
+    })
     this.airHands = [IK.HandInputData.getHand("right"), IK.HandInputData.getHand("left")].map((hand) => {
       const each = {hand, held: 0, holdsPhone: false, onUi: false}
       hand.onPhoneInHandBegin.add(() => {
@@ -1083,6 +1096,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private setStage(stage: Stage, why: string): void {
     this.stage = stage
     this.stageTime = 0
+    // The buttons below the card ignore presses while it moves, and a moment after (CoverBusy).
+    setCoverBusy(stage !== Stage.Ready && stage !== Stage.Inside)
+    coverMoment()
     this.applyHover()
     print(`${LOG_TAG} ${stage}${why ? ": " + why : ""}`)
   }

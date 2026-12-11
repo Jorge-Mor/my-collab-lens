@@ -18,6 +18,7 @@ import { createChildSceneObjectWithParentLayer } from "UIKit.lspkg/Scripts/Utili
 import { SpotifyController } from "./SpotifyController";
 import { SpotifyLogin } from "./SpotifyLogin";
 import { isTogetherGuest } from "../../Together/Scripts/TogetherRole";
+import { coverBusy } from "../../InsideTheTrack/Scripts/CoverBusy";
 
 // Sizes in cm.
 const ORB = 4.4; // a button, grown (the host is scaled 0.55 in the scene: 2.4 cm)
@@ -114,6 +115,11 @@ export class SpotifyPanel extends BaseScriptComponent {
     const content = addContentToElement(object, { leadingIcon: orb.icon });
     content.leadingIconSize = ORB * ICON;
     button.onTriggerUp.add(() => {
+      if (coverBusy()) {
+        // A hand passing through the row as it pulls back from the cover, not a press.
+        print(`[SpotifyPanel] ignored ${orb.name}: the cover is moving`);
+        return;
+      }
       const now = getTime();
       if (now - this.lastPressAt < PRESS_GAP_S) {
         print(`[SpotifyPanel] ignored ${orb.name}: ${(now - this.lastPressAt).toFixed(2)} s after the last press`);

@@ -29,6 +29,7 @@ import {createChildSceneObjectWithParentLayer} from "UIKit.lspkg/Scripts/Utility
 import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
 import {buttonRows, InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {pillHeld, setTogetherCount} from "./TogetherRole"
+import {coverBusy} from "../../InsideTheTrack/Scripts/CoverBusy"
 import {userName} from "./TogetherSpace"
 
 const LOG_TAG = "[Together]"
@@ -145,6 +146,10 @@ export class TogetherJoin extends BaseScriptComponent {
   }
 
   private onPinch(): void {
+    if (coverBusy()) {
+      print(`${LOG_TAG} ignored the pill: the cover is moving`) // a hand passing through, not a press
+      return
+    }
     const now = getTime()
     if (now - this.lastPinchAt < PINCH_GAP_S) return
     this.lastPinchAt = now
