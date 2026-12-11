@@ -1824,7 +1824,7 @@
       controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       portalHeight: !<float> 100.000000
       portalDistance: !<float> 180.000000
-      tilesPerSide: !<float> 20.000000
+      tilesPerSide: !<float> 32.000000
       beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       beeAlbum: Flower Boy
       paintedBees: false

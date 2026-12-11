@@ -58,6 +58,8 @@ import {SpotifyController} from "../../Spotify/Scripts/SpotifyController"
 import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
 import {CoverDust, DustFrame, DustPlace} from "./CoverDust"
 import {BeeFrame, CoverBees} from "./CoverBees"
+import {CoverFrame} from "./CoverFrame"
+import {CoverLabel} from "./CoverLabel"
 import {CoverParticleTransition} from "./CoverParticleTransition"
 import {HandReach, isFist, Reach, ReachEnd} from "./HandReach"
 import {handFor, pinchPoint, tipsOf} from "./PinchPoint"
@@ -126,11 +128,15 @@ const MIN_PULL = 7
 const LOST_TRIGGER_GRACE_S = 0.3
 const LOST_HAND_GRACE_S = 0.5
 
-const LIFT_S = 0.45
+// The pinch peels the cover: the dots nearest the fingers leave first, the rest follow
+// over PEEL_S, each taking LIFT_S to reach the hand.
+const LIFT_S = 0.5
+const PEEL_S = 0.45
 const RETURN_S = 0.5
 const RETURN_STAGGER_S = 0.15
-const PIECES_IN_S = 1.3
-const PIECES_IN_STAGGER_S = 0.5
+// Let go, the dots burst out of the hand like sparks and go out, as the picture grows.
+const BURST_S = 1.8
+const BURST_STAGGER_S = 0.15
 const HERO_DELAY_S = 0.15
 const HERO_GROW_S = 2.4
 const OPEN_S = 2.8
@@ -138,9 +144,8 @@ const CLOSE_HERO_S = 0.9
 const CLOSE_DUST_S = 1.0
 const CLOSE_STAGGER_S = 0.35
 const CLOSE_S = 1.4
-// On opening, the loose pieces fly into the portal, each to its own place on the
-// growing picture, and thin away there: from this far into Opening, over this long.
-const DUST_THIN_AT_S = 1.4
+// On opening, the sparks dim from this far into Opening, over this long.
+const DUST_THIN_AT_S = 1.0
 const DUST_THIN_S = 0.9
 
 // Handing over to a whole world (offerWorld). The picture grows into the portal as
@@ -214,8 +219,12 @@ const PHONE_LOST_S = 0.8
 const PHONE_PINCH_WIDE = 1.3 // times the card
 const PHONE_PINCH_DEEP = 14 // cm
 const CARD_THICK = 3 // cm: its collider before the wearer
-const HINT_RISE = 2.2 // cm above the card's top edge
-const REACH_RISE = 5.5 // two lines, above the hint
+// The label (song and hint, on glass) stands above the cover's frame: this far above the
+// card's top edge, in the card's own cm, plus a fixed gap. The reach hint, two lines,
+// stands this far above the label's top.
+const LABEL_RISE = 1.1
+const LABEL_GAP = 0.3
+const REACH_ABOVE = 2
 
 // Taking a song in from the world and letting it out again. The gestures themselves,
 // with their distances and times, are in HandReach.
@@ -287,8 +296,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   portalDistance: number = 180
 
   @input
-  @hint("The cover breaks into this many pieces per side.")
-  tilesPerSide: number = 20
+  @hint("The cover breaks into this many dots of light per side.")
+  tilesPerSide: number = 32
 
   @input
   @allowUndefined
@@ -300,7 +309,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   beeAlbum: string = "Flower Boy"
 
   @input
-  @hint("The bees are the low-poly BeeFlight model. Tick this to have the bees painted on the cover back.")
+  @hint("The bees are Bo's realistic RealBee model, with beating wings. Tick this to have the bees painted on the cover back.")
   paintedBees: boolean = false
 
   @input
@@ -318,6 +327,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private cardInteractable: Interactable
   private cardCollider: ColliderComponent
   private cardMat: Material
+  private frame: CoverFrame // the Specs glass the cover sits in
+  private label: CoverLabel // the song and the hint, on glass above the cover
   private dustMat: Material
   private heroMat: Material
   private portal: Portal
@@ -336,6 +347,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private stage = Stage.Ready
   private stageTime = 0
   private hovered = false
+  private hoverer: Interactor | null = null // what hovers the card, for the glass's streak of light
   private cardGlow = 1
   private shownGlow = -1
 
@@ -481,7 +493,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.beeSprites = this.beeSprites ?? (requireAsset("../Textures/FlowerBoyBees.png") as Texture)
 
     this.cardMat = this.coverMaterial.clone()
-    this.dustMat = this.coverMaterial.clone()
+    // The dust's material is the cover's, with a round mask on each piece: see CoverDust.
+    this.dustMat = (requireAsset("../Materials/CoverDust.mat") as Material).clone()
     this.heroMat = this.coverMaterial.clone()
 
     const quad = unitQuad()
@@ -490,16 +503,18 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.card = this.child("CoverCard", this.deck)
     const face = this.quad("CoverFace", this.card, quad, this.cardMat)
     face.getTransform().setLocalScale(new vec3(CARD_SIZE, CARD_SIZE, 1))
+    this.frame = new CoverFrame(this.card, CARD_SIZE)
     this.cardInteractable = addInteractable(this.card, new vec3(CARD_SIZE, CARD_SIZE, CARD_THICK))
     this.cardCollider = this.card.getComponent("Physics.ColliderComponent")
 
     this.hint = this.text("CoverHint", this.deck, 30)
-    this.hint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + HINT_RISE, 0))
     this.hint.text = HINT_READY
+    this.label = new CoverLabel(this.deck, this.hint)
     this.reachHint = this.text("ReachHint", this.deck, 22)
-    this.reachHint.getTransform().setLocalPosition(new vec3(0, CARD_SIZE / 2 + REACH_RISE, 0))
+    this.placeLabels()
 
-    this.dust = new CoverDust(this.sceneObject, this.dustMat, this.tilesPerSide, CARD_SIZE)
+    const dot = requireAsset("../Textures/DustDot.png") as Texture
+    this.dust = new CoverDust(this.sceneObject, this.dustMat, dot, this.tilesPerSide, CARD_SIZE)
     this.dustVisual = this.dust.object.getComponent("Component.RenderMeshVisual")
 
     this.hero = this.child("TrackWorld", this.sceneObject)
@@ -514,8 +529,18 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.captionT = this.caption.getTransform()
     this.setCaptionAlpha(0)
 
-    const beeModel = this.paintedBees ? null : (requireAsset("../Models/BeeFlight/BeeFlight.glb") as ObjectPrefab)
-    this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT, beeModel)
+    // Bo's realistic bumblebee and his see-through wings: the cover's bees in the round.
+    const beeModel = this.paintedBees ? null : (requireAsset("../../FlowerBoyWorld/Models/RealBee.glb") as ObjectPrefab)
+    const beeWings = this.paintedBees ? null : (requireAsset("../../FlowerBoyWorld/Textures/BeeWing.png") as Texture)
+    // Its textures at a size that does not sparkle, and the glow that says it can be caught.
+    const beeSkin = this.paintedBees
+      ? null
+      : {
+          fur: requireAsset("../Textures/BeeFur.jpg") as Texture,
+          furNormal: requireAsset("../Textures/BeeFurNormal.jpg") as Texture,
+          glow: requireAsset("../Textures/BeeGlow.png") as Texture,
+        }
+    this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT, beeModel, beeWings, beeSkin)
     this.showCover(this.fallbackCover, "")
 
     // IK subscriptions and the camera are ready from OnStartEvent on, not in onAwake.
@@ -563,8 +588,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.placeDeck(true)
     this.hideHero()
 
-    this.cardInteractable.onHoverEnter.add(() => this.setHover(true))
-    this.cardInteractable.onHoverExit.add(() => this.setHover(false))
+    this.cardInteractable.onHoverEnter.add((e) => this.setHover(true, e.interactor))
+    this.cardInteractable.onHoverExit.add(() => this.setHover(false, null))
     this.cardInteractable.onTriggerStart.add((e) => this.onPinch(e))
     this.cardInteractable.onTriggerEnd.add((e) => this.onLetGo(e))
     this.cardInteractable.onTriggerEndOutside.add((e) => this.onLetGo(e))
@@ -599,7 +624,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.airHand = null
     this.airHome = null
     this.grabDistance = e.interactor.startPoint ? e.interactor.startPoint.distance(cardPos) : CARD_DISTANCE
-    this.lift(cardPos, inputName(e.interactor))
+    this.lift(cardPos, inputName(e.interactor), e.interactor.targetHitPosition ?? cardPos)
   }
 
   /**
@@ -647,13 +672,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.airHand = hand
       this.airOpenTime = 0
       this.grabber = null
-      this.lift(at, `${hand.handType} hand in the air${onCard ? ", at the card" : ""}`)
+      this.lift(at, `${hand.handType} hand in the air${onCard ? ", at the card" : ""}`, at)
       return
     }
   }
 
-  /** The cover's pieces leave it, from `from`, for the hand that pinched. */
-  private lift(from: vec3, who: string): void {
+  /** The cover's pieces leave it, from `from`, for the hand that pinched; first those nearest `pinched`. */
+  private lift(from: vec3, who: string, pinched: vec3): void {
     this.grabId++
     this.carryPos = from
     this.pinchedAt = null
@@ -661,10 +686,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.lostTriggerTime = 0
     this.lostHandTime = 0
 
-    // The tiles take the picture's place on the cover, then leave it.
+    // The tiles take the picture's place on the cover, then peel off it from the fingers.
     this.dust.snapToCard(this.dustFrame())
     this.dust.visible = true
-    this.dust.begin(DustPlace.Cloud, LIFT_S, 0.2)
+    this.dust.begin(DustPlace.Cloud, LIFT_S, PEEL_S, pinched)
     this.cardGlow = 0
     this.hint.text = HINT_CARRYING
     this.setStage(Stage.Carrying, `pinch #${this.grabId}, ${who}`)
@@ -734,8 +759,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     )
     this.captionT.setWorldRotation(facingBack(out))
 
-    this.holdPieces(true)
-    this.dust.begin(DustPlace.Card, PIECES_IN_S, PIECES_IN_STAGGER_S)
+    // The pieces burst from the hand out into the room, as the picture grows out of them.
+    this.holdPieces(false)
+    const away = drop.sub(head)
+    this.dust.burst(drop, away.length > 1 ? away.normalize() : this.camT.back, BURST_S, BURST_STAGGER_S)
     this.hint.text = ""
     this.startMusic()
     this.setStage(Stage.Opening, `dropped at ${fmt(drop)}`)
@@ -923,6 +950,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     const name = s.artist ? `${s.title} by ${s.artist}` : s.title
     this.tookIn = true
     this.caption.text = s.artist ? `${s.title}\n${s.artist}` : s.title
+    this.label.setSong(s.title, s.artist)
     if (s.imageUrl) {
       this.holdCoverUntil = this.clock + TAKEN_COVER_HOLD_S
       this.loadCover(s.imageUrl, s.album)
@@ -1023,6 +1051,17 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
 
     this.updateGlow(dt)
+    this.frame.update(dt, {
+      pinchable: this.stage === Stage.Ready || this.stage === Stage.Inside,
+      pressed: this.stage === Stage.Carrying,
+      hoverer: this.hovered ? this.hoverer : null,
+      light: this.cardGlow,
+    })
+    // Inside the room the label steps back: the way out alone, a little smaller.
+    const room = this.stage === Stage.Opening || this.stage === Stage.Inside || this.stage === Stage.Closing
+    this.label.compact = room
+    this.label.update()
+    this.placeLabels()
     if (this.dust.visible) {
       this.dust.update(dt, this.dustFrame())
     }
@@ -1142,8 +1181,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   /** The loose pieces as solid as `solid`; at 0 they are no longer drawn. */
   private thinDust(solid: number): void {
-    thin(this.dustMat.mainPass, solid)
-    this.dust.visible = solid > 0
+    this.dust.fade(solid)
   }
 
   /**
@@ -1256,8 +1294,17 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
   }
 
-  private setHover(hovered: boolean): void {
+  /** The label just above the cover's frame, and the reach hint above the label; both follow the cover's size. */
+  private placeLabels(): void {
+    const top = (CARD_SIZE / 2) * this.cardSize
+    const base = top + LABEL_RISE * this.cardSize + LABEL_GAP
+    this.label.root.getTransform().setLocalPosition(new vec3(0, base, 0))
+    this.reachHint.getTransform().setLocalPosition(new vec3(0, base + this.label.height + REACH_ABOVE, 0))
+  }
+
+  private setHover(hovered: boolean, who: Interactor | null): void {
     this.hovered = hovered
+    this.hoverer = who
     this.applyHover()
   }
 
@@ -1363,9 +1410,6 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (Math.abs(size - this.cardSize) > 0.001) {
       this.cardSize += (size - this.cardSize) * (1 - Math.exp(-PHONE_SIZE_RATE * dt))
       this.applyHover()
-      const top = (CARD_SIZE / 2) * this.cardSize
-      this.hint.getTransform().setLocalPosition(new vec3(0, top + HINT_RISE, 0))
-      this.reachHint.getTransform().setLocalPosition(new vec3(0, top + REACH_RISE, 0))
     }
     if (spot === null) {
       return false
@@ -1472,6 +1516,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
     this.playing = playing
     this.caption.text = artist ? `${title}\n${artist}` : title
+    this.label.setSong(title, artist)
     if (!url || url === this.coverUrl) {
       return
     }
