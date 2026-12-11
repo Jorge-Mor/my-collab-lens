@@ -111,8 +111,16 @@ async function accessToken() {
   return tokens.access_token;
 }
 
+// Spotify allows an app only so many calls in a rolling 30 s window. Past
+// that it answers 429 with a Retry-After (seconds), and calling again before
+// then only keeps it refusing. Until that time has passed the bridge sends
+// Spotify nothing and answers 429 itself.
+let spotifyBlockedUntil = 0;
+const secondsBlocked = () => Math.max(0, Math.ceil((spotifyBlockedUntil - Date.now()) / 1000));
+
 // One Spotify Web API call. A 401 forces a token refresh and one retry.
 async function spotify(method, pathname, body) {
+  if (secondsBlocked() > 0) return { status: 429 };
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await accessToken();
     if (!token) return { status: 0 };
@@ -124,6 +132,11 @@ async function spotify(method, pathname, body) {
     if (res.status === 401 && attempt === 0) {
       tokens.expires_at = 0;
       continue;
+    }
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after"));
+      spotifyBlockedUntil = Date.now() + (Number.isFinite(wait) && wait > 0 ? wait : 5) * 1000;
+      console.log(`spotify-bridge: Spotify says too many requests (${method} ${pathname.split("?")[0]}); sending it nothing for ${secondsBlocked()} s`);
     }
     const text = await res.text();
     let json = null;
@@ -145,7 +158,7 @@ function failure(r) {
   if (r.status === 404 || reason === "NO_ACTIVE_DEVICE") return { status: 409, code: "no_device", message: "Open Spotify on your phone or laptop, then try again." };
   if (reason === "PREMIUM_REQUIRED") return { status: 403, code: "premium_required", message: "Playing from the glasses needs Spotify Premium." };
   if (r.status === 403) return { status: 403, code: "not_allowed", message: err.message || "Spotify refused: is this account on the app's user list?" };
-  if (r.status === 429) return { status: 429, code: "rate_limited", message: "Spotify is busy. Try again in a moment." };
+  if (r.status === 429) return { status: 429, code: "rate_limited", message: secondsBlocked() > 1 ? `Spotify is busy. Try again in ${secondsBlocked()} s.` : "Spotify is busy. Try again in a moment." };
   return { status: 502, code: "spotify_error", message: err.message || `Spotify answered ${r.status}` };
 }
 
@@ -160,6 +173,47 @@ const trackOf = (t) =>
   };
 
 const deviceOf = (d) => d && { id: d.id, name: d.name, type: d.type, active: d.is_active, volume: d.volume_percent };
+
+// Now playing. Every Lens that is running (the glasses, any Lens Studio
+// preview) asks for it every few seconds, from several scripts, which is what
+// ran into Spotify's limit. Spotify is asked at most once every
+// NOW_PLAYING_TTL_MS, and that answer is shared by every request meanwhile.
+// While Spotify is refusing (429), the last answer it gave is used instead.
+// Either way the song's position is run on to now, so lyrics keep time.
+// A playback command makes the next request ask Spotify again.
+const NOW_PLAYING_TTL_MS = Number(process.env.NOW_PLAYING_TTL_MS || 3000);
+let lastNowPlaying = null; // {at, until, body}: Spotify's latest answer, when it came, until when it is used
+let askingNowPlaying = null; // the request to Spotify under way, which callers share
+let lastControlAt = 0; // when a playback command last went through
+
+async function askNowPlaying() {
+  const started = Date.now();
+  const r = await spotify("GET", "/me/player?additional_types=episode");
+  if (r.status !== 200 && r.status !== 204) return r;
+  const p = r.status === 200 ? r.json : null;
+  const body = p
+    ? { ok: true, playing: p.is_playing, progressMs: p.progress_ms || 0, track: trackOf(p.item), device: deviceOf(p.device) }
+    : { ok: true, playing: false, track: null, device: null, progressMs: 0 };
+  // An answer to a question asked before a play or pause may be out of date already: use it once.
+  const at = Date.now();
+  lastNowPlaying = { at, until: started < lastControlAt ? 0 : at + NOW_PLAYING_TTL_MS, body };
+  return null;
+}
+
+async function nowPlaying() {
+  let via = "cached";
+  if (!lastNowPlaying || Date.now() >= lastNowPlaying.until) {
+    via = askingNowPlaying ? "shared" : "";
+    if (!askingNowPlaying) askingNowPlaying = askNowPlaying().finally(() => (askingNowPlaying = null));
+    const refused = await askingNowPlaying;
+    if (refused && (refused.status !== 429 || !lastNowPlaying)) return fail(refused);
+    if (refused) via = "stale";
+  }
+  const { at, body } = lastNowPlaying;
+  const ran = body.playing && body.track ? Date.now() - at : 0;
+  const progressMs = Math.min(body.progressMs + ran, (body.track && body.track.durationMs) || Infinity);
+  return { status: 200, body: { ...body, progressMs }, via };
+}
 
 // A device to play on when none is active: the phone, then a computer, then anything.
 async function pickDevice() {
@@ -186,7 +240,11 @@ async function control(method, pathname, body, done) {
     const p = await spotify("GET", "/me/player");
     if (p.status === 200 && p.json && done(p.json)) return { status: 200, body: { ok: true } };
   }
-  return r.status >= 200 && r.status < 300 ? { status: 200, body: { ok: true } } : fail(r);
+  if (r.status < 200 || r.status >= 300) return fail(r);
+  // The next now-playing request asks Spotify, so the Lens sees the change at once.
+  lastControlAt = Date.now();
+  if (lastNowPlaying) lastNowPlaying.until = 0;
+  return { status: 200, body: { ok: true } };
 }
 
 const fail = (r) => {
@@ -248,13 +306,7 @@ const routes = {
 
   "GET /api/health": async () => ({ status: 200, body: { ok: true, signedIn: !!(tokens && tokens.refresh_token), user: tokens && tokens.user } }),
 
-  "GET /api/now-playing": async () => {
-    const r = await spotify("GET", "/me/player?additional_types=episode");
-    if (r.status === 204) return { status: 200, body: { ok: true, playing: false, track: null, device: null, progressMs: 0 } };
-    if (r.status !== 200) return fail(r);
-    const p = r.json;
-    return { status: 200, body: { ok: true, playing: p.is_playing, progressMs: p.progress_ms || 0, track: trackOf(p.item), device: deviceOf(p.device) } };
-  },
+  "GET /api/now-playing": () => nowPlaying(),
 
   "GET /api/devices": async () => {
     const r = await spotify("GET", "/me/player/devices");
@@ -337,7 +389,7 @@ async function handle(req, res) {
     }
   }
   const out = await route(body, url);
-  console.log(`spotify-bridge: ${req.method} ${url.pathname} -> ${out.status}${out.body.code ? " " + out.body.code : ""}`);
+  console.log(`spotify-bridge: ${req.method} ${url.pathname} -> ${out.status}${out.body.code ? " " + out.body.code : ""}${out.via ? ` (${out.via})` : ""}`);
   send(res, out.status, out.body);
 }
 
