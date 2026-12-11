@@ -334,6 +334,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   paintedBees: boolean = false
 
   @input
+  @hint("The bees: the twenty that fly out of the Flower Boy portal, and the ones in its field. Untick to leave them all out, to see what they cost the glasses")
+  showBees: boolean = true
+
+  @input
   @hint("How solid the cover is drawn while it sits on the phone: 0.7 is 70 %, 1 is whole. Off the phone it is always whole")
   coverOpacityOnPhone: number = 0.7
 
@@ -580,9 +584,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.captionT = this.caption.getTransform()
     this.setCaptionAlpha(0)
 
-    const beeModel = this.paintedBees ? null : (requireAsset("../Models/BeeFlight/BeeFlight.glb") as ObjectPrefab)
-    this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT, beeModel)
-    dressCoverBees(this.realBees, this.sceneObject)
+    if (this.showBees) {
+      const beeModel = this.paintedBees ? null : (requireAsset("../Models/BeeFlight/BeeFlight.glb") as ObjectPrefab)
+      this.bees = new CoverBees(this.sceneObject, this.coverMaterial.clone(), this.beeSprites, BEE_COUNT, beeModel)
+      dressCoverBees(this.realBees, this.sceneObject)
+    } else {
+      print(`${LOG_TAG} The bees are left out (Show Bees is unticked)`)
+    }
     this.showCover(this.fallbackCover, "")
 
     // IK subscriptions and the camera are ready from OnStartEvent on, not in onAwake.
@@ -1234,7 +1242,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     if (this.frames === 0 || this.frameSeconds <= 0) {
       return
     }
-    const words = `${Math.round(this.frames / this.frameSeconds)} fps, longest frame ${(this.longestFrame * 1000).toFixed(0)} ms, ${this.stage}`
+    const words = `${Math.round(this.frames / this.frameSeconds)} fps, longest frame ${(this.longestFrame * 1000).toFixed(0)} ms, ${this.stage}${this.showBees ? "" : ", no bees"}`
     print(`${LOG_TAG} ${words}`)
     if (this.showFrameRate) {
       if (!this.frameText) {

@@ -113,7 +113,7 @@ What looks at the camera's picture costs frame time for as long as it looks, so 
 | Tracker of the cover on the phone | the card waits or is carried. It rests while the portal is open. |
 | Album recognizer (camera frame to the model in the cloud) | the card waits. With a card up it scans every **Rescan Seconds** (CameraCoverSource, 4 by default) instead of as fast as answers come; it stops while the portal is open. |
 
-If the frame rate is low only with the portal open, it is what is drawn there (the world's pieces, the bees), not the camera's picture.
+If the frame rate is low only with the portal open, it is what is drawn there (the world's pieces, the bees), not the camera's picture. To see what the bees cost, untick **Show Bees** on the **InsideTheTrackInteraction** component: the twenty bees of the Flower Boy portal and the bees of its field are then left out, and the frame rate lines end in `, no bees`. Tick it again for a Lens to show.
 
 ## If something's off
 

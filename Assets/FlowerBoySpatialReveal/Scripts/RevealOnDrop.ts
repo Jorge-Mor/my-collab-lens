@@ -53,7 +53,8 @@ export class RevealOnDrop extends BaseScriptComponent {
   private readonly abbeyRoad = new AbbeyRoad()
 
   onAwake(): void {
-    if (this.reveal) this.bees = new FieldBees(this.reveal, this.reveal.camera)
+    // Jorge's Show Bees, unticked, leaves the field's bees out too: to see what the bees cost the glasses.
+    if (this.reveal && !(this.insideTheTrack && this.insideTheTrack.showBees === false)) this.bees = new FieldBees(this.reveal, this.reveal.camera)
     this.createEvent("UpdateEvent").bind(() => this.update())
     // The reveal is that album's whole world. Told so, Jorge's script grows the picture out
     // toward it and lets it thin away there, instead of leaving it standing in a portal at
