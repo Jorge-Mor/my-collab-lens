@@ -35,6 +35,8 @@ export class SpotifyController extends BaseScriptComponent {
     | ((title: string, artist: string, isPlaying: boolean, albumArtUrl: string, album: string) => void)
     | null = null;
   public onStatus: ((message: string) => void) | null = null;
+  // When set, Next and Previous go here (step +1 or -1) instead of to Spotify's queue.
+  public onSkip: ((step: number) => void) | null = null;
 
   onAwake(): void {
     // Scene syncs sometimes clear this input: fall back to any SpotifyClient in the scene.
@@ -114,11 +116,13 @@ export class SpotifyController extends BaseScriptComponent {
   }
 
   public async next(): Promise<void> {
+    if (this.onSkip) return this.onSkip(1);
     if (this.bridge) return this.bridgeResult(await this.bridge.next());
     await this.call("POST", "/me/player/next");
   }
 
   public async previous(): Promise<void> {
+    if (this.onSkip) return this.onSkip(-1);
     if (this.bridge) return this.bridgeResult(await this.bridge.previous());
     await this.call("POST", "/me/player/previous");
   }

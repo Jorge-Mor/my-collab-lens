@@ -47,6 +47,19 @@ const MARKER_TRIES = 6
 // requests of ten seconds), and this long after its pause was answered.
 const LOAD_HUSH_S = 20
 const HUSH_TAIL_S = 1.5
+// The albums Next and Previous step through: the ones with a world of their own. With no
+// song named, the recognizer asks Spotify for that world's song.
+const ALBUMS: Recognition[] = [
+  {artist: "Tyler, The Creator", album: "Flower Boy", track: "See You Again", confidence: 1},
+  {artist: "The Beatles", album: "Abbey Road", track: "", confidence: 1},
+  {artist: "Glass Animals", album: "Dreamland", track: "", confidence: 1},
+]
+// A picked album that has not come up after this long (Spotify did not answer) gives the card
+// back to the camera.
+const PICK_WAIT_S = 25
+// A press on Next or Previous whose pinch also took the cover for a moment counts once the
+// cover is back, if that is within this long.
+const SKIP_WAIT_S = 2.5
 
 @component
 export class CameraCoverSource extends StandInCover {
@@ -171,6 +184,11 @@ export class CameraCoverSource extends StandInCover {
   private phone: PhoneCover | null = null // tracks the album's picture on the phone
   private finder: PhoneFinder | null = null // finds the phone itself in the camera's picture
   private markerFor: {picture: Texture; tries: number; at: number} | null = null // a cover the tracker has yet to be started on
+  private picked = -1 // the album last chosen with Next or Previous, in ALBUMS
+  private pickHolds = false // that choice stands: the camera does not overrule it
+  private pickUsed = false // its cover has been pulled since
+  private pickBy = 0 // getTime() by which it must be on the card
+  private waitingSkip: {step: number; until: number} | null = null // a press made while the cover was briefly out
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -197,6 +215,8 @@ export class CameraCoverSource extends StandInCover {
     const tuning: PhoneTracking = this
     this.phone = new PhoneCover(WorldCameraFinderProvider.getInstance().getComponent().getSceneObject(), tuning)
     this.startSilent()
+    // The Lens loads one song at a time, so Spotify has no next song of its own to go to.
+    if (this.spotify) this.spotify.onSkip = (step) => this.skip(step)
     this.createEvent("UpdateEvent").bind(() => this.watchRoom())
     print(`${LOG_TAG} Show an album on a phone to the glasses`)
   }
@@ -234,16 +254,77 @@ export class CameraCoverSource extends StandInCover {
     const stage = this.insideTheTrack.stageName
     if (stage !== "Ready") SpotifyAudioStream.hushFor(0) // the wearer has the cover: the music is theirs
     const ready = stage === "Ready"
+    const held = this.pickStands(ready)
     if (this.phone) this.phone.rest(stage === "Opening" || stage === "Inside" || stage === "Closing")
     this.recognizer.scanIntervalSeconds = this.resting ? Math.max(this.scanSeconds, this.rescanSeconds) : this.scanSeconds
-    if (!ready && !this.scannerPaused) {
+    if ((!ready || held) && !this.scannerPaused) {
       this.scannerPaused = true
       this.recognizer.stop()
-    } else if (ready && this.scannerPaused) {
+    } else if (ready && !held && this.scannerPaused) {
       this.scannerPaused = false
       print(`${LOG_TAG} Card back: looking for albums again`)
       this.recognizer.start()
     }
+    if (this.waitingSkip && (ready || getTime() > this.waitingSkip.until)) {
+      const waited = this.waitingSkip
+      this.waitingSkip = null
+      if (ready && getTime() <= waited.until) this.skip(waited.step)
+    }
+  }
+
+  /**
+   * Next and Previous on the controls: the card becomes the next album that has a world of its
+   * own, as if the camera had just seen it. The album the card already shows is passed over.
+   */
+  private skip(step: number): void {
+    const stage = this.insideTheTrack ? this.insideTheTrack.stageName : "Ready"
+    if (stage === "Carrying" || stage === "Returning") {
+      // The pinch that pressed the button can take the cover too, for a moment, and let it go.
+      print(`${LOG_TAG} ${step > 0 ? "Next" : "Previous"} waits: the cover is out (${stage})`)
+      this.waitingSkip = {step, until: getTime() + SKIP_WAIT_S}
+      return
+    }
+    if (stage !== "Ready") {
+      print(`${LOG_TAG} ${step > 0 ? "Next" : "Previous"} ignored: the cover is out (${stage})`)
+      reportFlow(FlowStep.Card, "Put the picture back to change the album", "warn")
+      return
+    }
+    if (this.loading) {
+      print(`${LOG_TAG} ${step > 0 ? "Next" : "Previous"} ignored: an album is still loading`)
+      return
+    }
+    const count = ALBUMS.length
+    let at = this.picked < 0 ? (step > 0 ? -1 : 0) : this.picked
+    for (let tries = 0; tries < count; tries++) {
+      at = (at + (step > 0 ? 1 : -1) + count) % count
+      if (!this.track || this.track.album.toLowerCase().indexOf(ALBUMS[at].album.toLowerCase()) < 0) break
+    }
+    this.picked = at
+    this.pickHolds = true
+    this.pickUsed = false
+    this.pickBy = getTime() + PICK_WAIT_S
+    print(`${LOG_TAG} ${step > 0 ? "Next" : "Previous"}: ${ALBUMS[at].album}`)
+    this.recognizer.injectRecognition({...ALBUMS[at]}).catch((e) => print(`${LOG_TAG} Couldn't get ${ALBUMS[at].album}: ${e}`))
+  }
+
+  /**
+   * True while the card belongs to the album picked with Next or Previous: the camera would
+   * put the phone's album back on it within seconds. The pick stands until its cover has been
+   * pulled and put back, or until it has plainly not come up.
+   */
+  private pickStands(ready: boolean): boolean {
+    if (!this.pickHolds) return false
+    if (!ready) {
+      this.pickUsed = true
+      return true
+    }
+    const onCard = this.track !== null && this.track.album.toLowerCase().indexOf(ALBUMS[this.picked].album.toLowerCase()) >= 0
+    if (this.pickUsed || (!onCard && !this.loading && getTime() > this.pickBy)) {
+      if (!this.pickUsed) print(`${LOG_TAG} ${ALBUMS[this.picked].album} did not come up: the camera looks again`)
+      this.pickHolds = false
+      return false
+    }
+    return true
   }
 
   /**

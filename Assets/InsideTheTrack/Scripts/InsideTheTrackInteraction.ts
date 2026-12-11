@@ -118,6 +118,11 @@ const GLOW_RATE = 5 // 1/s
 // The controls ride under the cover, shrunk to fit the view at arm's length.
 const CONTROLS_DROP = 14
 const CONTROLS_SCALE = 0.55
+// A pinch with the fingers this near the row of controls is a press on one of them, not a pull
+// on the cover: half the row's width and height (five buttons, grown), and its depth, in cm.
+const CONTROLS_HALF_WIDTH = 10
+const CONTROLS_HALF_HEIGHT = 4.5
+const CONTROLS_DEPTH = 7
 
 // The cover re-places itself when the wearer has left it behind for this long.
 const STRAY_FAR = 90
@@ -753,6 +758,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         continue
       }
       const at = tipsOf(hand)
+      const pressed = this.pressing(hand, at)
+      if (pressed) {
+        print(`${LOG_TAG} Pinch in the air ignored: it is on ${pressed}`)
+        continue
+      }
       const to = at.sub(eye)
       const aim = to.normalize().dot(this.camT.back)
       if (to.length < AIR_NEAR || to.length > AIR_FAR || aim < AIR_CONE) {
@@ -776,6 +786,29 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.lift(at, `${hand.handType} hand in the air${onCard ? ", at the card" : ""}`, at)
       return
     }
+  }
+
+  /**
+   * What a pinch is on, when that is something to press and not the cover: the Spotify controls
+   * under the card. A pinch there used to take the cover as well, since any pinch in front of
+   * the wearer does. Either the hand's ray or fingertip is on a control, or the fingers are at
+   * the row itself (the glasses say what a hand is on a moment after the pinch).
+   */
+  private pressing(hand: TrackedHand, at: vec3): string | null {
+    const type = hand.handType === "left" ? InteractorInputType.LeftHand : InteractorInputType.RightHand
+    for (const interactor of IK.InteractionManager.getInteractorsByType(type)) {
+      const on = interactor.currentInteractable
+      if (on && on !== this.cardInteractable && on !== this.pictureInteractable) return on.getSceneObject().name
+    }
+    if (!this.controls || !this.controls.enabled) return null
+    const t = this.controls.getTransform()
+    const from = at.sub(t.getWorldPosition())
+    const scale = this.deckT.getWorldScale().x
+    const atRow =
+      Math.abs(from.dot(t.right)) < CONTROLS_HALF_WIDTH * scale &&
+      Math.abs(from.dot(t.up)) < CONTROLS_HALF_HEIGHT * scale &&
+      Math.abs(from.dot(t.forward)) < CONTROLS_DEPTH * scale
+    return atRow ? "the controls" : null
   }
 
   /**
