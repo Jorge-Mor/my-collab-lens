@@ -12,6 +12,7 @@
  */
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {FlowerBoySpatialReveal} from "./FlowerBoySpatialReveal"
+import {FieldBees} from "../../FlowerBoyWorld/Scripts/FieldBees"
 
 const LOG_TAG = "[RevealOnDrop]"
 
@@ -39,8 +40,11 @@ export class RevealOnDrop extends BaseScriptComponent {
 
   private lastStage = ""
   private shown = false
+  // Bo: small realistic bees lift off the field's flowers as the wearer walks through it.
+  private bees: FieldBees | null = null
 
   onAwake(): void {
+    if (this.reveal) this.bees = new FieldBees(this.reveal, this.reveal.camera)
     this.createEvent("UpdateEvent").bind(() => this.update())
     // The reveal is that album's whole world. Told so, Jorge's script grows the picture out
     // toward it and lets it thin away there, instead of leaving it standing in a portal at
@@ -51,6 +55,7 @@ export class RevealOnDrop extends BaseScriptComponent {
   }
 
   private update(): void {
+    this.bees?.update(getDeltaTime())
     if (!this.insideTheTrack || !this.reveal) return
     const stage = this.insideTheTrack.stageName
     if (stage === this.lastStage) return
