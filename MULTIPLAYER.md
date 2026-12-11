@@ -1,18 +1,18 @@
 # Inside the Track, together: co-located multiplayer (handoff)
 
-Branch `experiment/multiplayer-colocated`, HEAD `a8deedb` (2026-12-11). Lens Studio 5.25.2, SyncKit 4.0.1, scene `Assets/Scene 2.scene`.
+Branch `experiment/multiplayer-colocated`, code HEAD `3d11e74` (2026-12-11). Lens Studio 5.25.2, SyncKit 4.0.1, scene `Assets/Scene 2.scene`.
 Built by a four-agent loop (PM, Engineer, Reviewer, Tester) in one morning (05:24–09:20 CET). **Everything was verified in Lens Studio's two- and three-Preview simulation only, never on two pairs of Specs.**
 
 ## Status at a glance
-<!-- FINAL TEST: filled at 08:50 -->
+**Final test (07:50–08:10, Tester):** 26 PASS, 0 FAIL, 1 PARTIAL on `a8deedb`, then 8 of 8 PASS on `3d11e74`, which includes L7 with the host's pane closed abruptly. The Tester and Reviewer both signed off, and the Reviewer has no important findings open. Full reports are in the loop notes (`test-final.md`, `review-final.md`), not in the repo.
 
 | Feature | What a wearer gets | Verified in Preview | Not verified / caveats |
 |---|---|---|---|
 | **Join / leave** | A small glass "Together" pill under the cover. States: "Joining…", "Together · N", "Leave?" (two pinches), "Back on your own" | J1–J8 pass (J7's cancel while Joining not run) | Failed join and "Reconnecting…" are checked by code review only (Preview can't produce them) |
-| **Listen together** | The host's Spotify drives both cards and both pairs of glasses. A guest's Play/Pause/Next goes through the host | L1–L6, L8 pass. L7 passes only for a host who leaves with Leave | Host closing its pane abruptly: not run. B5 (a guest's press also pressed the button to its right) was fixed in `c46acd7`; the re-test is in the final regression |
+| **Listen together** | The host's Spotify drives both cards and both pairs of glasses. A guest's Play/Pause/Next goes through the host | L1–L8 pass, including L7 with the host's pane closed abruptly (the survivor logs `now host` 0.4 s later and owns all three stores) | B5 (a guest's press also pressed the button to its right) was fixed in `c46acd7` and re-tested: 5 of 5 presses send one command |
 | **Same room, same place** | The world/portal opens at one spot in the room for both. Either wearer closes it for both. A later release joins the open world | W1–W6, W8, W9 pass. W10 passes for a plain portal | W7 (opens at the same moment) and W10 with Flower Boy: not run. Real alignment between two Specs: device only |
 | **Hand the cover over** | Aim the pulled cover at the other wearer: their dot lights up, and "Let go to hand it to …" shows. It waits beside their card as a glass parcel ("From … · pinch to open"). They pinch it and open it | H0–H9 and H2b pass | Real distances and real hands: device only |
-| **Presence and polish** | A glass dot over each other wearer; "<name> is here / left"; "<A> opened <album>", "<B> put it back", "You joined …"; "put it back for both" | P4 and H3 pass (Tester, pass 2). P6b, P7 and P8 pass in the Engineer's two-pane smoke after `47fe21b` | P1, P2, P3, P5 (validator) and P6 wait on the final regression (marker above) |
+| **Presence and polish** | A glass dot over each other wearer; "<name> is here / left"; "<A> opened <album>", "<B> put it back", "You joined …"; "put it back for both" | P2, P4, P6, P6b, P7, P8, D19 and H3 pass in the final regression | P1: "Reconnecting…" and the failed-join reason are checked by code review only. The P5 validator was not run, though screenshots show no extra UI. In Preview, a Hover followed by a Pinch more than 0.6 s later on the pill still leaves, because the tool's Hover presses it. On Specs this is expected to count as one press, but check it |
 | **Solo (never joined)** | Today's Lens, with no menu | S1–S4 pass (S4 from the logs) | Intended changes in solo: one press per button row per 0.4 s; button presses ignored for 1 s after a cover gesture; no Gemini scanner in the editor with the stand-in cover |
 
 ## How to try it on two Specs
@@ -79,10 +79,9 @@ Tried in Preview only. The device steps come from the Snap docs and the SyncKit 
 
 **Not run in Preview:**
 - W7 (two opens at the same moment; the tool ran them one after the other).
-- L7 with the host's pane closed abruptly (Preview 1 can't be closed; only the Leave variant ran).
 - W10 with a world album (Spotify couldn't be steered to Flower Boy without the phone).
 - J7's "cancel while Joining" (joins take under 1 s in Preview).
-- Any pass-3 item the final regression marks FAIL; see the status marker.
+- The P5 SyncKit validator and "Reconnecting…" (it needs a dropped connection).
 
 **Known minor behaviour:**
 - Crossed opens followed by a fast close can leave the world open (review m1). That is harmless.
