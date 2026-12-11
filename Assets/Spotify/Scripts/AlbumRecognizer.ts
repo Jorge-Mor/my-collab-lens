@@ -110,6 +110,19 @@ type Setup = { model: string; thinking: boolean; schema: boolean };
 /** A Spotify search's answer; `silent` means the bridge didn't answer at all. */
 type Lookup = { track: SpotifyTrack | null; silent: boolean };
 
+// An album that opens a world of its own starts with that world's song, when the screen
+// shows the album and no song: Spotify's first track of "Dreamland" is "Tokyo Drifting",
+// and the world it opens is Heat Waves. A song read off the screen still wins.
+const ALBUM_SONGS: { album: string; track: string }[] = [
+  { album: "dreamland", track: "Heat Waves" },
+  { album: "abbey road", track: "Come Together" },
+];
+
+// A rate-limited scan is not tried again at once: asking once a second kept the limit in force
+// for some 20 s (16 refusals in a row, seen in the log). The wait doubles up to the longest.
+const RATE_WAIT_S = 4;
+const RATE_WAIT_MAX_S = 12;
+
 export interface Recognition {
   artist: string;
   album: string;
@@ -186,6 +199,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
   private scanning = false;
   private busy = false;
   private sinceLastScan = 0;
+  private waitAfterRefusal = 0; // seconds to leave before the next scan, after a rate limit
   private candidateKey = "";
   private candidateHits = 0;
   private playedKeys: string[] = []; // the album and song now playing (or on the card), under each name a scan may use
@@ -272,7 +286,7 @@ export class AlbumRecognizer extends BaseScriptComponent {
       return;
     }
     this.sinceLastScan += getDeltaTime();
-    if (this.sinceLastScan < this.scanIntervalSeconds) return;
+    if (this.sinceLastScan < Math.max(this.scanIntervalSeconds, this.waitAfterRefusal)) return;
     this.sinceLastScan = 0;
     this.scanFrame();
   }
@@ -289,10 +303,19 @@ export class AlbumRecognizer extends BaseScriptComponent {
           return;
         }
         this.recognize(jpeg, getTime() - began)
-          .then((scan) => this.onScanResult(scan))
+          .then((scan) => {
+            this.waitAfterRefusal = 0;
+            this.onScanResult(scan);
+          })
           .catch((e) => {
-            print(`${LOG_TAG} recognition failed: ${describeError(e)}`);
-            this.status(`Recognition failed: ${describeError(e)}`, FlowStep.Scan, "error");
+            const why = describeError(e);
+            if (/rate limit/i.test(why)) {
+              this.waitAfterRefusal = Math.min(RATE_WAIT_MAX_S, this.waitAfterRefusal > 0 ? this.waitAfterRefusal * 2 : RATE_WAIT_S);
+              print(`${LOG_TAG} recognition failed: ${why}; next scan in ${this.waitAfterRefusal} s`);
+            } else {
+              print(`${LOG_TAG} recognition failed: ${why}`);
+            }
+            this.status(`Recognition failed: ${why}`, FlowStep.Scan, "error");
           })
           .then(() => (this.busy = false));
       },
@@ -589,6 +612,8 @@ export class AlbumRecognizer extends BaseScriptComponent {
     }
     const queries: string[] = [];
     if (seen.track) queries.push(`track:${seen.track} artist:${seen.artist}`);
+    const song = seen.track ? undefined : ALBUM_SONGS.find((s) => normalize(seen.album).indexOf(s.album) >= 0);
+    if (song) queries.push(`track:${song.track} album:${seen.album} artist:${seen.artist}`);
     if (seen.album) queries.push(`album:${seen.album} artist:${seen.artist}`);
     queries.push(`${seen.track || seen.album} ${seen.artist}`);
     for (const q of queries) {

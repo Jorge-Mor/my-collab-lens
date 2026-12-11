@@ -50,6 +50,8 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[AlbumRecognizer] camera frames arriving` | Camera works. |
 | `[AlbumRecognizer] no album in view (scan N)` | Camera works but sees no cover. Hold the phone closer, brighter, steadier, and fill the screen with the cover. |
 | `[AlbumRecognizer] sees <album> - <artist> (0.xx)` | Recognized. It needs a couple of matching scans to confirm. |
+| `[AlbumRecognizer] found <song> - <artist>` | Spotify has it. The song is the one read off the phone's screen. With only the album on screen it is Spotify's first track of that album, except for the albums with a world of their own: Dreamland starts with Heat Waves, Abbey Road with Come Together. |
+| `[AlbumRecognizer] recognition failed: Proxy error: Rate limited; next scan in N s` | The recognizer's gateway is refusing scans for a while (too many in a row, e.g. several albums shown one after another). It waits 4, 8, then 12 s between tries; keep the phone in view, the next album shows up to half a minute later. |
 | `Proxy error: token is not valid` | Google token wrong or revoked. Fix it on RemoteServiceGatewayCredentials. |
 | `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. Loading is "play, then pause", and on a slow network the pause lands seconds late: the glasses stay silent while it loads, so the song is not heard before the portal opens. |
 | `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or the Spotify app isn't open on the Mac. |
