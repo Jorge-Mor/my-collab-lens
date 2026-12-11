@@ -44,7 +44,7 @@ export class FieldBees {
     private reveal: ScriptComponent,
     private camera: SceneObject,
   ) {
-    this.kit = new BeeKit(camera)
+    this.kit = new BeeKit()
     this.painted = new PaintedBees(reveal, this.kit)
   }
 
