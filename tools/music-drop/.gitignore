@@ -1,0 +1,6 @@
+.venv/
+.build/
+.spotify-cache
+.bridge-key
+.env
+__pycache__/

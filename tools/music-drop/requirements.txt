@@ -1,0 +1,2 @@
+spotipy>=2.24,<3
+pillow>=10

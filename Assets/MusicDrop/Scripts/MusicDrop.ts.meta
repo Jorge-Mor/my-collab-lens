@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/e790f555-620b-4cf8-8a9c-19b8a287252d>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 23dfaec1-6ff2-48aa-b552-7dcec2f24155
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 23dfaec1-6ff2-48aa-b552-7dcec2f24155
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 7aac496e-85e7-402d-a457-b337eda2e9d5
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/7aac496e-85e7-402d-a457-b337eda2e9d5>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 7264e78d-0d4b-4297-b569-e0ab2839e1ee
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    airdropName: false
+    baseUrl: false
+    bridgeKey: false
+    receiverMarker: false
+    receiverName: false
+    showDebug: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - baseUrl: ""
+      bridgeKey: ""
+      receiverName: "Receiver's iPhone"
+      airdropName: ""
+      showDebug: true
+      receiverMarker: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input string baseUrl {"hint":"HTTPS address of the Music Drop bridge (its tunnel), no trailing slash. Empty = simulate the bridge."}'
+    - '// @input string bridgeKey {"hint":"The Bridge Key the bridge prints when it starts"}'
+    - "// @input string receiverName = \"Receiver's iPhone\" {\"hint\":\"Shown on the lock ring and in 'AirDropped to <name>'\"}"
+    - "// @input string airdropName {\"hint\":\"The receiver exactly as the Mac's AirDrop window shows it (the bridge clicks this). Empty = Receiver Name.\"}"
+    - '// @input bool showDebug = true {"hint":"Show the debug panel (state, collapse, phone, target, last command, round trip)"}'
+    - "// @input Asset.Texture receiverMarker {\"hint\":\"Optional: the receiver's marker image. Empty = MusicDrop/Textures/ReceiverMarker.png\"}"
