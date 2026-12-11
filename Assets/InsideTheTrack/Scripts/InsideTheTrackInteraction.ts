@@ -21,6 +21,10 @@
  *            as the pinch is held (CoverBees).
  * Closing    pinch the empty cover: everything flies back, and the music goes back
  *            to how it was.
+ *            Or pinch in the air over the picture: it comes off as its cloud of
+ *            pieces again (Carrying). Let go over the cover, on the phone when one
+ *            is tracked, and it goes back on it (Returning) and the music stops.
+ *            Let go anywhere else and the room opens again, there.
  * Returning  a pinch that is lost, or let go where it began, sends the cloud home
  *            instead of opening anything. A take-in that is dropped sends the pieces
  *            back to the cover out in the world the same way.
@@ -221,6 +225,18 @@ const CARD_THICK = 3 // cm: its collider before the wearer
 const HINT_RISE = 2.2 // cm above the card's top edge
 const REACH_RISE = 5.5 // two lines, above the hint
 
+// Putting the picture back by hand. While the room is open, a pinch in the air over
+// its picture, as the wearer sees it, picks the picture up as its cloud of pieces.
+// Let go over the cover (on the phone, when one is tracked) it goes back on it and
+// the room is closed; let go anywhere else, the room opens again there. How far away
+// the phone is, is a guess, so "over" is judged as the wearer sees it: near the line
+// from the eye to the cover, and not much nearer or further than it.
+const PUT_BACK_WIDE = 8 // cm off that line
+const PUT_BACK_DEEP = 16 // cm nearer or further than the cover
+const HINT_PUT_PHONE = "Let go over your phone to put it back"
+const HINT_PUT_COVER = "Let go here to put it back"
+const REACH_PUT_BACK = "Or pinch the picture in the air\nand bring it back here"
+
 // Taking a song in from the world and letting it out again. The gestures themselves,
 // with their distances and times, are in HandReach.
 // The pieces go into the glasses, and come out of them, at this point before the eyes.
@@ -364,6 +380,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private airHand: TrackedHand | null = null // the hand that took the cover by a pinch in the air
   private airHome: Home | null = null // where its pieces rose from, when not from the card
   private airOpenTime = 0
+  private fromRoom = false // the pieces in the hand are the open room's picture, picked up to put back
 
   private roomPos = vec3.zero()
   private heroFromPos = vec3.zero()
@@ -646,7 +663,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       each.held += dt
       // Once for each pinch, when it has held. A pinch that takes nothing says why in the
       // log: on the glasses that is the only way to tell an unseen pinch from a refused one.
-      if (before >= AIR_HOLD_S || each.held < AIR_HOLD_S || this.stage !== Stage.Ready) {
+      const waits = this.stage === Stage.Ready || this.stage === Stage.Inside
+      if (before >= AIR_HOLD_S || each.held < AIR_HOLD_S || !waits) {
         continue
       }
       if (!this.deck.enabled) {
@@ -661,6 +679,12 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         print(`${LOG_TAG} Pinch in the air ignored: ${to.length.toFixed(0)} cm out, ${off.toFixed(0)} deg off the line of sight`)
         continue
       }
+      if (this.stage === Stage.Inside) {
+        if (this.pickUp(hand, at)) {
+          return
+        }
+        continue
+      }
       // Near the card the pieces rise from the card. Anywhere else, from between the
       // fingers, as a cover of a phone's size: off the phone the wearer pinches at.
       const onCard = at.distance(this.deckT.getWorldPosition()) < CARD_SIZE * this.cardSize * AIR_ON_CARD
@@ -671,6 +695,47 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.lift(at, `${hand.handType} hand in the air${onCard ? ", at the card" : ""}`)
       return
     }
+  }
+
+  /**
+   * While the room is open, a pinch in the air over its picture, as the wearer sees
+   * it, picks the picture up: its pieces leave it for the fingers and the room is put
+   * away, to be carried back to the phone. False if this pinch is not for the picture.
+   */
+  private pickUp(hand: TrackedHand, at: vec3): boolean {
+    if (this.bees && this.bees.caught) {
+      return false // that pinch has a bee
+    }
+    const eye = this.camT.getWorldPosition()
+    const toPicture = this.heroT.getWorldPosition().sub(eye)
+    const half = (HERO_UNIT * this.heroT.getWorldScale().y) / 2
+    const off = toPicture.angleTo(at.sub(eye))
+    if (off > Math.atan2(half, toPicture.length)) {
+      print(`${LOG_TAG} Pinch in the air ignored: ${(off * MathUtils.RadToDeg).toFixed(0)} deg off the picture`)
+      return false
+    }
+    // The tiles take the picture's place where it stands, then leave it for the
+    // fingers: out in the room now, not behind the window.
+    this.thinDust(1)
+    this.dust.snapToCard(this.dustFrame())
+    this.holdPieces(false)
+    this.dust.begin(DustPlace.Cloud, TAKE_LIFT_S, 0.2)
+    this.putAwayRoom()
+    this.fromRoom = true
+    this.grabId++
+    this.grabber = null
+    this.airHand = hand
+    this.airHome = null
+    this.airOpenTime = 0
+    this.carryPos = at
+    this.pinchedAt = null
+    this.handAt = null
+    this.lostTriggerTime = 0
+    this.lostHandTime = 0
+    this.hint.text = this.onPhone ? HINT_PUT_PHONE : HINT_PUT_COVER
+    const within = Math.atan2(half, toPicture.length) * MathUtils.RadToDeg
+    this.setStage(Stage.Carrying, `picked the picture up, ${hand.handType} hand, ${(off * MathUtils.RadToDeg).toFixed(0)} deg off its middle (within ${within.toFixed(0)})`)
+    return true
   }
 
   /** The cover's pieces leave it, from `from`, for the hand that pinched. */
@@ -699,12 +764,39 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   /** Pulled far enough, the portal opens where the hand is; else the pieces go back. */
   private letGo(): void {
+    if (this.fromRoom) {
+      // A picture picked up out of the room goes back on the cover only when it is let
+      // go over it. Anywhere else the room opens again, there: it is moved, never lost.
+      if (this.handAt && this.overCover(this.handAt)) {
+        this.stopMusic()
+        this.sendHome("put back on the cover")
+      } else {
+        this.open()
+      }
+      return
+    }
     const pulled = this.pinchedAt && this.handAt ? this.handAt.distance(this.pinchedAt) : 0
     if (pulled < MIN_PULL) {
       this.sendHome(`let go ${pulled.toFixed(0)} cm from where it was pinched`)
     } else {
       this.open()
     }
+  }
+
+  /** Whether a hand at `p` is over the cover, as the wearer sees it, and about as far away. */
+  private overCover(p: vec3): boolean {
+    const eye = this.camT.getWorldPosition()
+    const toCover = this.deckT.getWorldPosition().sub(eye)
+    const far = toCover.length
+    if (far < 1) {
+      return false
+    }
+    const way = toCover.uniformScale(1 / far)
+    const toHand = p.sub(eye)
+    const along = toHand.dot(way)
+    const off = toHand.sub(way.uniformScale(along)).length
+    const wide = Math.max(PUT_BACK_WIDE, CARD_SIZE * this.cardSize * 0.75)
+    return off < wide && Math.abs(along - far) < PUT_BACK_DEEP
   }
 
   private onPinchLost(e: InteractorEvent): void {
@@ -717,6 +809,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private sendHome(reason: string): void {
     this.grabber = null
     this.airHand = null
+    this.fromRoom = false
     this.dust.begin(DustPlace.Card, RETURN_S, RETURN_STAGGER_S)
     this.hint.text = ""
     this.setStage(Stage.Returning, reason)
@@ -737,6 +830,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.grabber = null
     this.airHand = null
     this.airHome = null
+    this.fromRoom = false
     const centre = new vec3(head.x, head.y - HERO_BELOW_EYE, head.z)
     this.heroScale = this.portalHeight / HERO_UNIT
     this.roomPos = head
@@ -758,7 +852,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.holdPieces(true)
     this.dust.begin(DustPlace.Card, PIECES_IN_S, PIECES_IN_STAGGER_S)
     this.hint.text = ""
-    this.startMusic()
+    // A room that was picked up and is set down again has its music on already.
+    if (!this.startedMusic) {
+      this.startMusic()
+    }
     this.setStage(Stage.Opening, `dropped at ${fmt(drop)}`)
     this.placeDeck(false)
     this.updateOpening()
@@ -779,22 +876,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.holdPieces(false)
     this.thinDust(1)
     this.airHome = null
-    if (this.inWorld) {
-      this.inWorld = false
-      thin(this.heroMat.mainPass, 1)
-      this.heroVisual.renderOrder = PORTAL_INSIDE
-      this.heroFlat.enabled = !this.depthShown
-      if (this.spatialT) {
-        this.spatialT.setLocalScale(new vec3(this.spatialScale, this.spatialScale, this.spatialScale))
-      }
-    }
     this.dust.visible = false
-    if (this.bees) {
-      this.bees.hide()
-    }
-    this.hideHero()
-    this.portal.object.enabled = false
-    this.setCaptionAlpha(0)
+    this.putAwayRoom()
     this.cardGlow = 1
     this.hint.text = this.onPhone ? HINT_PHONE : HINT_READY
     if (this.away) {
@@ -805,6 +888,25 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       this.source.setTaken(false)
     }
     this.setStage(Stage.Ready, "")
+  }
+
+  /** The portal, its picture, its caption and its bees are put away: what a world changed of the picture is put back. */
+  private putAwayRoom(): void {
+    if (this.inWorld) {
+      this.inWorld = false
+      thin(this.heroMat.mainPass, 1)
+      this.heroVisual.renderOrder = PORTAL_INSIDE
+      this.heroFlat.enabled = !this.depthShown
+      if (this.spatialT) {
+        this.spatialT.setLocalScale(new vec3(this.spatialScale, this.spatialScale, this.spatialScale))
+      }
+    }
+    if (this.bees) {
+      this.bees.hide()
+    }
+    this.hideHero()
+    this.portal.object.enabled = false
+    this.setCaptionAlpha(0)
   }
 
   private setStage(stage: Stage, why: string): void {
@@ -982,6 +1084,8 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       words = this.sayText
     } else if (this.stage === Stage.Ready && !this.onPhone) {
       words = this.tookIn ? REACH_LET : REACH_TAKE
+    } else if (this.stage === Stage.Inside) {
+      words = REACH_PUT_BACK
     }
     if (this.reachHint.text !== words) {
       this.reachHint.text = words
@@ -1069,6 +1173,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private updateCarry(dt: number): void {
+    if (this.fromRoom) {
+      // The cover may only now have got onto the phone: the words follow it.
+      const words = this.onPhone ? HINT_PUT_PHONE : HINT_PUT_COVER
+      if (this.hint.text !== words) {
+        this.hint.text = words
+      }
+    }
     const air = this.airHand
     const interactor = this.grabber
     let hand: TrackedHand | null
@@ -1097,7 +1208,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     }
     this.lostHandTime = hand && !hand.isTracked() ? this.lostHandTime + dt : 0
     if (this.lostHandTime > LOST_HAND_GRACE_S) {
-      this.sendHome("hand lost")
+      // A cover's pieces go home. A room that was picked up is not closed by a hand
+      // gone out of sight: it opens again where the pieces are.
+      if (this.fromRoom) {
+        this.open()
+      } else {
+        this.sendHome("hand lost")
+      }
       return
     }
     if (target === null) {
@@ -1269,7 +1386,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     } else {
       const out = this.stage === Stage.Carrying || this.stage === Stage.Opening || this.stage === Stage.Inside
       // On the way back the tiles land on a dark card, then the card takes over at full light.
-      const target = out ? GHOST_GLOW : 0
+      // A picture carried back lights the cover up while the hand is over it: let go there and it lands.
+      const over = this.fromRoom && this.stage === Stage.Carrying && this.handAt !== null && this.overCover(this.handAt)
+      const target = over ? 1 : out ? GHOST_GLOW : 0
       this.cardGlow += (target - this.cardGlow) * (1 - Math.exp(-GLOW_RATE * dt))
     }
     // On the phone the cover is drawn less solid, so that it reads as lying on the
