@@ -7,13 +7,13 @@
  * and is gone after a few seconds. Only nearby flowers, one or two bees at a time; the rest of
  * the field stays calm.
  *
- * The bees are realistic bumblebees like the cover's (fuzzy black and gold, smoky blurred
- * wings), made with Higgsfield in three views: side, coming toward you, flying away
- * (Textures/BeeViews.png). Each frame a bee shows the view that matches the way it flies
- * relative to the wearer, mirrored for left or right, so it reads as 3D. Drawn with Fynn's own
- * layer material, fully revealed. Nothing in his script is changed; his flower heads are only read.
+ * The bees are the realistic 3D bumblebee of Tyler's world (RealBees.ts: Models/RealBee.glb,
+ * its see-through wings beating), nose into its flight. The cover's own painted bees, flat
+ * cut-outs in Fynn's field, are 3D bees too (PaintedBees), hovering where they are painted.
+ * Nothing in Fynn's script is changed; his flower heads are only read.
  */
 import {FLOWER_SPRITES} from "../../FlowerBoySpatialReveal/Scripts/FlowerBoySpatialAtlas"
+import {BeeKit, PaintedBees} from "./RealBees"
 
 const LOG_TAG = "[FieldBees]"
 
@@ -26,26 +26,33 @@ const FLOWER_REST_S = 4 // a flower that was disturbed is left alone this long
 const BEES_MAX = 5
 
 type Head = {pos: vec3; size: number; rest: number}
-type Bee = {pos: vec3; vel: vec3; age: number; life: number; size: number; seed: number}
+type Bee = {pos: vec3; vel: vec3; age: number; life: number; size: number; seed: number; obj: SceneObject}
 
 export class FieldBees {
   private heads: Head[] | null = null
   private root: SceneObject | null = null
   private bees: Bee[] = []
-  private mb: MeshBuilder | null = null
-  private obj: SceneObject | null = null
   private gap = 0
   private lastCam: vec3 | null = null
   private failed = false
+
+  private kit: BeeKit
+  private painted: PaintedBees
 
   /** `reveal` is Fynn's FlowerBoySpatialReveal; `camera` the wearer's camera. */
   constructor(
     private reveal: ScriptComponent,
     private camera: SceneObject,
-  ) {}
+  ) {
+    this.kit = new BeeKit(camera)
+    this.painted = new PaintedBees(reveal, this.kit)
+  }
 
   update(dt: number): void {
-    if (this.failed || !this.reveal || !this.camera) return
+    if (!this.reveal) return
+    this.painted.update()
+    this.kit.flap()
+    if (this.failed || !this.camera) return
     const r = this.reveal as any
     if (!this.heads && !this.findHeads(r)) return
     if (!this.root || !this.root.enabled) {
@@ -59,7 +66,7 @@ export class FieldBees {
     this.lastCam = cam
     const t = typeof r.t === "number" ? (r.t as number) : -1
     if (t > T_END) this.disturb(dt, cam, speed)
-    this.fly(dt, inv.multiplyDirection(camT.right).normalize(), inv.multiplyDirection(camT.up).normalize(), cam)
+    this.fly(dt, cam)
   }
 
   /** Where Fynn's sunflower heads are, in his artwork's own space (his grass tufts are left out). */
@@ -97,57 +104,34 @@ export class FieldBees {
   }
 
   private lift(from: vec3): void {
-    if (this.bees.length >= BEES_MAX || !this.make()) return
+    if (this.bees.length >= BEES_MAX || !this.root) return
+    const obj = this.kit.make(this.root)
+    if (!obj) {
+      this.failed = true
+      return
+    }
     const a = Math.random() * Math.PI * 2
+    const pos = from.add(new vec3(0, 0.5, 0))
+    obj.getTransform().setLocalPosition(pos)
     this.bees.push({
-      pos: from.add(new vec3(0, 0.5, 0)),
+      pos,
       vel: new vec3(Math.cos(a) * 4, 9 + Math.random() * 5, Math.sin(a) * 4),
       age: 0,
       life: 4 + Math.random() * 2.5,
       size: 1.3 + Math.random() * 0.6,
       seed: Math.random() * 100,
+      obj,
     })
   }
 
-  private make(): boolean {
-    if (this.mb) return true
-    const r = this.reveal as any
-    if (!r.revealMat) return false
-    try {
-      const tex = requireAsset("../Textures/BeeViews.png") as Texture
-      this.mb = quadMesh(BEES_MAX)
-      this.obj = global.scene.createSceneObject("FieldBees")
-      this.obj.setParent(this.root)
-      const rmv = this.obj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
-      rmv.mesh = this.mb.getMesh()
-      // Fynn's layer material, fully revealed, with the bee drawn from three sides.
-      const m = (r.revealMat as Material).clone()
-      const pass: any = m.mainPass
-      pass.baseTex = tex
-      pass.noiseParams = new vec4(8, 8, 0.1, 0.1)
-      pass.edgeParams = new vec4(0, 0.2, 0, 0)
-      pass.tintColor = new vec4(1, 1, 1, 1)
-      pass.modeParams = new vec4(0, 0, 1, 0)
-      pass.revealParams = new vec4(1, 0.5, 0.5, 0)
-      try {
-        pass.samplers.baseTex.filtering = FilteringMode.Trilinear
-      } catch (e) {}
-      rmv.mainMaterial = m
-      rmv.setRenderOrder(1001)
-      return true
-    } catch (e) {
-      this.failed = true
-      print(`${LOG_TAG} could not make the bees: ${e}`)
-      return false
-    }
-  }
-
-  private fly(dt: number, right: vec3, up: vec3, cam: vec3): void {
-    if (!this.mb) return
-    if (this.bees.length === 0 && !this.obj!.enabled) return
-    const v: number[] = []
+  private fly(dt: number, cam: vec3): void {
+    if (this.bees.length === 0) return
     const now = getTime()
-    this.bees = this.bees.filter((b) => (b.age += dt) < b.life)
+    for (const b of this.bees) {
+      b.age += dt
+      if (b.age >= b.life) b.obj.destroy()
+    }
+    this.bees = this.bees.filter((b) => b.age < b.life)
     for (const b of this.bees) {
       // up off the flower, then a wandering line over the field, away from the wearer
       const away = new vec3(b.pos.x - cam.x, 0, b.pos.z - cam.z)
@@ -156,23 +140,18 @@ export class FieldBees {
       b.vel = b.vel.add(wander.add(leave).uniformScale(dt))
       b.pos = b.pos.add(b.vel.uniformScale(dt))
       const fade = Math.min(1, b.age / 0.25) * Math.min(1, (b.life - b.age) / 0.8)
-      // which side of it the wearer sees: coming toward them, going away, or across
-      const dir = b.vel.normalize()
-      const facing = dir.dot(cam.sub(b.pos).normalize())
-      const view = facing > 0.55 ? 1 : facing < -0.55 ? 2 : 0
-      const flip = dir.dot(right) < 0 // each view is drawn heading right
-      const buzz = up.uniformScale(Math.sin(now * 40 + b.seed) * 0.08)
-      const flutter = 1 + Math.sin(now * 55 + b.seed) * 0.03
-      pushQuad(v, b.pos.add(buzz), right, up, b.size * fade * flutter, view, flip)
+      const t = b.obj.getTransform()
+      t.setLocalPosition(b.pos.add(new vec3(0, Math.sin(now * 40 + b.seed) * 0.08, 0)))
+      const level = new vec3(b.vel.x, b.vel.y * 0.3, b.vel.z)
+      if (level.length > 0.001) t.setLocalRotation(quat.lookAt(level.normalize(), vec3.up()))
+      t.setLocalScale(vec3.one().uniformScale(b.size * Math.max(0.001, fade)))
     }
-    fillQuads(this.mb, v, BEES_MAX)
-    this.obj!.enabled = this.bees.length > 0
   }
 
   private clear(): void {
     if (this.bees.length === 0) return
+    for (const b of this.bees) if (!isNull(b.obj)) b.obj.destroy()
     this.bees = []
-    if (this.obj) this.obj.enabled = false
   }
 }
 
@@ -180,50 +159,4 @@ function spriteOf(uv: number[]): number[] | null {
   if (!uv) return null
   for (const sp of FLOWER_SPRITES) if (Math.abs(sp[0] - uv[0]) < 1e-4 && Math.abs(sp[1] - uv[1]) < 1e-4) return sp
   return null
-}
-
-/** `count` quads: position, texture0, texture1 (the corner, as Fynn's meshes carry). */
-function quadMesh(count: number): MeshBuilder {
-  const mb = new MeshBuilder([
-    {name: "position", components: 3},
-    {name: "texture0", components: 2},
-    {name: "texture1", components: 2},
-  ])
-  mb.topology = MeshTopology.Triangles
-  mb.indexType = MeshIndexType.UInt16
-  const idx: number[] = []
-  for (let i = 0; i < count; i++) {
-    const a = i * 4
-    idx.push(a, a + 1, a + 2, a, a + 2, a + 3)
-  }
-  fillQuads(mb, [], count)
-  mb.appendIndices(idx)
-  mb.updateMesh()
-  return mb
-}
-
-/** One camera-facing quad showing third `cell` of the bee sheet (mirrored if `flip`). */
-function pushQuad(v: number[], c: vec3, right: vec3, up: vec3, size: number, cell: number, flip: boolean): void {
-  const r = right.uniformScale(size * 0.5)
-  const u = up.uniformScale(size * 0.5)
-  const corners = [c.sub(r).sub(u), c.add(r).sub(u), c.add(r).add(u), c.sub(r).add(u)]
-  const tc = [
-    [0, 0],
-    [1, 0],
-    [1, 1],
-    [0, 1],
-  ]
-  for (let i = 0; i < 4; i++) {
-    const p = corners[i]
-    const fu = flip ? 1 - tc[i][0] : tc[i][0]
-    v.push(p.x, p.y, p.z, (cell + fu) / 3, tc[i][1], tc[i][0], tc[i][1])
-  }
-}
-
-/** Replace the quads' vertices; unused quads collapse to nothing. */
-function fillQuads(mb: MeshBuilder, v: number[], count: number): void {
-  for (let i = v.length / 28; i < count; i++) for (let k = 0; k < 4; k++) v.push(0, 0, 0, 0, 0, 0, 0)
-  if (mb.getVerticesCount() > 0) mb.eraseVertices(0, mb.getVerticesCount())
-  mb.appendVerticesInterleaved(v)
-  if (mb.getIndicesCount() > 0) mb.updateMesh()
 }
