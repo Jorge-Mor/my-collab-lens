@@ -37,6 +37,17 @@ export class SpotifyAudioStream extends BaseScriptComponent {
   private playing = false;
   private closed = false;
   private open = false;
+  // Until this time (getTime) the sound that arrives is dropped: see hushFor.
+  private static quietUntil = 0;
+
+  /**
+   * Keeps the glasses silent for the next `seconds`; 0 lets the sound through again at once.
+   * For the moments Spotify plays something the wearer isn't meant to hear, e.g. while a song
+   * is only being loaded behind the cover. It always ends by itself.
+   */
+  public static hushFor(seconds: number): void {
+    SpotifyAudioStream.quietUntil = seconds > 0 ? getTime() + seconds : 0;
+  }
 
   /** True while the audio stream from the bridge is connected. */
   public get connected(): boolean {
@@ -111,6 +122,11 @@ export class SpotifyAudioStream extends BaseScriptComponent {
 
   // 16-bit little-endian mono samples into the ring buffer.
   private push(bytes: Uint8Array): void {
+    if (getTime() < SpotifyAudioStream.quietUntil) {
+      this.count = 0; // what was waiting to be played goes too
+      this.playing = false;
+      return;
+    }
     const n = bytes.length >> 1;
     const cap = this.ring.length;
     for (let i = 0; i < n; i++) {

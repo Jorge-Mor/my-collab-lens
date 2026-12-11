@@ -178,6 +178,10 @@ const BEES_AT_S = 1.2
 const BEE_COUNT = 20
 
 const POLL_S = 4
+// The request that starts the music can get lost on a busy network. While Spotify still says
+// "paused" this long after play was pressed, it is pressed again, this many times at most.
+const PLAY_AGAIN_S = 4
+const PLAY_TRIES = 3
 // Wait this long for Spotify's cover before giving the bundled one its depth.
 const FIRST_COVER_WAIT_S = 3
 // Depth usually arrives in about ten seconds, and the service refuses a request now
@@ -461,6 +465,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   private depthUnderWay: (() => boolean) | null = null
   private playing = false
   private startedMusic = false
+  private heardPlaying = false // Spotify has said "playing" since the room pressed play
+  private playTries = 0
+  private playPressedAt = 0
   private pollIn = 0
   private clock = 0
 
@@ -1868,6 +1875,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       return // the song before the one just taken in, until Spotify catches up
     }
     this.playing = playing
+    this.keepMusicStarted(playing)
     this.caption.text = artist ? `${title}\n${artist}` : title
     this.label.setSong(title, artist)
     if (!url || url === this.coverUrl) {
@@ -1914,8 +1922,31 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     // wearer's pinches, not the last Spotify check, which can be seconds old.
     this.startedMusic = true
     this.playing = true
+    this.heardPlaying = false
+    this.playTries = 1
+    this.playPressedAt = getTime()
     this.spotify.play()
     this.pollIn = 1.5 // see the track, and its cover, soon after it starts
+  }
+
+  /**
+   * Opening the room presses play once, and that one request can be lost or answered late: the
+   * room would stay silent. Until Spotify has said "playing" once, play is pressed again. Pressing
+   * it on a song that already plays changes nothing, so a late answer does no harm. After that the
+   * music is left alone: a pause then is somebody's choice.
+   */
+  private keepMusicStarted(playing: boolean): void {
+    if (!this.startedMusic || this.heardPlaying) return
+    if (playing) {
+      this.heardPlaying = true
+      return
+    }
+    if (this.playTries >= PLAY_TRIES || getTime() - this.playPressedAt < PLAY_AGAIN_S) return
+    this.playTries++
+    this.playPressedAt = getTime()
+    print(`${LOG_TAG} Spotify still says paused: pressing play again (${this.playTries} of ${PLAY_TRIES})`)
+    this.spotify.play()
+    this.pollIn = 1.5
   }
 
   /** Leaves the music as it was before the pull. */

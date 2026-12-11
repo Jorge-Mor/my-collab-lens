@@ -51,7 +51,7 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[AlbumRecognizer] no album in view (scan N)` | Camera works but sees no cover. Hold the phone closer, brighter, steadier, and fill the screen with the cover. |
 | `[AlbumRecognizer] sees <album> - <artist> (0.xx)` | Recognized. It needs a couple of matching scans to confirm. |
 | `Proxy error: token is not valid` | Google token wrong or revoked. Fix it on RemoteServiceGatewayCredentials. |
-| `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. |
+| `[CameraCover] Loaded into Spotify, paused: …` | Album is queued. Loading is "play, then pause", and on a slow network the pause lands seconds late: the glasses stay silent while it loads, so the song is not heard before the portal opens. |
 | `[CameraCover] Couldn't load it into Spotify` | Bridge/tunnel down, wrong Base Url or Bridge Key, or the Spotify app isn't open on the Mac. |
 | `[CameraCover] Card shown: pinch it` | The card is up. Go to step 4. |
 | `[PhoneFinder] Looking for a phone, 16 x 32 cells, up to 10 times a second` | The on-device model is loaded. It looks at the camera's picture only while the card can ride on the phone and the cover on its screen is not tracked yet. |
@@ -73,6 +73,7 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[InsideTheTrack] Returning: put back, let go where the picture was pinched` / `Returning: put back on the cover` | The picture is back on the cover and the music pauses: the fingers opened at once, or over the phone (or the card). If instead `Opening …` follows, they opened somewhere else and the portal opened again there. |
 | `[InsideTheTrack] hand lost: the room opens again` (also `pinch canceled`, `trigger lost`) | The pinch carrying the picture was lost from view, not let go: the portal opens again where the pixels were, nothing is closed. |
 | `[InsideTheTrack] Opening …` | The portal is opening and the music should start. |
+| `[InsideTheTrack] Spotify still says paused: pressing play again (2 of 3)` | The request that starts the music was lost or is late: play is pressed again, up to three times, until Spotify says it plays. Three of these and still no music: the bridge or its tunnel is not answering. |
 | `[HeatWaves] Opening at …` | A Dreamland / Heat Waves cover was opened: its world is coming up. |
 | `[HeatWaves] All there: the waves keep flowing` | Every piece of that world is up, about 5 s after the cover was let go. |
 | `[AbbeyRoad] Opening, released at …` | An Abbey Road cover was opened: its world is coming up. |

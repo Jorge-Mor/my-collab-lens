@@ -34,6 +34,7 @@ import {PhoneFinder} from "../../InsideTheTrack/Scripts/PhoneFinder"
 import {AlbumRecognizer, Recognition} from "./AlbumRecognizer"
 import {SpotifyTrack} from "./SpotifyClient"
 import {SpotifyController} from "./SpotifyController"
+import {SpotifyAudioStream} from "./SpotifyAudioStream"
 import {FlowStep, reportCardHidden, reportFlow} from "./FlowReport"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 
@@ -42,6 +43,10 @@ const LOG_TAG = "[CameraCover]"
 // again this often, this many times, should the glasses refuse it.
 const MARKER_RETRY_S = 0.5
 const MARKER_TRIES = 6
+// A song being loaded is kept out of the glasses this long at most (a load takes up to two
+// requests of ten seconds), and this long after its pause was answered.
+const LOAD_HUSH_S = 20
+const HUSH_TAIL_S = 1.5
 
 @component
 export class CameraCoverSource extends StandInCover {
@@ -200,9 +205,12 @@ export class CameraCoverSource extends StandInCover {
    * Every session starts silent: only opening the room plays music. Closing the Lens can't pause
    * Spotify (it is gone before a request gets out), so a song left playing is paused here. The
    * bridge may move playback to the laptop, playing, when the glasses connect: pause once more after.
+   *
+   * Not in Lens Studio's Preview: it shares the one Spotify player with the glasses, and each time
+   * it reloads (a saved script, a reopened project) it would pause the music of whoever is in the room.
    */
   private startSilent(): void {
-    if (!this.spotify || !this.spotify.isLoggedIn()) return
+    if (!this.spotify || !this.spotify.isLoggedIn() || global.deviceInfoSystem.isEditor()) return
     this.spotify.pause().catch(() => {})
     const later = this.createEvent("DelayedCallbackEvent")
     later.bind(() => {
@@ -224,6 +232,7 @@ export class CameraCoverSource extends StandInCover {
     this.startTracker()
     if (!this.insideTheTrack) return
     const stage = this.insideTheTrack.stageName
+    if (stage !== "Ready") SpotifyAudioStream.hushFor(0) // the wearer has the cover: the music is theirs
     const ready = stage === "Ready"
     if (this.phone) this.phone.rest(stage === "Opening" || stage === "Inside" || stage === "Closing")
     this.recognizer.scanIntervalSeconds = this.resting ? Math.max(this.scanSeconds, this.rescanSeconds) : this.scanSeconds
@@ -320,6 +329,10 @@ export class CameraCoverSource extends StandInCover {
       done(true)
       return
     }
+    // Loading a song is "play, then pause", and on a slow network the pause lands seconds late.
+    // The glasses stay silent meanwhile, or the song is heard starting, stopping, and starting
+    // again when the room opens. The hush ends by itself, and at once when the room opens.
+    SpotifyAudioStream.hushFor(LOAD_HUSH_S)
     this.spotify
       .playUri(track.uri)
       .then((ok) => {
@@ -331,6 +344,7 @@ export class CameraCoverSource extends StandInCover {
         later.bind(() => {
           if (this.roomOpen()) {
             print(`${LOG_TAG} Room opened while loading ${track.name}; not pausing it`)
+            SpotifyAudioStream.hushFor(0)
             done(true)
             return
           }
@@ -338,6 +352,8 @@ export class CameraCoverSource extends StandInCover {
             .pause()
             .catch((e) => print(`${LOG_TAG} pause failed: ${e}`))
             .then(() => {
+              // What was recorded before the pause landed is still on its way to the glasses.
+              SpotifyAudioStream.hushFor(this.roomOpen() ? 0 : HUSH_TAIL_S)
               // The card shows this album now. Spotify's own report follows in the background: on
               // the glasses' network it can take seconds, or never come, and the card needn't wait.
               if (!this.roomOpen()) this.showOnCard(track)
@@ -349,6 +365,7 @@ export class CameraCoverSource extends StandInCover {
       })
       .catch((e) => {
         print(`${LOG_TAG} Couldn't load it into Spotify: ${e}`)
+        SpotifyAudioStream.hushFor(0)
         done(false)
       })
   }
@@ -361,12 +378,18 @@ export class CameraCoverSource extends StandInCover {
   private settleUnanswered(track: SpotifyTrack, done: (ok: boolean) => void): void {
     const quiet = this.roomOpen() ? Promise.resolve() : this.spotify.pause().catch(() => {})
     quiet
-      .then(() => this.spotify.currentUri())
+      .then(() => {
+        SpotifyAudioStream.hushFor(this.roomOpen() ? 0 : HUSH_TAIL_S)
+        return this.spotify.currentUri()
+      })
       .then((uri) => {
         if (uri === track.uri) print(`${LOG_TAG} Spotify took ${track.name} though its answer was lost`)
         done(uri === track.uri)
       })
-      .catch(() => done(false))
+      .catch(() => {
+        SpotifyAudioStream.hushFor(0)
+        done(false)
+      })
   }
 
   /** True once the wearer has taken the card (or the cover) past Ready. */
