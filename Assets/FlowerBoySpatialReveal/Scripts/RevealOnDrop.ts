@@ -61,9 +61,11 @@ export class RevealOnDrop extends BaseScriptComponent {
     // the very place the reveal comes up.
     this.createEvent("OnStartEvent").bind(() => {
       if (!this.insideTheTrack) return
-      if (this.flowerBoyOnly) this.insideTheTrack.offerWorld(this.insideTheTrack.beeAlbum)
+      // Fynn's reveal assembles the cover out of its own layers, so the flat picture is not shown first.
+      if (this.flowerBoyOnly) this.insideTheTrack.offerWorld(this.insideTheTrack.beeAlbum, true)
       for (const album of HEAT_WAVES_ALBUMS) this.insideTheTrack.offerWorld(album)
-      for (const album of ABBEY_ROAD_ALBUMS) this.insideTheTrack.offerWorld(album)
+      // Abbey Road is built from its pieces the same way: no flat picture first either.
+      for (const album of ABBEY_ROAD_ALBUMS) this.insideTheTrack.offerWorld(album, true)
     })
   }
 

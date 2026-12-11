@@ -34,11 +34,13 @@
     controls: false
     coverMaterial: false
     fallbackCover: false
+    paintedBees: false
+    portalDistance: false
+    portalHeight: false
     spatialImage: false
     spotify: false
     standInCover: false
     tilesPerSide: false
-    worldHeight: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -53,10 +55,12 @@
       spotify: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
       spatialImage: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
       controls: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      worldHeight: !<float> 170.000000
+      portalHeight: !<float> 100.000000
+      portalDistance: !<float> 180.000000
       tilesPerSide: !<float> 20.000000
       beeSprites: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       beeAlbum: Flower Boy
+      paintedBees: false
       standInCover: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
@@ -69,8 +73,8 @@
     - '// @input SceneObject controls {"hint":"Stays under the cover, within reach. Not set: the SpotifyPanel in the scene."}'
     - '// @input float portalHeight = 100 {"hint":"Height of the picture the portal opens on, in cm. The window is a little smaller."}'
     - '// @input float portalDistance = 180 {"hint":"How far in front of the wearer the portal stands, in cm. With its height, this is how much of the view it takes."}'
-    - '// @input float tilesPerSide = 20 {"hint":"The cover breaks into this many pieces per side."}'
+    - '// @input float tilesPerSide = 32 {"hint":"The cover breaks into this many dots of light per side."}'
     - '// @input Asset.Texture beeSprites {"hint":"The bees cut out of the Flower Boy cover, side by side. Not set: FlowerBoyBees, from this folder."}'
     - '// @input string beeAlbum = "Flower Boy" {"hint":"The bees fly for this album, and for the bundled cover, which is its cover."}'
-    - '// @input bool paintedBees {"hint":"The bees are the low-poly BeeFlight model. Tick this to have the bees painted on the cover back."}'
+    - "// @input bool paintedBees {\"hint\":\"The bees are Bo's realistic RealBee model, with beating wings. Tick this to have the bees painted on the cover back.\"}"
     - '// @input AssignableType_2 standInCover {"hint":"A cover across the room, to grab with a fist (StandInCover). Not set: the one in the scene, or a new one."}'

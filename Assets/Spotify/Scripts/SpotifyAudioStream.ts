@@ -6,8 +6,11 @@
 
 import { SpotifyClient } from "./SpotifyClient";
 
-const PREBUFFER_SECONDS = 0.4; // how much sound to collect before starting, and after a gap
-const MAX_BUFFER_SECONDS = 2; // beyond this, the oldest sound is dropped to keep the delay short
+// Busy Wi-Fi (hackathon networks spike to over half a second) and the tunnel stall now and
+// then, so the stream comes in bursts: a bigger cushion rides them out, at the cost of the
+// music in the glasses trailing the Mac by about a second.
+const PREBUFFER_SECONDS = 1.2; // how much sound to collect before starting, and after a gap
+const MAX_BUFFER_SECONDS = 4; // beyond this, the oldest sound is dropped to keep the delay short
 const RECONNECT_SECONDS = 3;
 
 @component

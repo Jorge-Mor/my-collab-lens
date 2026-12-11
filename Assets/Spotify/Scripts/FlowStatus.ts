@@ -73,6 +73,12 @@ export class FlowStatus extends BaseScriptComponent {
   showInRoom: boolean = true
 
   @input
+  @hint(
+    "Step back once the cover is up: the label over the cover then says what to do, and this panel shows only trouble. Off: it always shows.",
+  )
+  quietOnceCovered: boolean = true
+
+  @input
   @hint("Distance in front of the eyes, in cm.")
   distance: number = 55
 
@@ -114,11 +120,16 @@ export class FlowStatus extends BaseScriptComponent {
     if (!this.camT) return
     const dt = Math.min(getDeltaTime(), 0.05)
     const stage = this.insideTheTrack ? this.insideTheTrack.stageName : "Ready"
-    const visible = this.showInRoom || stage === "Ready"
+    const view = this.currentView(stage)
+    // With the cover up, the cover's label speaks; two lines of instructions over it were noise.
+    const covered = cardShown() || stage !== "Ready"
+    const trouble = view.tone === "warn" || view.tone === "error"
+    const quiet = this.quietOnceCovered && covered && !trouble
+    const visible = (this.showInRoom || stage === "Ready") && !quiet
     this.getSceneObject().getChild(0).enabled = visible
     if (!visible) return
     this.follow(dt)
-    this.show(this.currentView(stage))
+    this.show(view)
     this.pollSpotify(dt)
   }
 
