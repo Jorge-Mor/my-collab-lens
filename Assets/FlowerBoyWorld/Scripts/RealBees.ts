@@ -107,6 +107,52 @@ export class BeeKit {
   }
 }
 
+/**
+ * The bees that fly out of the Flower Boy cover when it pops up (Jorge's CoverBees, the
+ * `Bee0`, `Bee1`... under his InsideTheTrack object) wear the realistic bee too: his flight,
+ * his pinch and his swarm are kept, his own model or picture is switched off. Returns how many
+ * were dressed (0 until his bees exist). Nothing in his script is changed.
+ */
+export function dressCoverBees(kit: BeeKit): number {
+  const track = findInScene("InsideTheTrack")
+  if (!track) return 0
+  let n = 0
+  const visit = (o: SceneObject) => {
+    for (let i = 0; i < o.getChildrenCount(); i++) {
+      const c = o.getChild(i)
+      if (/^Bee\d+$/.test(c.name)) {
+        let worn = false
+        for (let j = 0; j < c.getChildrenCount(); j++) worn = worn || c.getChild(j).name.indexOf("RealBee") === 0
+        if (worn) continue // already wearing it (Tyler's world dresses them too, when it is on)
+        for (let j = 0; j < c.getChildrenCount(); j++) c.getChild(j).enabled = false
+        if (kit.make(c)) n++
+      } else {
+        visit(c)
+      }
+    }
+  }
+  visit(track)
+  if (n > 0) print(`${LOG_TAG} the ${n} bees of the Flower Boy pop-up are the realistic bee now`)
+  return n
+}
+
+function findInScene(name: string): SceneObject | null {
+  const search = (o: SceneObject, depth: number): SceneObject | null => {
+    if (o.name === name) return o
+    if (depth === 0) return null
+    for (let i = 0; i < o.getChildrenCount(); i++) {
+      const found = search(o.getChild(i), depth - 1)
+      if (found) return found
+    }
+    return null
+  }
+  for (let i = 0; i < global.scene.getRootObjectsCount(); i++) {
+    const found = search(global.scene.getRootObject(i), 3)
+    if (found) return found
+  }
+  return null
+}
+
 type Painted = {start: number; dur: number; bee: SceneObject; spot: vec3; size: number; radius: number; speed: number; phase: number}
 
 export class PaintedBees {
