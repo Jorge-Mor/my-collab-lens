@@ -198,6 +198,7 @@ export class CameraCoverSource extends StandInCover {
   private pickBy = 0 // getTime() by which it must be on the card
   private waitingSkip: {step: number; until: number} | null = null // a press made while the cover was briefly out
   private startHolds = false // Start With is set: the camera never looks for another album
+  private startAlbum: Recognition | null = null // the album that stands then: Start With's, or the one last picked with Next or Previous
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
@@ -211,6 +212,7 @@ export class CameraCoverSource extends StandInCover {
         this.recognizer.autoPlay = false
         this.recognizer.onRecognized = (seen, track) => this.onFound(seen, track)
         this.recognizer.stop()
+        if (this.spotify) this.spotify.onSkip = (step) => this.skip(step)
         this.startOn(start)
       }
       return
@@ -255,12 +257,22 @@ export class CameraCoverSource extends StandInCover {
    */
   private startOn(album: Recognition): void {
     this.startHolds = true
+    this.startAlbum = album
     print(`${LOG_TAG} Starting with ${album.album}: not looking for an album on a phone`)
     const ask = this.createEvent("DelayedCallbackEvent")
     ask.bind(() => {
-      if (this.resting) return // it is on the card
+      const stands = this.startAlbum
       const stage = this.insideTheTrack ? this.insideTheTrack.stageName : "Ready"
-      if (stage === "Ready" && !this.loading && !this.loadedUri) this.recognizer.injectRecognition({...album}).catch(() => {})
+      if (stands && stage === "Ready" && !this.loading) {
+        // Spotify moved on (a skip on a phone, another pair of glasses): the card would follow it.
+        const shown = this.insideTheTrack ? this.insideTheTrack.albumName.toLowerCase() : ""
+        if (this.resting && getTime() > this.pickBy - PICK_WAIT_S + CARD_HOLD_S && shown.length > 0 && shown.indexOf(stands.album.toLowerCase()) < 0) {
+          print(`${LOG_TAG} Spotify moved on to "${this.insideTheTrack.albumName}": ${stands.album} is put back`)
+          this.resting = false
+          this.loadedUri = ""
+        }
+        if (!this.resting && !this.loadedUri) this.recognizer.injectRecognition({...stands}).catch(() => {})
+      }
       ask.reset(START_RETRY_S)
     })
     ask.reset(0.5)
@@ -345,6 +357,7 @@ export class CameraCoverSource extends StandInCover {
       if (!this.track || this.track.album.toLowerCase().indexOf(ALBUMS[at].album.toLowerCase()) < 0) break
     }
     this.picked = at
+    if (this.startHolds) this.startAlbum = ALBUMS[at] // the wearer's choice stands from here on
     this.pickHolds = true
     this.pickUsed = false
     this.pickBy = getTime() + PICK_WAIT_S
