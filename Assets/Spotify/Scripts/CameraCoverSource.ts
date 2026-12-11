@@ -60,6 +60,8 @@ const PICK_WAIT_S = 25
 // A press on Next or Previous whose pinch also took the cover for a moment counts once the
 // cover is back, if that is within this long.
 const SKIP_WAIT_S = 2.5
+// With Start With set, Spotify is asked for that album this often until it answers.
+const START_RETRY_S = 3
 
 @component
 export class CameraCoverSource extends StandInCover {
@@ -160,6 +162,10 @@ export class CameraCoverSource extends StandInCover {
   alignToPhone: boolean = true
 
   @input
+  @hint("Start with this album on the card instead of looking for one on a phone: Flower Boy, Abbey Road or Dreamland (its song is Heat Waves). In the Preview too. Empty: show an album on a phone")
+  startWith: string = ""
+
+  @input
   @hint("Degrees about the picture's own x, y, z. Only if the cover sits turned on the phone")
   phoneTurn: vec3 = new vec3(0, 0, 0)
 
@@ -189,13 +195,22 @@ export class CameraCoverSource extends StandInCover {
   private pickUsed = false // its cover has been pulled since
   private pickBy = 0 // getTime() by which it must be on the card
   private waitingSkip: {step: number; until: number} | null = null // a press made while the cover was briefly out
+  private startHolds = false // Start With is set: the camera never looks for another album
 
   activate(): void {
     this.useCamera = !(this.standInInEditor && global.deviceInfoSystem.isEditor())
+    const start = this.startingAlbum()
     if (!this.useCamera || !this.recognizer) {
       if (!this.recognizer) print(`${LOG_TAG} No recognizer wired; using the stand-in cover`)
       this.useCamera = false
       super.activate()
+      // The stand-in's card takes the starting album too: Spotify is asked for it, the camera is not.
+      if (start && this.recognizer) {
+        this.recognizer.autoPlay = false
+        this.recognizer.onRecognized = (seen, track) => this.onFound(seen, track)
+        this.recognizer.stop()
+        this.startOn(start)
+      }
       return
     }
     this.recognizer.autoPlay = false
@@ -218,7 +233,35 @@ export class CameraCoverSource extends StandInCover {
     // The Lens loads one song at a time, so Spotify has no next song of its own to go to.
     if (this.spotify) this.spotify.onSkip = (step) => this.skip(step)
     this.createEvent("UpdateEvent").bind(() => this.watchRoom())
-    print(`${LOG_TAG} Show an album on a phone to the glasses`)
+    if (start) this.startOn(start)
+    else print(`${LOG_TAG} Show an album on a phone to the glasses`)
+  }
+
+  /** The album Start With names, if it is one of those with a world of its own. */
+  private startingAlbum(): Recognition | null {
+    const typed = this.startWith.trim().toLowerCase()
+    if (!typed) return null
+    const name = typed === "heat waves" ? "dreamland" : typed
+    const album = ALBUMS.find((a) => a.album.toLowerCase() === name)
+    if (!album) print(`${LOG_TAG} Start With "${this.startWith}" is none of ${ALBUMS.map((a) => a.album).join(", ")}: looking for an album on a phone`)
+    return album ?? null
+  }
+
+  /**
+   * The card starts as `album`, as if the camera had seen it: Spotify is asked for it until it
+   * answers, and the camera does not look for another.
+   */
+  private startOn(album: Recognition): void {
+    this.startHolds = true
+    print(`${LOG_TAG} Starting with ${album.album}: not looking for an album on a phone`)
+    const ask = this.createEvent("DelayedCallbackEvent")
+    ask.bind(() => {
+      if (this.resting) return // it is on the card
+      const stage = this.insideTheTrack ? this.insideTheTrack.stageName : "Ready"
+      if (stage === "Ready" && !this.loading && !this.loadedUri) this.recognizer.injectRecognition({...album}).catch(() => {})
+      ask.reset(START_RETRY_S)
+    })
+    ask.reset(0.5)
   }
 
   /**
@@ -254,7 +297,7 @@ export class CameraCoverSource extends StandInCover {
     const stage = this.insideTheTrack.stageName
     if (stage !== "Ready") SpotifyAudioStream.hushFor(0) // the wearer has the cover: the music is theirs
     const ready = stage === "Ready"
-    const held = this.pickStands(ready)
+    const held = this.startHolds || this.pickStands(ready)
     if (this.phone) this.phone.rest(stage === "Opening" || stage === "Inside" || stage === "Closing")
     this.recognizer.scanIntervalSeconds = this.resting ? Math.max(this.scanSeconds, this.rescanSeconds) : this.scanSeconds
     if ((!ready || held) && !this.scannerPaused) {
