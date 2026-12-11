@@ -789,6 +789,9 @@ function addRealBee(
 ): WingBeat[] {
   const k = 1 / REAL_LENGTH
   const body = model.instantiate(bee)
+  // Bo's dressCoverBees (RealBees.ts) leaves a bee alone once a child's name starts with
+  // "RealBee"; otherwise it would switch this one off and fit his own over it.
+  body.name = "RealBee"
   body.getTransform().setLocalScale(new vec3(k, k, k))
   onLayer(body, layer)
   const skin = findVisual(body)

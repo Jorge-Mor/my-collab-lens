@@ -10,6 +10,8 @@
  *
  * The same for Glass Animals' Dreamland, the album of "Heat Waves": its cover opens into the
  * Heat Waves world (HeatWaves.ts), which stands where the cover's picture grows out to.
+ * And for The Beatles' Abbey Road (AbbeyRoad.ts), which is built as Fynn's reveal is and
+ * starts at the same distance and height.
  *
  * Neither Jorge's nor Fynn's script is changed: the drop point is read from Jorge's script as it is.
  */
@@ -17,6 +19,7 @@ import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheT
 import {FlowerBoySpatialReveal} from "./FlowerBoySpatialReveal"
 import {FieldBees} from "../../FlowerBoyWorld/Scripts/FieldBees"
 import {HEAT_WAVES_ALBUMS, HeatWaves, isHeatWavesAlbum} from "../../HeatWaves/Scripts/HeatWaves"
+import {ABBEY_ROAD_ALBUMS, AbbeyRoad, isAbbeyRoadAlbum} from "../../AbbeyRoad/Scripts/AbbeyRoad"
 
 const LOG_TAG = "[RevealOnDrop]"
 
@@ -47,6 +50,7 @@ export class RevealOnDrop extends BaseScriptComponent {
   // Bo: small realistic bees lift off the field's flowers as the wearer walks through it.
   private bees: FieldBees | null = null
   private readonly heatWaves = new HeatWaves()
+  private readonly abbeyRoad = new AbbeyRoad()
 
   onAwake(): void {
     if (this.reveal) this.bees = new FieldBees(this.reveal, this.reveal.camera)
@@ -59,12 +63,15 @@ export class RevealOnDrop extends BaseScriptComponent {
       // Fynn's reveal assembles the cover out of its own layers, so the flat picture is not shown first.
       if (this.flowerBoyOnly) this.insideTheTrack.offerWorld(this.insideTheTrack.beeAlbum, true)
       for (const album of HEAT_WAVES_ALBUMS) this.insideTheTrack.offerWorld(album)
+      // Abbey Road is built from its pieces the same way: no flat picture first either.
+      for (const album of ABBEY_ROAD_ALBUMS) this.insideTheTrack.offerWorld(album, true)
     })
   }
 
   private update(): void {
     this.bees?.update(getDeltaTime())
     this.heatWaves.update(getDeltaTime())
+    this.abbeyRoad.update(getDeltaTime())
     if (!this.insideTheTrack || !this.reveal) return
     const stage = this.insideTheTrack.stageName
     if (stage === this.lastStage) return
@@ -74,6 +81,14 @@ export class RevealOnDrop extends BaseScriptComponent {
       if (isHeatWavesAlbum(this.insideTheTrack.albumName)) {
         const track = this.insideTheTrack
         this.heatWaves.playAt(track.pictureAhead, track.roomAhead, track.portalHeight)
+        this.shown = true
+        return
+      }
+      if (isAbbeyRoadAlbum(this.insideTheTrack.albumName)) {
+        // Where Fynn's reveal starts, on the way the card was dropped.
+        const eyes = this.reveal.camera.getTransform().getWorldPosition()
+        const ahead = this.insideTheTrack.roomAhead.uniformScale(this.startDistance)
+        this.abbeyRoad.playAt(eyes.add(ahead).add(new vec3(0, -this.startBelowEye, 0)), eyes)
         this.shown = true
         return
       }
@@ -92,6 +107,7 @@ export class RevealOnDrop extends BaseScriptComponent {
       // Closing, or back to Ready by any route: the artwork goes with the card.
       this.reveal.reset()
       this.heatWaves.reset()
+      this.abbeyRoad.reset()
       this.shown = false
       print(`${LOG_TAG} ${stage}: the reveal is hidden`)
     }

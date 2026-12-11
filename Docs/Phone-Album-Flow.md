@@ -19,7 +19,7 @@ Notes:
 - Opening the fingers after pulling less than 7 cm puts the cover back; nothing opens (that's Jorge's rule).
 - While the portal is open, other albums the camera sees are ignored.
 - Jorge's fist gesture still works too: make a fist at the phone and pull it to your eyes. A fist is never taken for a pinch.
-- **Two albums open into a world of their own instead of the portal.** Flower Boy: Fynn's spatial reveal, 1.8 m ahead and below eye level. Glass Animals' **Dreamland** (the album of "Heat Waves"; any album whose name has "dreamland" or "heat waves" in it): the cover's picture grows out to where the portal would stand and gives way to a wide wall in the cover's colours. The cover's things then pop forward one after another, each at its own depth (the left and right of the room, the pool, the head, the two titles), and the cover's pink waves run across it and keep flowing. It always shows the Dreamland cover, whichever edition is playing.
+- **Three albums open into a world of their own instead of the portal.** Flower Boy: Fynn's spatial reveal, 1.8 m ahead and below eye level. Glass Animals' **Dreamland** (the album of "Heat Waves"; any album whose name has "dreamland" or "heat waves" in it): the cover's picture grows out to where the portal would stand and gives way to a wide, plain wall in the cover's colours, with the cover's pink waves running across it. The cover's things then pop forward one after another, each cut out whole and at its own depth (the picture frame, the cloud, the computer, the car, the tape, the bowl, the pool, the head, the two titles), and float there. It always shows the Dreamland cover, whichever edition is playing. The Beatles' **Abbey Road** (any album whose name has "abbey road" in it) is built as Flower Boy is, at the same distance and height: specks gather and burst, the road spreads out and the crossing's stripes come one by one, the four walkers form on it head first, then the two cars, the trees and houses, and last a clear sky.
 - The phone is followed by its picture: the glasses track the album cover Spotify sent, wherever it shows on the phone's screen. They work out the phone's distance from how big that picture looks, so **Cover On Phone** on the `CameraCoverSource` object should be the picture's real height on the screen, in cm (6.5 fits Spotify's now-playing screen on an iPhone). Too big a number puts the card behind the phone, too small in front of it.
 - **In the Lens Studio editor/Preview** the card shows from the start (stand-in mode), so Preview behaves as before. The phone flow only runs on Specs. To try camera mode in Preview, untick **Stand In In Editor** on the `CameraCoverSource` object (and tick it back before committing).
 
@@ -60,6 +60,7 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[PhoneCover] Looking for the picture on a phone…` | The glasses now try to track that album's cover on the phone. |
 | `[PhoneCover] Sees the picture on the phone, N cm away` | The phone is tracked; the card rides on it. If N is far off the real distance, fix **Cover On Phone**. |
 | `[PhoneCover] Can't track this picture: …` | Tracking that cover isn't possible; the card waits ahead of the wearer instead. |
+| `[PhoneCover] predictive: 28 poses in 1.0 s, 35 ms apart (longest 70), moving 24 cm/s, …` | Only with **Log Tracking** ticked, once a second: how the cover is keeping to the phone. See "Making the cover stick to the phone" below. |
 | `[InsideTheTrack] Cover on the phone` / `Cover off the phone` | The card went onto the phone / back to its place ahead. |
 | `[InsideTheTrack] Carrying: pinch #N, right hand in the air` | The pinch was seen and the cover taken. No line at all when you pinch: the pinching hand is not tracked (out of the glasses' view), or it was a fist, or it opened within a quarter of a second. |
 | `[InsideTheTrack] Pinch in the air ignored: no cover is up to pull yet` | The pinch was seen, but the card is not up: the album was not recognized or Spotify did not load it (see the lines above). |
@@ -67,6 +68,31 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[InsideTheTrack] Opening …` | The portal is opening and the music should start. |
 | `[HeatWaves] Opening at …` | A Dreamland / Heat Waves cover was opened: its world is coming up. |
 | `[HeatWaves] All there: the waves keep flowing` | Every piece of that world is up, about 5 s after the cover was let go. |
+| `[AbbeyRoad] Opening, released at …` | An Abbey Road cover was opened: its world is coming up. |
+| `[AbbeyRoad] All there` | Every piece of that world is up, 6.6 s after the cover was let go. |
+
+## Making the cover stick to the phone
+
+The cover on the phone is drawn where the glasses track the album's picture. The settings are on the **CameraCoverSource** component, and can be changed while the Lens runs in Lens Studio.
+
+| Setting | What it does | When to change it |
+| --- | --- | --- |
+| **Mode** | *Predictive* (the default) steadies each pose and leads the cover ahead along the phone's movement. *Adaptive* steadies without leading. *Raw* shows each pose as the tracker gives it. *Existing* is the follow from before, kept to compare with. | Switch between them on the glasses to see what each adds. |
+| **Lead Ms**, **Turn Lead Ms** | How far ahead the cover is led, to make up for the tracker's delay. | Cover trails the moving phone: raise by 10. Cover runs past the phone when it stops: lower by 10. |
+| **Max Lead Cm**, **Max Lead Deg** | The most the lead may ever move or turn the cover. | Lower if a fast move throws the cover off the phone. |
+| **Jitter Cutoff**, **Turn Jitter Cutoff** | How hard a still phone's pose is steadied. | Cover trembles on a still phone: lower. Cover is slow to start moving: raise. |
+| **Speed Gain**, **Turn Speed Gain** | How fast the steadying lets go as the phone moves. | Cover trails in mid-movement: raise. Cover trembles while moving: lower. |
+| **Camera Pose Age Ms** | A pose is placed in the room with the head's pose this long ago. | Cover swims on a still phone when only your head turns: raise in steps of 10. |
+| **Align To Phone** | The cover is turned as the phone is. Off: it always faces you. | Off if the tracked turn is too unsteady. |
+| **Phone Turn** | Turns the cover on the picture, in degrees. | Only if the cover sits turned on the phone, for instance `0, 0, 90` if it lies on its side. |
+| **Cover On Phone** | Height of the album's picture on the phone's screen, in cm. | Measure it with a ruler. Too big a number puts the cover behind the phone, too small in front of it, and it then slides off as you move your head. |
+| **Log Tracking** | Prints the line below once a second. | While tuning. |
+
+**Cover Opacity On Phone** is on the **InsideTheTrackInteraction** component: 0.7 draws the cover 70 % solid while it sits on the phone. Pulled off the phone it is whole again.
+
+The log line reads: the mode; how many poses the tracker gave in the last second and how far apart they came; how fast the phone moves and turns; the filter's cutoff; how far the cover is led right now; how long the latest pose has been held. If the poses come as often as the picture is drawn (about 17 ms apart), the tracker updates every frame and **Lead Ms** makes up for its delay alone.
+
+`bun tools/tracking/bench.ts [tracker Hz] [pose age ms] [lead ms] [most lead cm]` measures the four modes against a simulated hand, off the glasses.
 
 ## If something's off
 

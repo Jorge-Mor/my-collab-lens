@@ -1,8 +1,8 @@
-- !<AssetImportMetadata/b608f05b-11e3-4622-b8ef-8f8122e90aa3>
+- !<AssetImportMetadata/6a132985-306d-40e7-b811-77f3e2dcb543>
   ImportedAssetIds:
-    Texture: !<reference> 20f56e23-1f56-43d7-b813-802ec7990781
+    Texture: !<reference> 14a4a0d4-79df-4823-ba90-620edd6a38ac
   ImporterName: FileTextureImporter
-  PrimaryAsset: !<reference> 20f56e23-1f56-43d7-b813-802ec7990781
+  PrimaryAsset: !<reference> 14a4a0d4-79df-4823-ba90-620edd6a38ac
   PackageType: NotAPackage
   LegacyPackagePolicy: ~
   ExtraData:
