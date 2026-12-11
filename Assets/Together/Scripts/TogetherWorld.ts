@@ -15,7 +15,12 @@
  *   a world stands   a wearer who lets go then joins it where it stands; it does not move (M10)
  *
  * The opener's choice of world or room travels with the state, and a device whose cover is
- * still loading waits up to ALBUM_WAIT_S for the opener's album before it opens (I1).
+ * still loading waits up to ALBUM_WAIT_S for the opener's album before it opens (I1); the pill
+ * stays hidden meanwhile (D19).
+ *
+ * The other wearers are told on the label line what happened (P7), never the one who did it:
+ * "<A> opened <album>", "You joined <A>'s <album>" (a late join, or a let-go into a standing
+ * world), "<B> put it back". Each is logged as "[Together] told: <words>".
  *
  * Lives under SyncKit's EnableOnReady: solo, nothing here runs and Inside the Track's hooks stay null.
  */
@@ -28,6 +33,7 @@ import {NetworkIdType} from "SyncKit.lspkg/Core/NetworkIdType"
 import {NetworkMessage} from "SyncKit.lspkg/Core/NetworkMessage"
 import {InsideTheTrackInteraction, SharedOpen} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {myName, userName} from "./TogetherSpace"
+import {holdPill} from "./TogetherRole"
 
 const LOG_TAG = "[Together]"
 export const WORLD_ID = "itt_world"
@@ -36,6 +42,8 @@ const WORLD_REQUEST = "world"
 const OWN_WRITE_WAIT_S = 3
 /** A remote open waits this long for this device's cover to reach the opener's album. */
 const ALBUM_WAIT_S = 4
+/** P7: the label line's words stay this long (as P2's "is here"). */
+const TELL_S = 3
 
 type Triple = [number, number, number]
 type WorldState = {
@@ -73,6 +81,7 @@ export class TogetherWorld extends BaseScriptComponent {
   private albumWaitId = "" // the open whose album this device's cover is still loading
   private albumWaitSince = 0
   private joined: WorldState | null = null // a shared world this wearer stepped into: logged next frame
+  private fresh = false // P7: no state applied yet in this session: an open world now is a late join
 
   onAwake(): void {
     if (!this.insideTheTrack) {
@@ -118,6 +127,7 @@ export class TogetherWorld extends BaseScriptComponent {
     track.sharedOpen = () => this.sharedOpen()
     this.hooked = true
     this.shown = ""
+    this.fresh = true
     this.changed = true // a late joiner opens what is open
   }
 
@@ -220,7 +230,10 @@ export class TogetherWorld extends BaseScriptComponent {
   /** Makes this device show what the state says. */
   private apply(state: WorldState | null): void {
     const track = this.insideTheTrack
-    if (!state || !track) return
+    if (!state || !track) {
+      this.fresh = false // nothing was open when this wearer joined
+      return
+    }
     if (this.waitFor) {
       if (state.id === this.waitFor || getTime() > this.waitUntil) {
         this.waitFor = ""
@@ -230,14 +243,19 @@ export class TogetherWorld extends BaseScriptComponent {
       }
     }
     if (!state.open) {
+      this.fresh = false
       if (this.shown) {
         this.shown = ""
         print(`${LOG_TAG} world closed by ${state.by}`)
         track.closeFromAfar(state.by)
+        this.tell(`${state.by} put it back`)
       }
       return
     }
-    if (state.id === this.shown) return
+    if (state.id === this.shown) {
+      this.fresh = false
+      return
+    }
     const stage = track.stageName
     if (stage === "Opening" || stage === "Inside") {
       // Another portal is open here (two opens crossed): it gives way to the one the store kept.
@@ -260,6 +278,7 @@ export class TogetherWorld extends BaseScriptComponent {
         this.albumWaitSince = getTime()
       }
       if (getTime() - this.albumWaitSince < ALBUM_WAIT_S) {
+        holdPill(0.2) // D19: a shared world is about to open here (renewed each frame: never sticks)
         this.changed = true
         return
       }
@@ -269,6 +288,8 @@ export class TogetherWorld extends BaseScriptComponent {
     if (track.openFromAfar(w.drop, w.head, w.out, state.by, typeof state.world === "boolean" ? state.world : null)) {
       this.shown = state.id
       this.logOpen(state)
+      this.tell(this.fresh ? joinedWords(state) : `${state.by} opened ${state.album || "the cover"}`)
+      this.fresh = false
     }
   }
 
@@ -281,6 +302,7 @@ export class TogetherWorld extends BaseScriptComponent {
     this.shown = state.id
     this.joined = state
     print(`${LOG_TAG} joining ${state.by}'s open world instead of moving it`)
+    this.tell(joinedWords(state))
     return {drop: w.drop, head: w.head, out: w.out, by: state.by, world: typeof state.world === "boolean" ? state.world : null}
   }
 
@@ -291,6 +313,12 @@ export class TogetherWorld extends BaseScriptComponent {
     let out = new vec3(o.x, 0, o.z)
     out = out.length > 1e-3 ? out.normalize() : new vec3(0, 0, -1)
     return {drop: frame.multiplyPoint(vec(state.drop)), head: frame.multiplyPoint(vec(state.head)), out}
+  }
+
+  /** P7: one line on the label for this wearer, about what another did. */
+  private tell(words: string): void {
+    print(`${LOG_TAG} told: ${words}`)
+    if (this.insideTheTrack) this.insideTheTrack.tell(words, TELL_S)
   }
 
   /** The line both wearers' logs must agree on: the portal's middle, in the shared space. */
@@ -330,6 +358,11 @@ function triple(v: vec3): Triple {
 
 function vec(t: Triple): vec3 {
   return new vec3(t[0], t[1], t[2])
+}
+
+/** P7: stepping into a world someone else opened. */
+function joinedWords(state: WorldState): string {
+  return state.album ? `You joined ${state.by}'s ${state.album}` : `You joined ${state.by}`
 }
 
 /**

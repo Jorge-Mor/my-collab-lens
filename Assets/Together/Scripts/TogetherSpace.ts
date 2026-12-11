@@ -111,6 +111,21 @@ export function otherPeers(): Peer[] {
   return worldPeers
 }
 
+// P6b: the wearer this device's carry aims at (TogetherParcel.aimed, every carry frame). It
+// lapses on its own a moment after the aim leaves or the hand lets go.
+const AIM_FRESH_S = 0.15
+let aimedId = ""
+let aimedAt = -10
+
+export function markAimed(id: string): void {
+  aimedId = id
+  aimedAt = getTime()
+}
+
+export function isAimed(id: string): boolean {
+  return id !== "" && id === aimedId && getTime() - aimedAt < AIM_FRESH_S
+}
+
 export function peerById(id: string): Peer | null {
   for (const p of otherPeers()) if (p.id === id) return p
   return null

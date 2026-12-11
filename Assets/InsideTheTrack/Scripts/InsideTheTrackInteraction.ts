@@ -67,7 +67,7 @@ import {Portal, PORTAL_INSIDE, PORTAL_OVER} from "./Portal"
 import {CardSpot, CoverSpot, findSong, SongAnswer, SongSource} from "./SongSource"
 import {SpatialImageImmersion} from "./SpatialImageImmersion"
 import {StandInCover} from "./StandInCover"
-import {isTogetherGuest, togetherRole} from "../../Together/Scripts/TogetherRole"
+import {isTogetherGuest, togetherCount, togetherRole} from "../../Together/Scripts/TogetherRole"
 
 enum Stage {
   Ready = "Ready",
@@ -190,6 +190,9 @@ const DEPTH_RETRIES = 4
 const HINT_READY = "Pinch the cover and pull it out"
 const HINT_CARRYING = "Open your fingers to let it out"
 const HINT_INSIDE = "Pinch here to put it back"
+// P8: joined, the way out says it closes for the others too. Solo: HINT_INSIDE, as always (S1).
+const HINT_INSIDE_BOTH = "Pinch here to put it back for both"
+const HINT_INSIDE_ALL = "Pinch here to put it back for everyone"
 const SAY_BEES = "Pinch a bee to catch it"
 const SAY_BEE_CAUGHT = "Move it slowly: the others follow"
 
@@ -1248,6 +1251,17 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.sayTime = seconds
   }
 
+  /** Together's words on the label line, as the Lens's own news ("<A> opened <album>", "<B> is here"). */
+  tell(words: string, seconds: number = SAY_S): void {
+    this.say(words, seconds)
+  }
+
+  /** The card's hint inside: the way out, and whom it closes for (P8). */
+  private insideHint(): string {
+    const wearers = togetherCount()
+    return wearers >= 3 ? HINT_INSIDE_ALL : wearers === 2 ? HINT_INSIDE_BOTH : HINT_INSIDE
+  }
+
   /** The instruction for the next gesture, unless there is news to show. */
   private updateReachHint(dt: number): void {
     this.sayTime -= dt
@@ -1288,7 +1302,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       case Stage.Opening:
         this.updateOpening()
         if (this.stageTime >= OPEN_S) {
-          this.hint.text = HINT_INSIDE
+          this.hint.text = this.insideHint()
           this.setStage(Stage.Inside, "")
           if (this.closeWhenInside !== null) {
             const by = this.closeWhenInside
@@ -1297,6 +1311,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
           }
         }
         break
+      case Stage.Inside: {
+        const words = this.insideHint() // someone may join or leave while inside
+        if (this.hint.text !== words) this.hint.text = words
+        break
+      }
       case Stage.Closing:
         this.updateClosing()
         if (this.stageTime >= CLOSE_S + (this.inWorld ? WORLD_BACK_S : 0)) {

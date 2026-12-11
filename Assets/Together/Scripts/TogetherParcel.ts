@@ -39,6 +39,7 @@ import {
   flat,
   fmt,
   fromShared,
+  markAimed,
   myName,
   otherPeers,
   peerById,
@@ -235,6 +236,7 @@ export class TogetherParcel extends BaseScriptComponent {
         best = {id: peer.id, name: peer.name}
       }
     }
+    markAimed(best ? best.id : "") // P6b: their head dot lights in this pane
     return best
   }
 
@@ -426,11 +428,10 @@ export class TogetherParcel extends BaseScriptComponent {
     print(`${LOG_TAG} parcel for ${s.to} at ${fmt(vec(s.pos))} (world ${fmt(world)})`)
   }
 
-  /** Inside the Track's own label line, as TogetherJoin's "is here" (P2): `say` is private to it. */
+  /** Inside the Track's own label line, as TogetherJoin's "is here" (P2). */
   private say(words: string): void {
     print(`${LOG_TAG} ${words}`)
-    const track = this.insideTheTrack as unknown as {say?: (words: string, seconds?: number) => void}
-    if (track && typeof track.say === "function") track.say(words, SAY_S)
+    if (this.insideTheTrack) this.insideTheTrack.tell(words, SAY_S)
   }
 
   private hide(): void {

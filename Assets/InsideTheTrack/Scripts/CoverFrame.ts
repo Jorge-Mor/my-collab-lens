@@ -226,7 +226,8 @@ export class CoverFrame {
   }
 }
 
-function mix(a: PrismStateColors, b: PrismStateColors, t: number): PrismStateColors {
+/** The colours between two of UIKit's prism states (TogetherHead's dot lights with them too, P6b). */
+export function mix(a: PrismStateColors, b: PrismStateColors, t: number): PrismStateColors {
   if (t <= 0) {
     return a
   }

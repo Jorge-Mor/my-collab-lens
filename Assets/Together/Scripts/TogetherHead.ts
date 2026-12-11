@@ -19,7 +19,13 @@ import {NetworkIdOptions} from "SyncKit.lspkg/Core/NetworkIdTools"
 import {NetworkIdType} from "SyncKit.lspkg/Core/NetworkIdType"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
 import {BeveledPrism} from "UIKit.lspkg/Scripts/Visuals/BeveledPrism/BeveledPrism"
-import {dirToShared, flat, fromShared, removePeer, setPeer, toShared} from "./TogetherSpace"
+import {
+  PRISM_HOVER_COLORS,
+  PRISM_IDLE_COLORS,
+  PrismStateColors,
+} from "UIKit.lspkg/Scripts/Themes/System-3.0/Gradients/PrismPalette"
+import {mix} from "../../InsideTheTrack/Scripts/CoverFrame"
+import {dirToShared, flat, fromShared, isAimed, removePeer, setPeer, toShared} from "./TogetherSpace"
 
 export const HEAD_ID_PREFIX = "itt_head_"
 const WRITE_EVERY_S = 0.2 // H0: at most 5 Hz
@@ -30,6 +36,9 @@ const HEAD_DOT = true
 const DOT_CM = 2.4 // <= 3 cm
 const DOT_ABOVE = 18 // cm above the eyes
 const DOT_MOVE_CM = 1 // N6: the dot turns again only once the eyes or their head moved this far
+// P6b: aimed at by this wearer's carry, the dot takes the hover colours (as CoverFrame) and grows.
+const AIMED_GROW = 1.3
+const LIGHT_RATE = 12 // 1/s, as CoverFrame's hover
 
 @component
 export class TogetherHead extends BaseScriptComponent {
@@ -42,6 +51,9 @@ export class TogetherHead extends BaseScriptComponent {
   private writeIn = 0
   private camT: Transform | null = null
   private dotT: Transform | null = null
+  private dot: BeveledPrism | null = null
+  private lit = 0 // P6b: 0 resting, 1 aimed at
+  private shownLit = -1
   private dirty = true // N6: the store changed since the peer was last set
   private isPeer = false
   private dotFor = new vec3(1e6, 1e6, 1e6) // where the eyes were when the dot last turned to them
@@ -120,7 +132,22 @@ export class TogetherHead extends BaseScriptComponent {
         fwd: (this.fwd.currentValue as vec3) || new vec3(0, 0, -1),
       })
     }
-    if (this.dotT && this.camT) this.placeDot(head, moved)
+    if (this.dotT && this.camT) {
+      this.placeDot(head, moved)
+      this.setAimed(isAimed(this.connectionId))
+    }
+  }
+
+  /** P6b: lit and a little larger while this wearer's carry aims at them; eases back after. */
+  private setAimed(aimed: boolean): void {
+    const ease = 1 - Math.exp(-LIGHT_RATE * getDeltaTime())
+    this.lit += ((aimed ? 1 : 0) - this.lit) * ease
+    if (this.lit < 0.002) this.lit = 0
+    if (!this.dot || !this.dot.initialized || Math.abs(this.lit - this.shownLit) < 0.002) return
+    this.shownLit = this.lit
+    paint(this.dot, mix(PRISM_IDLE_COLORS, PRISM_HOVER_COLORS, this.lit))
+    const s = 1 + (AIMED_GROW - 1) * this.lit
+    this.dotT.setWorldScale(new vec3(s, s, s))
   }
 
   /** The dot over their head, turned to this wearer's eyes; only when either moved (N6). */
@@ -144,9 +171,22 @@ export class TogetherHead extends BaseScriptComponent {
     prism.cornerRadius = DOT_CM / 2
     prism.depth = 0.4
     prism.bevelRadius = 0.2
+    this.dot = prism
     this.dotT = obj.getTransform()
     this.createEvent("OnDestroyEvent").bind(() => {
       if (!isNull(obj)) obj.destroy()
     })
   }
+}
+
+/** UIKit prism colours onto a BeveledPrism's glass (as CoverFrame paints its frame). */
+function paint(prism: BeveledPrism, c: PrismStateColors): void {
+  const pass = prism.renderMeshVisual.mainPass
+  pass.master0 = c.master0
+  pass.master1 = c.master1
+  pass.master2 = c.master2
+  pass.accent0 = c.accent0
+  pass.accent1 = c.accent1
+  pass.accent2 = c.accent2
+  pass.accent3 = c.accent3
 }
