@@ -179,15 +179,34 @@ function failure(r) {
   return { status: 502, code: "spotify_error", message: err.message || `Spotify answered ${r.status}` };
 }
 
-const trackOf = (t) =>
-  t && {
-    name: t.name,
-    artists: (t.artists || []).map((a) => a.name).join(", ") || (t.show && t.show.name) || "",
-    album: (t.album && t.album.name) || "",
-    imageUrl: ((t.album && t.album.images) || t.images || [])[0]?.url || "",
-    uri: t.uri,
-    durationMs: t.duration_ms,
-  };
+// The album of each track seen in a search or as now playing, so that /api/play can
+// start a track inside its album without asking Spotify again.
+const albumOfTrack = new Map();
+
+const trackOf = (t) => {
+  if (t && t.uri && t.album && t.album.uri) albumOfTrack.set(t.uri, t.album.uri);
+  return (
+    t && {
+      name: t.name,
+      artists: (t.artists || []).map((a) => a.name).join(", ") || (t.show && t.show.name) || "",
+      album: (t.album && t.album.name) || "",
+      imageUrl: ((t.album && t.album.images) || t.images || [])[0]?.url || "",
+      uri: t.uri,
+      durationMs: t.duration_ms,
+    }
+  );
+};
+
+// The album a track belongs to, or null if Spotify won't say.
+async function albumFor(trackUri) {
+  if (!trackUri.startsWith("spotify:track:")) return null;
+  if (albumOfTrack.has(trackUri)) return albumOfTrack.get(trackUri);
+  const r = await spotify("GET", `/tracks/${trackUri.slice("spotify:track:".length)}`);
+  const album = r.status === 200 && r.json && r.json.album && r.json.album.uri;
+  if (!album) return null;
+  albumOfTrack.set(trackUri, album);
+  return album;
+}
 
 const deviceOf = (d) => d && { id: d.id, name: d.name, type: d.type, active: d.is_active, volume: d.volume_percent };
 
@@ -448,13 +467,29 @@ const routes = {
     return r.status === 200 ? { status: 200, body: { ok: true, tracks: r.json.tracks.items.map(trackOf) } } : fail(r);
   },
 
-  // {uri} plays a track, {contextUri} an album or playlist; neither resumes.
+  // {uri} plays a track, {contextUri} an album or playlist; both: that track within it; neither resumes.
+  // A track on its own leaves Spotify nothing to skip to (Next does nothing, Previous is
+  // "not allowed"), so a track is played inside its album unless a context is given.
   "POST /api/play": async (body) => {
-    const uri = body.uri || body.contextUri;
-    if (uri && !SPOTIFY_URI.test(uri)) return { status: 400, body: { ok: false, code: "bad_request", message: "Not a Spotify URI" } };
-    const payload = body.uri ? { uris: [body.uri] } : body.contextUri ? { context_uri: body.contextUri } : undefined;
+    for (const u of [body.uri, body.contextUri]) {
+      if (u && !SPOTIFY_URI.test(u)) return { status: 400, body: { ok: false, code: "bad_request", message: "Not a Spotify URI" } };
+    }
     const where = body.deviceId ? `?device_id=${encodeURIComponent(body.deviceId)}` : "";
-    return playerControl(() => control("PUT", `/me/player/play${where}`, payload, payload ? null : (p) => p.is_playing), uri ? `play track "${uri}"` : "play");
+    const play = (payload) => control("PUT", `/me/player/play${where}`, payload, payload ? null : (p) => p.is_playing);
+    if (!body.uri) {
+      const payload = body.contextUri ? { context_uri: body.contextUri } : undefined;
+      return playerControl(() => play(payload), body.contextUri ? `play track "${body.contextUri}"` : "play");
+    }
+    const context = body.contextUri || (await albumFor(body.uri));
+    if (!context) return playerControl(() => play({ uris: [body.uri] }), `play track "${body.uri}"`);
+    return playerControl(
+      async () => {
+        const r = await play({ context_uri: context, offset: { uri: body.uri } });
+        // Should Spotify not find the track in that context, play it on its own.
+        return r.body && r.body.code === "spotify_error" ? play({ uris: [body.uri] }) : r;
+      },
+      `play track "${body.uri}" in context "${context}"`,
+    );
   },
   "POST /api/pause": async () => playerControl(() => control("PUT", "/me/player/pause", undefined, (p) => !p.is_playing), "pause"),
   "POST /api/next": async () => playerControl(() => control("POST", "/me/player/next"), "next track"),
