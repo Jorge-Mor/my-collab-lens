@@ -11,13 +11,33 @@ It does not touch or depend on any existing team code (Gemini, Spotify, hand tra
 | Path | Contents |
 |---|---|
 | `Assets/FlowerBoySpatialReveal/Scripts/FlowerBoySpatialReveal.ts` | The component. It builds all geometry at runtime (MeshBuilder), drives the reveal and exposes the API. |
-| `Assets/FlowerBoySpatialReveal/Scripts/FlowerBoySpatialAtlas.ts` | Generated uv rects for the 18 sunflower sprites. |
+| `Assets/FlowerBoySpatialReveal/Scripts/FlowerBoySpatialAtlas.ts` | Generated uv rects for the 21 sunflower and 7 grass-tuft sprites. |
 | `Assets/FlowerBoySpatialReveal/Materials/FlowerBoyReveal.graphShader` | Custom code-node shader. It handles the noise dissolve, ghost-to-colour transition, organic outer edges, round particles (mode 1) and per-flower reveal (mode 2). |
 | `Assets/FlowerBoySpatialReveal/Materials/FlowerBoyReveal.mat`, `FlowerBoyParticle.mat` | Materials using that shader. Both have Normal blend, depth write off and two-sided rendering. They are cloned per layer at runtime. |
 | `Assets/FlowerBoySpatialReveal/Textures/*` | Layers cut from the original cover: sky, hills, figure, clouds, bees, flower atlas, ground grass, and `cover.jpg` (used for the particle colours). |
 | `tools/flowerboy-spatial/` | The offline pipeline that produced the textures (Python, PIL + numpy), its README, and the source cover. |
 
 All `.meta` files are included, so asset IDs and texture import or compression settings are the same as in `yui_final`.
+
+## Update: reference-matching and Specs sharpness pass
+
+This update is the version tested on Specs, plus the sunflower sharpness fix. The control API and Inspector inputs are unchanged.
+
+- **Composition:** matched to the reference footage.
+  - The field is about 200 × 65 cm, with the figure in it at −34 cm.
+  - The hills rise directly behind the field (about −80 cm) and the sky sits right above them (about −112 cm). Clouds and bees are at their own depths.
+- **Mountains:** complete silhouettes that slope down to the ground at both ends. No shader cut, no flower fragments.
+- **Sky:** the artwork's own proportions and gradient, with an organic, gradual outer falloff.
+- **Sunflower field:**
+  - 330 individual heads from 21 complete sprites, with varied size, turn, nod and lean.
+  - 230 grass tufts cut from the cover's grass.
+  - Smooth, staggered growth with no overshoot. Every plant is complete at the end of the reveal.
+- **Source resolution:** all layers come from a 640 px copy of the original artwork. The sunflower atlas is cut at native resolution from the official 1500 px artwork. Both copies are in `tools/flowerboy-spatial/source/` and align pixel-for-pixel.
+- **Specs rendering:**
+  - The flower atlas uses Low compression (highest quality) with mipmaps.
+  - The two flower meshes use trilinear sampling, set at runtime.
+  - This removes the pixelation and shimmer seen on the device.
+  - The atlas is 2048 × 512, half the previous size.
 
 ## Add it to a scene
 
@@ -88,4 +108,4 @@ The matching time in the reference recording is t + 7.6 s.
 - **Shader edits:** if you change the shader's inputs, rebind it to both materials (Editor API: `material.passInfos = []; material.addPass(shader)`). Otherwise runtime writes to new uniforms are silently ignored.
 - **Additive display:** on Specs, black is transparent. The dark greens (ground and hills) look faint compared with the Vision Pro reference footage. The original colours are kept on purpose; changing that is an open design decision.
 - **Cover resolution:** the source cover is only 447 px, so a higher-resolution original improves every layer. Rerun both scripts in `tools/flowerboy-spatial/`; see their README.
-- **Performance:** 25 textured layers plus 2 flower meshes (430 quads). Flower vertices are rewritten each frame only while the field is growing (about 1.7 s), and particle vertices only while particles are visible.
+- **Performance:** 21 textured layers plus 2 flower meshes (555 quads). Flower vertices are rewritten each frame only while the field is growing (about 1.7 s), and particle vertices only while particles are visible.

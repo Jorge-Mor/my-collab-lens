@@ -58,6 +58,8 @@ type Layer = {
   zTilt?: number // depth displacement: the top edge sits this many cm further back
   horizontal?: boolean // lies flat on the ground (w = x extent, h = z extent)
   sortZ?: number // draw-order key if different from pos.z
+  concave?: number // per-layer wrap curvature (defaults to CONCAVE)
+  vTop?: number // texture v at the top edge (>1 extends the top row upward)
   outline: vec4 // edgeParams: amount, softness, seed, topFree
   reveal: Reveal
   pass?: any
@@ -65,8 +67,8 @@ type Layer = {
 
 // ---- cover-pixel geometry (447 px traced cover) -----------------------------
 const COVER_CX = 223.5
-const KB = 0.13 // backdrop cm per cover px
-const BACK_BASE_Y = 1 // hills band bottom meets the ground
+const KB = 0.16 // backdrop cm per cover px
+const BACK_BASE_Y = 4 // reference-plane height of the hills band bottom (lands on the ground after pushBack)
 const Z_SKY = -92
 const Z_CLOUDS = -80
 const Z_HILLS = -64
@@ -74,14 +76,20 @@ const FIG_HEIGHT = 33
 const FIG_TOP_V = 85
 const FIG_FEET_V = 470 // feet just below the cover edge: the figure stands IN the flowers
 const K_FIG = FIG_HEIGHT / (FIG_FEET_V - FIG_TOP_V)
-const Z_FIG = -28
+const Z_FIG_REF = -28 // depth at which the figure's cover proportions are defined
+const Z_FIG = -34 // actual depth: in the middle-back of the field, as in the reference
+// The reference shows the hills rising directly behind the field and the sky right above them:
+// the whole artwork moves almost as one unit when the camera moves. Background depths follow that.
+const Z_SKY_REAL = -112
+const Z_HILLS_REAL = -80
 const EYE = new vec3(0, 55, 150)
 const CONCAVE = 0.0008 // backdrop wraps around the field: z += CONCAVE * x^2
 // sunflower field: an ellipse on the ground
-const FIELD_CZ = -33
-const FIELD_RX = 108
-const FIELD_RZ = 37
-const N_FLOWERS = 430
+const FIELD_CZ = -32
+const FIELD_RX = 100
+const FIELD_RZ = 32
+const N_FLOWERS = 330
+const N_TUFTS = 230
 
 // ---- timeline (s) ------------------------------------------------------------
 const T_RELEASE = 0.6
@@ -125,6 +133,7 @@ type Flower = {
   h: number
   uv: number[]
   thr: number
+  win: number // how long (in field progress) this flower takes to grow in
 }
 
 // deterministic random
@@ -350,22 +359,21 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     })
 
     // --- sky: concave, leaning back, soft organic outer boundary -------------
-    const sky = this.backdropRect("sky", this.tex("sky"), -894, 0, 1341, 300, Z_SKY, new vec4(0.9, 0.6, 1.0, 0), back(T_BACKDROP + 0.12, 0.6, 0.25, 60, 8))
+    const sky = this.backdropRect("sky", this.tex("sky"), -447, 0, 894, 352, Z_SKY, new vec4(0.9, 0.6, 1.0, 0), back(T_BACKDROP + 0.12, 0.6, 0.25, 60, 8))
     sky.zTilt = 12
-    L.push(sky)
+    sky.outline = new vec4(0.45, 0.62, 1.0, 2.6) // organic rounded outline with a long, gradual falloff
+    L.push(this.pushBack(sky, Z_SKY_REAL))
 
     // --- clouds: each at its own depth between sky and hills -----------------
     // [texture, box, dx, mirrored, depth]
     const clouds: [string, number[], number, boolean, number][] = [
-      ["cloud_a", [16, 50, 168, 148], 0, false, -74],
-      ["cloud_b", [133, 28, 230, 78], 0, false, -84],
-      ["cloud_c", [276, 120, 430, 230], 0, false, -78],
-      ["cloud_a", [16, 50, 168, 148], -470, true, -86],
-      ["cloud_c", [276, 120, 430, 230], 440, true, -72],
-      ["cloud_b", [133, 28, 230, 78], 560, false, -88],
-      ["cloud_b", [133, 28, 230, 78], -640, true, -80],
-      ["cloud_a", [16, 50, 168, 148], 820, false, -84],
-      ["cloud_c", [276, 120, 430, 230], -820, false, -76],
+      ["cloud_a", [16, 50, 168, 148], 0, false, -98],
+      ["cloud_b", [133, 28, 230, 78], 0, false, -106],
+      ["cloud_c", [276, 120, 430, 230], 0, false, -100],
+      ["cloud_a", [16, 50, 168, 148], -430, true, -104],
+      ["cloud_c", [276, 120, 430, 230], 420, true, -96],
+      ["cloud_b", [133, 28, 230, 78], 560, false, -108],
+      ["cloud_b", [133, 28, 230, 78], -480, true, -102],
     ]
     clouds.forEach(([n, b, dx, flip, z], i) => {
       // right side of the sky forms first
@@ -378,22 +386,22 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     })
 
     // --- hills: depth-displaced (ridge further back), wraps around the field --
-    const hills = this.backdropRect("hills", this.tex("hills"), -670.5, 236, 1117.5, 352, Z_HILLS, new vec4(0.4, 0.35, 3.0, 1), back(T_BACKDROP, 0.6, 0.4, 70, 5))
+    const hills = this.backdropRect("hills", this.tex("hills"), -447, 236, 894, 352, Z_HILLS, new vec4(0, 0.35, 3.0, 1), back(T_BACKDROP, 0.6, 0.4, 70, 5))
     hills.zTilt = 16
-    L.push(hills)
+    L.push(this.pushBack(hills, Z_HILLS_REAL))
 
     // --- grass: a real horizontal ground that materialises with the flowers --
-    const originU = 0.5 + CLUSTER.x / 230
-    const originV = 1 - (CLUSTER.z - 4) / -78
+    const originU = 0.5 + CLUSTER.x / 240
+    const originV = (CLUSTER.z - (-40 - 45)) / 90
     L.push({
       name: "ground",
       tex: this.tex("ground"),
-      w: 230,
-      h: 78,
-      pos: new vec3(0, 0.3, -35),
+      w: 240,
+      h: 90,
+      pos: new vec3(0, 0.3, -40),
       horizontal: true,
-      sortZ: -63,
-      outline: new vec4(0.6, 0.6, 77, 0),
+      sortZ: -79,
+      outline: new vec4(0.5, 0.55, 77, 2.2),
       reveal: {
         start: T_FLOWERS + 0.12,
         dur: 1.7,
@@ -411,15 +419,13 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     // --- free bees: independent positions in 3D -----------------------------
     const bees: [string, number[], number, number, boolean][] = [
       ["bee_big", [10, 158, 124, 267], -14, 0, false],
-      ["bee_top", [33, 2, 80, 44], -50, 0, false],
-      ["bee_top_right", [281, 16, 352, 78], -46, 0, false],
-      ["bee_small_right", [313, 227, 354, 257], -55, 0, false],
+      ["bee_top", [33, 2, 80, 44], -62, 0, false],
+      ["bee_top_right", [281, 16, 352, 78], -48, 0, false],
+      ["bee_small_right", [313, 227, 354, 257], -70, 0, false],
       ["bee_right_edge", [398, 133, 447, 182], -40, 0, false],
-      ["bee_top", [33, 2, 80, 44], -60, -520, true],
-      ["bee_top_right", [281, 16, 352, 78], -58, 520, true],
-      ["bee_right_edge", [398, 133, 447, 182], -52, -700, false],
-      ["bee_small_right", [313, 227, 354, 257], -66, -300, true],
-      ["bee_top", [33, 2, 80, 44], -70, 760, false],
+      ["bee_top", [33, 2, 80, 44], -74, -430, true],
+      ["bee_top_right", [281, 16, 352, 78], -66, 430, true],
+      ["bee_small_right", [313, 227, 354, 257], -72, -300, true],
     ]
     bees.forEach(([n, b, z, dx, flip], i) => {
       const cx = (b[0] + b[2]) / 2 + dx
@@ -443,9 +449,9 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
       grain: 0.7,
       pale: 0.7,
     })
-    L.push(this.figureRect("figure", this.tex("figure"), 165, 82, 282, 447, Z_FIG, figReveal(T_FIGURE)))
-    L.push(this.figureRect("bee_elbow", this.tex("bee_elbow"), 148, 158, 197, 217, Z_FIG + 1.5, figReveal(T_FIGURE + 0.12)))
-    L.push(this.figureRect("bee_hip", this.tex("bee_hip"), 261, 226, 310, 296, Z_FIG + 1.5, figReveal(T_FIGURE + 0.18)))
+    L.push(this.pushBack(this.figureRect("figure", this.tex("figure"), 165, 82, 282, 447, Z_FIG_REF, figReveal(T_FIGURE)), Z_FIG))
+    L.push(this.pushBack(this.figureRect("bee_elbow", this.tex("bee_elbow"), 148, 158, 197, 217, Z_FIG_REF, figReveal(T_FIGURE + 0.12)), Z_FIG + 1.5))
+    L.push(this.pushBack(this.figureRect("bee_hip", this.tex("bee_hip"), 261, 226, 310, 296, Z_FIG_REF, figReveal(T_FIGURE + 0.18)), Z_FIG + 1.5))
 
     // draw order: far -> near, with the two flower meshes slotted in
     const key = (l: Layer) => (l.sortZ !== undefined ? l.sortZ : l.pos.z)
@@ -454,7 +460,7 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     let backDone = false
     let frontDone = false
     for (const l of L) {
-      if (!backDone && key(l) > -60) {
+      if (!backDone && key(l) > -78.5) {
         this.buildFieldMesh(true, order++)
         backDone = true
       }
@@ -478,8 +484,37 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
   private placeFlowers() {
     seedState = 4242
     const all: Flower[] = []
+    const heads = FLOWER_SPRITES.filter((sp) => sp[8] === 0)
+    const tufts = FLOWER_SPRITES.filter((sp) => sp[8] === 1)
     const occupied: vec2[] = []
-    const tryAdd = (x: number, z: number, minGap: number, force = false) => {
+
+    // reveal threshold: grows outward from the release point; low-frequency "clump" noise makes
+    // clusters arrive together, a little per-plant jitter keeps it from being a clean ring
+    const threshold = (x: number, z: number) => {
+      const d = Math.sqrt(Math.pow((x - CLUSTER.x) / FIELD_RX, 2) + Math.pow((z - CLUSTER.z) / (FIELD_RZ * 0.8), 2))
+      const clump = 0.5 + 0.5 * Math.sin(x * 0.085 + 1.7) * Math.cos(z * 0.11 - 0.6)
+      return clamp01(0.78 * Math.min(1, d / 1.05) + 0.16 * clump + 0.08 * rnd()) * 0.95 + 0.01
+    }
+    // orientation: faces the launch eye, with natural variation in turn, nod and lean
+    const orient = (base: vec3, centreH: number, yawJ: number, nodJ: number, rollJ: number) => {
+      let toEye = EYE.sub(base.add(new vec3(0, centreH, 0))).normalize()
+      toEye = quat.angleAxis((rnd() - 0.5) * yawJ, vec3.up()).multiplyVec3(toEye)
+      let right = vec3.up().cross(toEye).normalize()
+      toEye = quat.angleAxis((rnd() - 0.5) * nodJ, right).multiplyVec3(toEye)
+      right = vec3.up().cross(toEye).normalize()
+      let up = toEye.cross(right).normalize()
+      const roll = quat.angleAxis((rnd() - 0.5) * rollJ, toEye)
+      right = roll.multiplyVec3(right)
+      up = roll.multiplyVec3(up)
+      return { right, up }
+    }
+    const inField = (x: number, z: number) => {
+      const ang = Math.atan2((z - FIELD_CZ) / FIELD_RZ, x / FIELD_RX)
+      const rim = 1 + 0.16 * Math.sin(3 * ang + 1.3) + 0.1 * Math.sin(5 * ang + 0.4) + 0.06 * Math.sin(9 * ang + 2.1)
+      return (Math.pow(x / FIELD_RX, 2) + Math.pow((z - FIELD_CZ) / FIELD_RZ, 2)) / (rim * rim)
+    }
+
+    const addHead = (x: number, z: number, minGap: number, force = false) => {
       if (Math.abs(x) < 5.5 && Math.abs(z - Z_FIG) < 2.2) return // the figure's own footprint
       for (const o of occupied) {
         const dx = o.x - x
@@ -487,41 +522,54 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
         if (dx * dx + dz * dz < minGap * minGap) return
       }
       occupied.push(new vec2(x, z))
-      const sp = FLOWER_SPRITES[Math.floor(rnd() * FLOWER_SPRITES.length)]
-      const R = 2.6 + rnd() * 0.9 // head radius, cm
-      const lift = force ? 1.5 + rnd() * 3 : rnd() * 4.5
+      const sp = heads[Math.floor(rnd() * heads.length)]
+      // further back -> slightly smaller heads (as in the cover), plus natural size variation
+      const back = clamp01((FIELD_CZ - z) / FIELD_RZ + 0.5)
+      const R = (2.3 + rnd() * 1.1) * (1 - 0.22 * back)
+      const lift = force ? 1.5 + rnd() * 3 : rnd() * rnd() * 7 // mostly low, a few tall stems
       const base = new vec3(x, lift, z)
-      // face the design eye (slight random turn so the field is not a billboard wall)
-      const headPos = base.add(new vec3(0, sp[6] * R, 0))
-      let toEye = EYE.sub(headPos).normalize()
-      const yaw = (rnd() - 0.5) * 0.35
-      toEye = quat.angleAxis(yaw, vec3.up()).multiplyVec3(toEye)
-      const right = vec3.up().cross(toEye).normalize()
-      const up = toEye.cross(right).normalize()
-      // reveal threshold: distance from the release point + randomness
-      const d = Math.sqrt(Math.pow((x - CLUSTER.x) / FIELD_RX, 2) + Math.pow((z - CLUSTER.z) / FIELD_RZ, 2))
-      const thr = clamp01(0.5 * Math.min(1, d / 1.2) + 0.5 * rnd()) * 0.92 + 0.01
-      all.push({ base, right, up, w: sp[4] * R, h: sp[5] * R, uv: [sp[0], sp[1], sp[2], sp[3]], thr })
+      const o = orient(base, sp[6] * R, 0.9, 0.45, 0.4)
+      all.push({ base, right: o.right, up: o.up, w: sp[4] * R, h: sp[5] * R, uv: [sp[0], sp[1], sp[2], sp[3]], thr: threshold(x, z), win: 0.09 + rnd() * 0.12 })
     }
+    const addTuft = (x: number, z: number) => {
+      const sp = tufts[Math.floor(rnd() * tufts.length)]
+      const R = 2.6 + rnd() * 1.8 // half width, cm
+      const base = new vec3(x, 0, z)
+      const o = orient(base, 1, 0.8, 0.1, 0.15)
+      all.push({ base, right: o.right, up: o.up, w: sp[4] * R, h: sp[5] * R * (0.8 + rnd() * 0.6), uv: [sp[0], sp[1], sp[2], sp[3]], thr: threshold(x, z) * 0.97, win: 0.12 + rnd() * 0.12 })
+    }
+
     // a tight cluster around the figure's legs so he stands IN the field
-    for (let i = 0; i < 60 && occupied.length < 9; i++) tryAdd((rnd() - 0.5) * 18, Z_FIG + 1.5 + rnd() * 6, 4.0, true)
-    // the field: ellipse on the ground, denser towards the middle
-    for (let i = 0; i < 9000 && all.length < N_FLOWERS; i++) {
-      const x = (rnd() * 2 - 1) * FIELD_RX
-      const z = FIELD_CZ + (rnd() * 2 - 1) * FIELD_RZ
-      const e = Math.pow(x / FIELD_RX, 2) + Math.pow((z - FIELD_CZ) / FIELD_RZ, 2)
+    for (let i = 0; i < 60 && occupied.length < 9; i++) addHead((rnd() - 0.5) * 18, Z_FIG + 1.5 + rnd() * 6, 4.0, true)
+    // heads: irregular outline, thinning towards the rim, clustered (gaps show grass)
+    let nHeads = occupied.length
+    for (let i = 0; i < 20000 && nHeads < N_FLOWERS; i++) {
+      const x = (rnd() * 2 - 1) * FIELD_RX * 1.3
+      const z = FIELD_CZ + (rnd() * 2 - 1) * FIELD_RZ * 1.3
+      const e = inField(x, z)
       if (e > 1) continue
-      if (rnd() > 1 - 0.85 * Math.pow(e, 2)) continue // thin out towards the rim
-      tryAdd(x, z, 3.9)
+      const clusterField = 0.55 + 0.45 * Math.sin(x * 0.13 + 0.4) * Math.sin(z * 0.21 + 1.1)
+      if (rnd() > (1 - 0.85 * e * e) * clusterField) continue
+      const before = occupied.length
+      addHead(x, z, 4.2)
+      if (occupied.length > before) nHeads++
     }
-    // the first flower to appear sits right at the release point
-    let best = 0
-    for (let i = 1; i < all.length; i++) {
+    // grass tufts everywhere in the field, also slightly beyond the heads (grass reaches further)
+    for (let i = 0, n = 0; i < 20000 && n < N_TUFTS; i++) {
+      const x = (rnd() * 2 - 1) * FIELD_RX * 1.4
+      const z = FIELD_CZ + (rnd() * 2 - 1) * FIELD_RZ * 1.4
+      if (inField(x, z) > 1.18) continue
+      addTuft(x, z)
+      n++
+    }
+    // the first plant to appear is a head right at the release point
+    let best = -1
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].h < all[i].w * 0.8) continue // skip tufts
       const a = all[i].base
-      const b = all[best].base
-      if (Math.abs(a.x - CLUSTER.x) + Math.abs(a.z - CLUSTER.z) < Math.abs(b.x - CLUSTER.x) + Math.abs(b.z - CLUSTER.z)) best = i
+      if (best < 0 || Math.abs(a.x - CLUSTER.x) + Math.abs(a.z - CLUSTER.z) < Math.abs(all[best].base.x - CLUSTER.x) + Math.abs(all[best].base.z - CLUSTER.z)) best = i
     }
-    all[best].thr = 0.0
+    if (best >= 0) all[best].thr = 0.0
     for (const f of all) this.flowers[f.base.z < Z_FIG ? 0 : 1].push(f)
     // far -> near inside each mesh (alpha blending)
     for (const list of this.flowers) list.sort((a, b) => EYE.distance(b.base) - EYE.distance(a.base))
@@ -552,6 +600,13 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     const m = this.revealMat.clone()
     const pass: any = m.mainPass
     pass.baseTex = this.tex("flowers_atlas")
+    // sunflowers are drawn smaller on screen than their texels: sample the atlas mipmaps (trilinear)
+    // so they stay clean instead of aliasing / looking pixelated on device
+    try {
+      pass.samplers.baseTex.filtering = FilteringMode.Trilinear
+    } catch (e) {
+      print("[FlowerBoy] could not set trilinear filtering on the flower atlas: " + e)
+    }
     pass.noiseParams = new vec4(160, 40, 0.1, 0.1)
     pass.edgeParams = new vec4(0, 0.2, 0, 0)
     pass.tintColor = new vec4(1, 1, 1, 1)
@@ -570,11 +625,11 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     const v: number[] = []
     for (const f of list) {
       // each flower grows up out of the ground as the reveal passes it
-      const g = P >= 1 ? 1 : 0.35 + 0.65 * easeOutBack((P - f.thr) / 0.16)
+      const g = P >= 1 ? 1 : 0.55 + 0.45 * easeOut((P - f.thr) / f.win)
       const s = P > f.thr || P >= 1 ? g : 0
       const w = f.w * s * 0.5
       const h = f.h * s
-      const b = f.base.add(new vec3(0, -(1 - s) * 2, 0))
+      const b = f.base.add(new vec3(0, -(1 - s) * 1.2, 0))
       const r = f.right.uniformScale(w)
       const u = f.up.uniformScale(h)
       const p0 = b.sub(r)
@@ -602,6 +657,22 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
       }
       this.fieldGrown = P >= 1
     }
+  }
+
+  /**
+   * Move a layer to depth zNew along the ray from the design eye, scaling it so it covers
+   * exactly the same part of the view from the launch position. From there the composition is
+   * unchanged; when the head moves, the layer shows the parallax of its real distance.
+   */
+  private pushBack(l: Layer, zNew: number): Layer {
+    const f = (EYE.z - zNew) / (EYE.z - l.pos.z)
+    const p = EYE.add(l.pos.sub(EYE).uniformScale(f))
+    l.pos = p // p.z == zNew by construction
+    l.w *= f
+    l.h *= f
+    if (l.zTilt) l.zTilt *= f
+    l.concave = (l.concave ?? CONCAVE) / f
+    return l
   }
 
   private backdropRect(name: string, tex: Texture, u0: number, v0: number, u1: number, v1: number, z: number, outline: vec4, reveal: Reveal): Layer {
@@ -640,7 +711,7 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
     so.setParent(this.root)
     so.getTransform().setLocalPosition(l.pos)
     const rmv = so.createComponent("Component.RenderMeshVisual") as RenderMeshVisual
-    rmv.mesh = l.horizontal ? this.groundMesh(l.w, l.h) : this.grid(l.w, l.h, l.u0 ?? 0, l.u1 ?? 1, l.curve ? l.pos.x : NaN, l.zTilt ?? 0)
+    rmv.mesh = l.horizontal ? this.groundMesh(l.w, l.h) : this.grid(l.w, l.h, l.u0 ?? 0, l.u1 ?? 1, l.curve ? l.pos.x : NaN, l.zTilt ?? 0, l.concave ?? CONCAVE, l.vTop ?? 1)
     const m = this.revealMat.clone()
     const pass: any = m.mainPass
     pass.baseTex = l.tex
@@ -687,7 +758,7 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
   }
 
   /** Subdivided quad. cx = layer centre x for the concave wrap (NaN = flat); zTilt pushes the top edge back. */
-  private grid(w: number, h: number, u0: number, u1: number, cx: number, zTilt: number): RenderMesh {
+  private grid(w: number, h: number, u0: number, u1: number, cx: number, zTilt: number, conc: number, vTop: number): RenderMesh {
     const mb = new MeshBuilder([
       { name: "position", components: 3 },
       { name: "texture0", components: 2 },
@@ -703,8 +774,8 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
       for (let i = 0; i <= segX; i++) {
         const s = i / segX
         const x = -w / 2 + w * s
-        const z = (isNaN(cx) ? 0 : curveZ(cx + x) - curveZ(cx)) - zTilt * tv * tv
-        v.push(x, -h / 2 + h * tv, z, u0 + (u1 - u0) * s, tv, s, tv)
+        const z = (isNaN(cx) ? 0 : conc * ((cx + x) * (cx + x) - cx * cx)) - zTilt * tv * tv
+        v.push(x, -h / 2 + h * tv, z, u0 + (u1 - u0) * s, tv * vTop, s, tv)
       }
     }
     const idx: number[] = []
@@ -746,7 +817,7 @@ export class FlowerBoySpatialReveal extends BaseScriptComponent {
       const x = (rnd() * 2 - 1) * 120
       this.sparklePs.push({
         uv: new vec2(rnd(), 0.45 + rnd() * 0.55), // sky / cloud colours of the cover
-        offs: new vec3(x, 16 + rnd() * 38, Z_SKY + 6 + rnd() * 14 + curveZ(x)),
+        offs: new vec3(x, 14 + rnd() * 42, -120 - rnd() * 50),
         burst: new vec3((rnd() * 2 - 1) * 3, (rnd() * 2 - 1) * 3, 4 + rnd() * 6),
         size: 0.7 + rnd() * 0.7,
         fadeAt: 0.25 * clamp01((120 - x) / 240) + rnd() * 0.15, // right side first

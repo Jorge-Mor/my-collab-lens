@@ -14,5 +14,5 @@
   ImporterSettings: !<AssetImporterSettings>
     {}
   CompressionSettings: !<PerformanceCompressionSettings>
-    Level: Medium
-    Mipmap: false
+    Level: Low
+    Mipmap: true

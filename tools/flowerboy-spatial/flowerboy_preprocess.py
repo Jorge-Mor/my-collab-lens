@@ -99,7 +99,7 @@ BEES = {  # complete bees only; bees cropped by the cover edge are left out
     "bee_hip": (261, 226, 310, 296),
 }
 PARTIAL_BEES = [(0, 38, 30, 102), (326, 0, 402, 27)]
-SKY_BOTTOM = 300          # sky layer runs below the hill ridge (hidden by hills)
+SKY_BOTTOM = 352          # sky reaches the hills base, so where the hills slope down no sky edge is exposed
 HILLS = (236, 352)        # rows of the hills layer
 LEGS = (186, 274)         # columns of the figure's legs inside the field band
 
@@ -161,9 +161,45 @@ def row_fill(rgb, mask):
 
 
 plate = row_fill(img, hole)
+
+
+def refine_plate(plate):
+    """Sky holes -> the row's median sky colour (the painted sky is a vertical gradient).
+    Hill holes -> mirror the neighbouring painted hill texture into the gap (no streaks)."""
+    out = plate.copy()
+    for y in range(s(HILLS[1])):
+        m = hole[y]
+        if not m.any():
+            continue
+        skyrow = is_skyzone[y]
+        known_sky = (~m) & skyrow
+        if known_sky.sum() > 4:
+            med = np.median(img[y, known_sky], axis=0)
+            out[y, m & skyrow] = med
+        hillrow = (~skyrow) & m
+        if hillrow.any():
+            xs_ = np.where(hillrow)[0]
+            # contiguous spans
+            spans = np.split(xs_, np.where(np.diff(xs_) > 1)[0] + 1)
+            for sp in spans:
+                a, b = sp[0], sp[-1]
+                n = b - a + 1
+                for k in range(n):
+                    if k < n / 2:  # left half mirrors the hill left of the gap
+                        src = a - 1 - k
+                    else:  # right half mirrors the hill right of the gap
+                        src = b + 1 + (n - 1 - k)
+                    src = min(max(src, 0), W - 1)
+                    if hole[y, src] or skyrow[src]:
+                        continue
+                    out[y, a + k] = img[y, src]
+    return out
+
+
+plate = refine_plate(plate)
 # soften the interpolated rows vertically so streaks disappear
 blur = np.asarray(Image.fromarray(plate.astype(np.uint8)).filter(
-    ImageFilter.GaussianBlur(S * 1.5))).astype(np.float32)
+    ImageFilter.GaussianBlur(S * 0.6))).astype(np.float32)
 plate = np.where(hole[..., None], blur, plate)
 
 # --------------------------------------------------------------------------
@@ -229,7 +265,7 @@ layout["elements"]["figure"] = {"box": list(fbox), "kind": "figure"}
 # --------------------------------------------------------------------------
 # 4. Sky (clean plate, widened with the original edge colours)
 # --------------------------------------------------------------------------
-EXT = 2  # cover widths added on EACH side -> sky is 5 cover widths wide
+EXT = 1  # cover widths added on EACH side -> sky is 3 cover widths wide
 sky = plate[:s(SKY_BOTTOM)].copy()
 for x in range(W):
     ry = int(ridge[x]) - s(2)
@@ -252,26 +288,51 @@ for i in range(bw):
     wide[:, ri] = row_mean[:, 0] * (1 - t) + sky[:, W - 1 - i] * t
 sh, sw = wide.shape[:2]
 # only a thin safety fade: the organic outer boundary is drawn by the reveal shader
-ay = smoothstep(0, sh * 0.06, np.arange(sh))
-ax = smoothstep(0, sw * 0.04, np.minimum(np.arange(sw), np.arange(sw)[::-1]))
+ay = smoothstep(0, sh * 0.03, np.arange(sh))
+ax = smoothstep(0, sw * 0.03, np.minimum(np.arange(sw), np.arange(sw)[::-1]))
 save_rgba("sky", wide, ay[:, None] * ax[None, :])
 layout["elements"]["sky"] = {"box": [-REF * EXT, 0, REF * (EXT + 1), SKY_BOTTOM], "kind": "sky"}
 
 # --------------------------------------------------------------------------
 # 5. Hills (clean plate rows, alpha = below the ridge), mirrored wider
 # --------------------------------------------------------------------------
-hp = plate[s(HILLS[0]):s(HILLS[1])]
+HILLS_CUT = 322  # below this the cover's field begins; it is rebuilt as a grass skirt
+hp = plate[s(HILLS[0]):s(HILLS_CUT)].copy()
+# remove any sunflower pixels that reach into the band (right side) by row interpolation of grass
+r_, g_, b_ = hp[..., 0], hp[..., 1], hp[..., 2]
+lum_ = 0.299 * r_ + 0.587 * g_ + 0.114 * b_
+flowerish = ((r_ > 150) & (g_ > 80) & (b_ < 100) & (r_ - b_ > 90)) | ((lum_ < 45) & (r_ > g_))
+flowerish &= (np.arange(hp.shape[0])[:, None] > (ridge[None, :] - s(HILLS[0]) + S * 6))
+flowerish = np.asarray(Image.fromarray((flowerish * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(int(S * 2) | 1))) > 0
+xs = np.arange(W)
+for yy_ in range(hp.shape[0]):
+    m_ = flowerish[yy_]
+    if m_.any() and (~m_).sum() > 2:
+        for c in range(3):
+            hp[yy_, m_, c] = np.interp(xs[m_], xs[~m_], hp[yy_, ~m_, c])
+# grass skirt: continue the lowest grass rows downward (mirrored, so it is seamless)
+skirt_h = s(HILLS[1] - HILLS_CUT)
+skirt = np.zeros((skirt_h, W, 3), np.float32)
+hr0 = ridge - s(HILLS[0])
+for x in range(W):
+    top = int(min(hp.shape[0] - 4, hr0[x] + S * 6))
+    col = hp[top:, x]  # grass only (below the ridge)
+    reps = np.concatenate([col[::-1], col] * (skirt_h // max(1, 2 * len(col)) + 2))
+    skirt[:, x] = reps[:skirt_h]
+hp = np.concatenate([hp, skirt], axis=0)
+H_band = hp.shape[0]
 hr = ridge - s(HILLS[0])
-yy = np.arange(hp.shape[0])[:, None]
-ha = smoothstep(hr[None, :] - S * 0.4, hr[None, :] + S * 1.2, yy)
+# three cover widths: mirrored copies continue the slopes seamlessly
 tile = np.concatenate([hp[:, ::-1], hp, hp[:, ::-1]], axis=1)
-tile = np.concatenate([tile[:, W // 2:], tile, tile[:, :W // 2]], axis=1)  # 4 covers wide
-atile = np.concatenate([ha[:, ::-1], ha, ha[:, ::-1]], axis=1)
-atile = np.concatenate([atile[:, W // 2:], atile, atile[:, :W // 2]], axis=1)
+ridge3 = np.concatenate([hr[::-1], hr, hr[::-1]])
 tw = tile.shape[1]
-ax = smoothstep(0, tw * 0.14, np.minimum(np.arange(tw), np.arange(tw)[::-1]))
-save_rgba("hills", tile, atile * ax[None, :])
-layout["elements"]["hills"] = {"box": [-REF * 1.5, HILLS[0], REF * 2.5, HILLS[1]], "kind": "hills"}
+# complete mountain silhouettes: towards both ends the ridge descends to the ground
+endness = smoothstep(0.62, 0.98, np.abs(np.arange(tw) - tw / 2) / (tw / 2))
+ridge_mod = ridge3 + (H_band - S * 2 - ridge3) * endness
+yy = np.arange(H_band)[:, None]
+atile = smoothstep(ridge_mod[None, :] - S * 0.5, ridge_mod[None, :] + S * 1.5, yy)
+save_rgba("hills", tile, atile)
+layout["elements"]["hills"] = {"box": [-REF, HILLS[0], REF * 2, HILLS[1]], "kind": "hills"}
 
 # --------------------------------------------------------------------------
 # 6. Sunflower rows: thin bands of the field, legs removed, mirror-tiled
