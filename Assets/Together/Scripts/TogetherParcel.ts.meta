@@ -1,0 +1,47 @@
+- !<AssetImportMetadata/e339d861-b957-47a0-b515-d46abfff7311>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> fd20a05a-0369-4222-98f4-3a7415cc289f
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> fd20a05a-0369-4222-98f4-3a7415cc289f
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> e97473a8-5f66-471c-8bb9-d97e83b3cdf9
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/e97473a8-5f66-471c-8bb9-d97e83b3cdf9>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 40ce4d14-49dd-436c-a31c-da4bfd34a88d
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    insideTheTrack: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - "// @input AssignableType_1 insideTheTrack {\"hint\":\"Jorge's Inside the Track. Not set: the one in the scene.\"}"

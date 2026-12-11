@@ -224,6 +224,22 @@
     - !<own> 87de1da2-6966-4d15-b0f5-81aed334859e
   Components:
     []
+- !<ScriptComponent/069dc97b-846d-44db-99f0-6e6b30a46ca4>
+  PrefabRemaps:
+    []
+  Name: TogetherParcel
+  Enabled: true
+  ScriptAsset: !<reference> fd20a05a-0369-4222-98f4-3a7415cc289f
+  ScriptInputsDefault:
+    insideTheTrack: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      insideTheTrack: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/08002742-9465-4d43-b6be-74c0e3d18198>
   PrefabRemaps:
     []
@@ -1404,6 +1420,22 @@
   Components:
     - !<own> edaba7ef-8a06-4128-9672-e6e9006d8b5f
     - !<own> f1bce6ef-8cde-496d-acb1-8cf7882178e6
+- !<ScriptComponent/4aeee8ed-18f7-49ca-bb6a-da0f76ccbb85>
+  PrefabRemaps:
+    []
+  Name: TogetherPresence
+  Enabled: true
+  ScriptAsset: !<reference> 7a868a97-e7b7-4386-9688-c258c8aca621
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/4bf141a3-7b75-4233-9ff7-78c53f9533eb>
   PrefabRemaps:
     []
@@ -1434,6 +1466,21 @@
     - !<own> ca4c45e0-9056-4dc8-bfb7-1a13768913b0
   Components:
     []
+- !<SceneObject/4f461e73-3e89-4089-b8d6-a80d5ce635a3>
+  PrefabRemaps:
+    []
+  Name: TogetherPresence
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 4aeee8ed-18f7-49ca-bb6a-da0f76ccbb85
 - !<SceneObject/501c2299-45dd-4184-b65a-b3d145301e7c>
   PrefabRemaps:
     []
@@ -2293,6 +2340,8 @@
   Children:
     - !<own> d69bbedc-8116-4e65-a247-a82021d63134
     - !<own> df7ae5df-595d-4ade-a059-9f64b3fe8052
+    - !<own> 4f461e73-3e89-4089-b8d6-a80d5ce635a3
+    - !<own> f0c2b630-443b-499e-8d5b-08d3a1666c4f
   Components:
     []
 - !<ScriptComponent/7714fa48-e566-4261-a3df-61a45f3541da>
@@ -5124,6 +5173,21 @@
     []
   Components:
     []
+- !<SceneObject/f0c2b630-443b-499e-8d5b-08d3a1666c4f>
+  PrefabRemaps:
+    []
+  Name: TogetherParcel
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 069dc97b-846d-44db-99f0-6e6b30a46ca4
 - !<ScriptComponent/f1bce6ef-8cde-496d-acb1-8cf7882178e6>
   PrefabRemaps:
     []

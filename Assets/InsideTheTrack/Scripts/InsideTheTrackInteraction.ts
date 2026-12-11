@@ -135,6 +135,9 @@ const LIFT_S = 0.5
 const PEEL_S = 0.45
 const RETURN_S = 0.5
 const RETURN_STAGGER_S = 0.15
+// Together: handed over, the pieces fly from the hand to the parcel's spot (P4: within 1.2 s).
+const TOSS_S = 0.9
+const TOSS_STAGGER_S = 0.25
 // Let go, the dots burst out of the hand like sparks and go out, as the picture grows.
 const BURST_S = 1.8
 const BURST_STAGGER_S = 0.15
@@ -208,7 +211,7 @@ const NO_AIR_PAD = 4 // cm round what is drawn
 const AIR_ON_CARD = 0.75 // of the card's size: a pinch this near its middle takes the pieces from the card itself
 
 /** A cover's place: where the loose pieces lie as its picture. */
-type Home = {position: vec3; right: vec3; up: vec3; size: number}
+export type Home = {position: vec3; right: vec3; up: vec3; size: number}
 
 // The cover riding on a phone the song source is tracking (SongSource.cardAt).
 const HINT_PHONE = "Pinch the cover and pull it off your phone"
@@ -272,6 +275,16 @@ export const buttonRows: SceneObject[] = []
 
 /** Another wearer's open world, in this device's world space (Together). */
 export type SharedOpen = {drop: vec3; head: vec3; out: vec3; by: string; world: boolean | null}
+
+/** Together's hand-over (TogetherParcel). Null when solo. */
+export interface HandOver {
+  /** Who the cover goes to if let go now (drop and this wearer's head, world space), or null. */
+  aimed(drop: vec3, head: vec3): {id: string; name: string} | null
+  /** Let go while aimed: where the parcel will wait (world), for the pieces to fly to. Null: no hand-over. */
+  give(to: {id: string; name: string}, drop: vec3, head: vec3): Home | null
+  /** This wearer's carry from a parcel ended: opened (true) or back to the parcel (false). */
+  parcelDone(opened: boolean): void
+}
 
 @component
 export class InsideTheTrackInteraction extends BaseScriptComponent {
@@ -512,6 +525,50 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
    */
   public sharedOpen: (() => SharedOpen | null) | null = null
   private closeWhenInside = "" // a close from afar that came while Opening: done once Inside
+  /** Together: hands the cover to another wearer the hand points at. */
+  public handOver: HandOver | null = null
+  private aimedAt: {id: string; name: string} | null = null // while Carrying
+  private fromParcel = false // this carry rose from a parcel handed to this wearer
+  private tossing = false // Returning to a parcel's spot, not the card
+
+  /** The picture on the card now (a parcel shows it). */
+  get coverPicture(): Texture {
+    return this.cover
+  }
+
+  /**
+   * Together: this wearer pinched a parcel handed to them. As a pinch on the card, the carry
+   * follows that interactor (hand or mouse); the pieces rise from the parcel, not the card.
+   */
+  takeParcel(interactor: Interactor, home: Home): boolean {
+    if (this.stage !== Stage.Ready) {
+      if (this.stage === Stage.Carrying) {
+        this.say("Let go of your cover first")
+      } else if (this.stage === Stage.Opening || this.stage === Stage.Inside || this.stage === Stage.Closing) {
+        this.say("Close the portal to open it")
+      }
+      return false
+    }
+    this.grabber = interactor
+    this.airHand = null
+    this.airHome = home
+    this.fromParcel = true
+    this.grabDistance = interactor.startPoint ? interactor.startPoint.distance(home.position) : CARD_DISTANCE
+    this.lift(home.position, `${inputName(interactor)}, parcel`, interactor.targetHitPosition ?? home.position)
+    return true
+  }
+
+  /** The parcel's own interactable: its pinch ended (let go) or was cancelled (back to the parcel). */
+  parcelReleased(interactor: Interactor, ended: boolean): void {
+    if (this.stage !== Stage.Carrying || !this.fromParcel || interactor !== this.grabber) {
+      return
+    }
+    if (ended) {
+      this.letGo()
+    } else {
+      this.sendHome("pinch canceled")
+    }
+  }
 
   /**
    * Another wearer opened the portal: it grows here at the same spot, as for them (no carry,
@@ -781,6 +838,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   /** The cover's pieces leave it, from `from`, for the hand that pinched; first those nearest `pinched`. */
   private lift(from: vec3, who: string, pinched: vec3): void {
     this.grabId++
+    this.aimedAt = null
     this.carryPos = from
     this.pinchedAt = null
     this.handAt = null
@@ -807,9 +865,33 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     const pulled = this.pinchedAt && this.handAt ? this.handAt.distance(this.pinchedAt) : 0
     if (pulled < MIN_PULL) {
       this.sendHome(`let go ${pulled.toFixed(0)} cm from where it was pinched`)
-    } else {
-      this.open()
+      return
     }
+    // Together: let go while pointing at another wearer, and the cover goes to them (D7).
+    const to = this.aimedAt
+    const home = to && this.handOver ? this.handOver.give(to, this.carryPos, this.camT.getWorldPosition()) : null
+    if (to && home) {
+      this.toss(home, to.name)
+      return
+    }
+    if (this.fromParcel && this.handOver) {
+      this.handOver.parcelDone(true)
+    }
+    this.fromParcel = false
+    this.open()
+  }
+
+  /** Handed over: the pieces fly from the hand to the parcel's spot; this wearer's card is back in Ready. */
+  private toss(home: Home, name: string): void {
+    this.grabber = null
+    this.airHand = null
+    this.airHome = home // dustFrame() sends the pieces there
+    this.aimedAt = null
+    this.fromParcel = false // passed on: give() has replaced that parcel with the new one
+    this.tossing = true
+    this.dust.begin(DustPlace.Card, TOSS_S, TOSS_STAGGER_S)
+    this.hint.text = ""
+    this.setStage(Stage.Returning, `handed to ${name}`)
   }
 
   private onPinchLost(e: InteractorEvent): void {
@@ -820,6 +902,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   /** The cloud goes back on the cover; nothing opens. */
   private sendHome(reason: string): void {
+    if (this.fromParcel && this.handOver) {
+      this.handOver.parcelDone(false) // the pieces go back to the parcel (airHome), which waits again
+    }
+    this.fromParcel = false
     this.grabber = null
     this.airHand = null
     this.dust.begin(DustPlace.Card, RETURN_S, RETURN_STAGGER_S)
@@ -934,6 +1020,9 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   private enterReady(): void {
     this.closeWhenInside = ""
+    this.aimedAt = null
+    this.fromParcel = false
+    this.tossing = false
     this.holdPieces(false)
     this.thinDust(1)
     this.airHome = null
@@ -1169,7 +1258,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         this.updateCarry(dt)
         break
       case Stage.Returning:
-        if (this.stageTime >= RETURN_S + RETURN_STAGGER_S) {
+        if (this.stageTime >= (this.tossing ? TOSS_S + TOSS_STAGGER_S : RETURN_S + RETURN_STAGGER_S)) {
           this.enterReady()
         }
         break
@@ -1283,6 +1372,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.pinchedAt = this.pinchedAt ?? target
     this.handAt = target
     this.carryPos = vec3.lerp(this.carryPos, target, 1 - Math.exp(-CARRY_FOLLOW_RATE * dt))
+    // Together: pointing at another wearer, the hint says the cover will go to them (H1).
+    if (this.handOver) {
+      const to = this.handOver.aimed(this.carryPos, this.camT.getWorldPosition())
+      if ((to ? to.id : "") !== (this.aimedAt ? this.aimedAt.id : "")) {
+        this.aimedAt = to
+        this.hint.text = to ? `Let go to hand it to ${to.name}` : HINT_CARRYING
+      }
+    }
   }
 
   private updateOpening(): void {
