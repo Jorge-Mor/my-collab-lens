@@ -19,7 +19,7 @@ Notes:
 - Opening the fingers after pulling less than 7 cm puts the cover back; nothing opens (that's Jorge's rule).
 - While the portal is open, other albums the camera sees are ignored.
 - Jorge's fist gesture still works too: make a fist at the phone and pull it to your eyes. A fist is never taken for a pinch.
-- **Two albums open into a world of their own instead of the portal.** Flower Boy: Fynn's spatial reveal, 1.8 m ahead and below eye level. Glass Animals' **Dreamland** (the album of "Heat Waves"; any album whose name has "dreamland" or "heat waves" in it): the cover's picture grows out to where the portal would stand and gives way to a wide wall in the cover's colours. The cover's things then pop forward one after another, each at its own depth (the left and right of the room, the pool, the head, the two titles), and the cover's pink waves run across it and keep flowing. It always shows the Dreamland cover, whichever edition is playing.
+- **Three albums open into a world of their own instead of the portal.** Flower Boy: Fynn's spatial reveal, 1.8 m ahead and below eye level. Glass Animals' **Dreamland** (the album of "Heat Waves"; any album whose name has "dreamland" or "heat waves" in it): the cover's picture grows out to where the portal would stand and gives way to a wide wall in the cover's colours. The cover's things then pop forward one after another, each at its own depth (the left and right of the room, the pool, the head, the two titles), and the cover's pink waves run across it and keep flowing. It always shows the Dreamland cover, whichever edition is playing. The Beatles' **Abbey Road** (any album whose name has "abbey road" in it) is built as Flower Boy is, at the same distance and height: specks gather and burst, the road spreads out and the crossing's stripes come one by one, the four walkers form on it head first, then the two cars, the trees, and last the far street and the sky.
 - The phone is followed by its picture: the glasses track the album cover Spotify sent, wherever it shows on the phone's screen. They work out the phone's distance from how big that picture looks, so **Cover On Phone** on the `CameraCoverSource` object should be the picture's real height on the screen, in cm (6.5 fits Spotify's now-playing screen on an iPhone). Too big a number puts the card behind the phone, too small in front of it.
 - **In the Lens Studio editor/Preview** the card shows from the start (stand-in mode), so Preview behaves as before. The phone flow only runs on Specs. To try camera mode in Preview, untick **Stand In In Editor** on the `CameraCoverSource` object (and tick it back before committing).
 
@@ -67,6 +67,8 @@ A Specs lens that also uses the internet gets **no camera frames** until the wea
 | `[InsideTheTrack] Opening …` | The portal is opening and the music should start. |
 | `[HeatWaves] Opening at …` | A Dreamland / Heat Waves cover was opened: its world is coming up. |
 | `[HeatWaves] All there: the waves keep flowing` | Every piece of that world is up, about 5 s after the cover was let go. |
+| `[AbbeyRoad] Opening, released at …` | An Abbey Road cover was opened: its world is coming up. |
+| `[AbbeyRoad] All there` | Every piece of that world is up, 6.6 s after the cover was let go. |
 
 ## If something's off
 
