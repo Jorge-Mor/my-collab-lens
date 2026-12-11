@@ -62,6 +62,8 @@ const PICK_WAIT_S = 25
 const SKIP_WAIT_S = 2.5
 // With Start With set, Spotify is asked for that album this often until it answers.
 const START_RETRY_S = 3
+// A cover handed to the card stands this long against Spotify's older answers.
+const CARD_HOLD_S = 8
 
 @component
 export class CameraCoverSource extends StandInCover {
@@ -572,7 +574,10 @@ export class CameraCoverSource extends StandInCover {
    */
   private showOnCard(track: SpotifyTrack): void {
     if (!this.loadIntoSpotify || !this.spotify || !this.spotify.isLoggedIn() || !this.spotify.onNowPlaying) return
+    // Spotify's report can lag the load by seconds and name the song before: the card keeps this one.
+    if (this.insideTheTrack) this.insideTheTrack.holdCover(0)
     this.spotify.onNowPlaying(track.name, track.artists, false, track.imageUrl, track.album)
+    if (this.insideTheTrack) this.insideTheTrack.holdCover(CARD_HOLD_S)
   }
 
   /** The cover at `url` as a texture, downloaded once: an early request (onLookedUp) is shared. */

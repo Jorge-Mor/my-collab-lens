@@ -526,6 +526,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     print(`${LOG_TAG} A world is on offer for "${album}"${buildsCover ? ", built from its pieces" : ""}`)
   }
 
+  /**
+   * The card was just handed a cover: for `seconds`, an answer of Spotify's that still names
+   * another song (asked before it changed) does not put that one's cover back. 0 ends it.
+   */
+  holdCover(seconds: number): void {
+    this.holdCoverUntil = seconds > 0 ? this.clock + seconds : -1
+  }
+
   /** True while the world of the album that is open should be there. */
   get worldOpen(): boolean {
     if (!this.inWorld) {
