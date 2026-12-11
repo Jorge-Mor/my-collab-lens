@@ -22,6 +22,7 @@ import {addContentToElement} from "UIKit.lspkg/Scripts/Components/Content/Elemen
 import {createChildSceneObjectWithParentLayer} from "UIKit.lspkg/Scripts/Utility/SceneUtilities"
 import {SpotifyPanel} from "../../Spotify/Scripts/SpotifyPanel"
 import {buttonRows, InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {userName} from "./TogetherSpace"
 
 const LOG_TAG = "[Together]"
 
@@ -89,9 +90,9 @@ export class TogetherJoin extends BaseScriptComponent {
       print(`${LOG_TAG} Left the session (${reason})`)
     })
     // Presence is quiet (D9): one line on the cover's label, nothing else.
-    session.onUserJoinedSession.add((_s, user) => this.presence(`${nameOf(user)} is here`))
+    session.onUserJoinedSession.add((_s, user) => this.presence(`${userName(user)} is here`))
     session.onUserLeftSession.add((_s, user) => {
-      if (user && user.displayName !== STUDIO_MONITOR) this.presence(`${nameOf(user)} left`)
+      if (user && user.displayName !== STUDIO_MONITOR) this.presence(`${userName(user)} left`)
     })
     this.track = findInScene<InsideTheTrackInteraction>(InsideTheTrackInteraction.getTypeName())
 
@@ -197,10 +198,6 @@ export class TogetherJoin extends BaseScriptComponent {
       this.content.text = words
     }
   }
-}
-
-function nameOf(user: ConnectedLensModule.UserInfo): string {
-  return user && user.displayName ? user.displayName : "Someone"
 }
 
 /** The SpotifyPanel in the scene, or null. */

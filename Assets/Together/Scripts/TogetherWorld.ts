@@ -27,6 +27,7 @@ import {NetworkIdOptions} from "SyncKit.lspkg/Core/NetworkIdTools"
 import {NetworkIdType} from "SyncKit.lspkg/Core/NetworkIdType"
 import {NetworkMessage} from "SyncKit.lspkg/Core/NetworkMessage"
 import {InsideTheTrackInteraction, SharedOpen} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {myName, userName} from "./TogetherSpace"
 
 const LOG_TAG = "[Together]"
 export const WORLD_ID = "itt_world"
@@ -46,6 +47,8 @@ type WorldState = {
   by: string
   byId: string
   album: string
+  /** The opener's cover picture (N3): a remote open waits for this rather than for the album's name. */
+  image?: string
   /** The opener's choice: a whole world (true) or a room. Absent: this device's cover decides. */
   world?: boolean
   /** A close: the id of the open it closes. A close of an older open is stale and dropped (M1). */
@@ -140,9 +143,10 @@ export class TogetherWorld extends BaseScriptComponent {
       drop: triple(frame.multiplyPoint(drop)),
       head: triple(frame.multiplyPoint(head)),
       out: triple(frame.multiplyDirection(out)),
-      by: session.getLocalUserName() || "",
+      by: myName(), // never empty (N1)
       byId: session.getLocalConnectionId() || "",
       album: this.insideTheTrack.coverAlbum,
+      image: this.insideTheTrack.coverImageUrl,
       world: this.insideTheTrack.opensWorld,
     }
     this.shown = next.id
@@ -150,17 +154,22 @@ export class TogetherWorld extends BaseScriptComponent {
     this.publish(next)
   }
 
-  /** This wearer closed the portal: it closes everywhere. */
-  private closedHere(): void {
+  /**
+   * This wearer closed the portal: it closes everywhere. False for a stale close (a newer open
+   * is in the store): nothing is sent, and Inside the Track leaves the music playing (N2).
+   */
+  private closedHere(): boolean {
     const session = SessionController.getInstance()
     const last = this.read()
     const of = this.shown
     this.shown = ""
-    if (this.entity.doIOwnStore() && last && last.open && of && last.id !== of) {
+    // Every device checks its copy of the store (N2), not only the owner: a guest's pause would
+    // otherwise go out before the owner drops its close.
+    if (last && last.open && of && last.id !== of) {
       // A newer open came while this wearer closed an older one: it stays, and opens here again.
       print(`${LOG_TAG} stale close of ${of} dropped: ${last.by}'s world stays`)
       this.changed = true
-      return
+      return false
     }
     const next: WorldState = {
       id: this.nextId(),
@@ -168,13 +177,14 @@ export class TogetherWorld extends BaseScriptComponent {
       drop: last ? last.drop : [0, 0, 0],
       head: last ? last.head : [0, 0, 0],
       out: last ? last.out : [0, 0, -1],
-      by: session.getLocalUserName() || "",
+      by: myName(),
       byId: session.getLocalConnectionId() || "",
       album: last ? last.album : "",
       of,
     }
     print(`${LOG_TAG} world closed by ${next.by}`)
     this.publish(next)
+    return true
   }
 
   private publish(next: WorldState): void {
@@ -197,10 +207,11 @@ export class TogetherWorld extends BaseScriptComponent {
     if (!user || !isState(next)) return
     const last = this.read()
     if (!next.open && next.of && last && last.open && last.id !== next.of) {
-      print(`${LOG_TAG} stale close from ${user.displayName || "a guest"} dropped: ${last.by}'s world stays`)
+      // Its pause may already be out (the guest's copy was older): a known limit (N2).
+      print(`${LOG_TAG} stale close from ${userName(user)} dropped: ${last.by}'s world stays`)
       return
     }
-    next.by = user.displayName || "a guest"
+    next.by = userName(user)
     next.byId = sender
     this.state.setPendingValue(JSON.stringify(next))
     this.apply(next) // the owner's own write is no remote change
@@ -242,8 +253,8 @@ export class TogetherWorld extends BaseScriptComponent {
       this.changed = true // busy (carrying, closing): try again next frame
       return
     }
-    // The opener's album: a cover still loading here waits for it a moment (I1).
-    if (state.album && track.coverAlbum.toLowerCase() !== state.album.toLowerCase()) {
+    // The opener's cover: one still loading here waits for it a moment (I1).
+    if (!sameCover(state, track)) {
       if (this.albumWaitId !== state.id) {
         this.albumWaitId = state.id
         this.albumWaitSince = getTime()
@@ -319,6 +330,23 @@ function triple(v: vec3): Triple {
 
 function vec(t: Triple): vec3 {
   return new vec3(t[0], t[1], t[2])
+}
+
+/**
+ * This device's cover is the opener's (N3): the same picture, or else album names that match
+ * once tidied ("Flower Boy" and "Flower Boy (Deluxe)" do). No album to compare: no wait.
+ */
+function sameCover(state: WorldState, track: InsideTheTrackInteraction): boolean {
+  if (state.image && track.coverImageUrl === state.image) return true
+  if (!state.album) return true
+  const theirs = tidy(state.album)
+  const mine = tidy(track.coverAlbum)
+  return !!mine && (mine === theirs || mine.indexOf(theirs) === 0 || theirs.indexOf(mine) === 0)
+}
+
+/** An album name for comparing: lower case, no bracketed edition, single spaces. */
+function tidy(album: string): string {
+  return album.toLowerCase().replace(/[(\[].*?[)\]]/g, " ").replace(/\s+/g, " ").trim()
 }
 
 function isState(s: unknown): s is WorldState {

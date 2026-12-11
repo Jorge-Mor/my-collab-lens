@@ -28,6 +28,7 @@ import {bridgeCalls} from "../../Spotify/Scripts/SpotifyClient"
 import {SharedNowPlaying, SpotifyCommand, SpotifyController} from "../../Spotify/Scripts/SpotifyController"
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {setTogetherRole, TogetherRole, togetherRole} from "./TogetherRole"
+import {myName, userName} from "./TogetherSpace"
 
 const LOG_TAG = "[Together]"
 export const MUSIC_ID = "itt_music"
@@ -92,7 +93,7 @@ export class TogetherMusic extends BaseScriptComponent {
 
     const session = SessionController.getInstance()
     session.onSessionLeft.add(() => this.toSolo())
-    session.onUserJoinedSession.add((_s, user) => this.replayFor(user && user.displayName ? user.displayName : "someone"))
+    session.onUserJoinedSession.add((_s, user) => this.replayFor(userName(user)))
     session.onUserLeftSession.add((_s, user) => this.watchHostLeave(user))
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
     this.createEvent("OnDestroyEvent").bind(() => this.toSolo())
@@ -239,7 +240,7 @@ export class TogetherMusic extends BaseScriptComponent {
 
   /** Host: a command is going to the bridge now. One line each, so "exactly one play" can be counted. */
   private onBridgeCommand(what: SpotifyCommand): void {
-    const forWhom = this.askedBy || SessionController.getInstance().getLocalUserName() || "this wearer"
+    const forWhom = this.askedBy || myName()
     if (!forWhom.endsWith(" joining")) {
       if (what === "play" || what === "playUri") this.wantsPlay = true
       else if (what === "pause") this.wantsPlay = false
@@ -284,7 +285,7 @@ export class TogetherMusic extends BaseScriptComponent {
     const sender = message.senderConnectionId
     const user = sender && sender !== session.getLocalConnectionId() ? session.getUserByConnectionId(sender) : null
     if (!user) return
-    const name = user.displayName || "a guest"
+    const name = userName(user)
     print(`${LOG_TAG} request from ${name}: ${request.cmd}`)
     const spotify = this.spotify
     this.askedBy = name // read by onBridgeCommand, which the call below runs at once

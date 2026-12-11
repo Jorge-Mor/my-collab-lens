@@ -29,6 +29,7 @@ const TURNED_DOT = Math.cos((3 * Math.PI) / 180)
 const HEAD_DOT = true
 const DOT_CM = 2.4 // <= 3 cm
 const DOT_ABOVE = 18 // cm above the eyes
+const DOT_MOVE_CM = 1 // N6: the dot turns again only once the eyes or their head moved this far
 
 @component
 export class TogetherHead extends BaseScriptComponent {
@@ -41,11 +42,15 @@ export class TogetherHead extends BaseScriptComponent {
   private writeIn = 0
   private camT: Transform | null = null
   private dotT: Transform | null = null
+  private dirty = true // N6: the store changed since the peer was last set
+  private isPeer = false
+  private dotFor = new vec3(1e6, 1e6, 1e6) // where the eyes were when the dot last turned to them
 
   onAwake(): void {
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
     this.createEvent("OnDestroyEvent").bind(() => {
       if (!this.mine && this.connectionId) removePeer(this.connectionId)
+      this.isPeer = false
     })
   }
 
@@ -66,6 +71,12 @@ export class TogetherHead extends BaseScriptComponent {
       "Owner",
       new NetworkIdOptions(NetworkIdType.Custom, HEAD_ID_PREFIX + connectionId),
     )
+    if (!mine) {
+      const changed = () => (this.dirty = true)
+      this.head.onRemoteChange.add(changed)
+      this.fwd.onRemoteChange.add(changed)
+      this.who.onRemoteChange.add(changed)
+    }
   }
 
   private onUpdate(): void {
@@ -90,27 +101,44 @@ export class TogetherHead extends BaseScriptComponent {
     const who = this.who.currentValue as string
     const head = this.head.currentValue as vec3
     if (!head || !who || !entity.isStoreOwned() || !owner || owner.connectionId !== this.connectionId) {
-      removePeer(this.connectionId)
-      if (this.dotT) this.dotT.getSceneObject().enabled = false
+      if (this.isPeer) {
+        this.isPeer = false
+        removePeer(this.connectionId)
+        if (this.dotT) this.dotT.getSceneObject().enabled = false
+      }
       return
     }
-    if (this.dotT) this.dotT.getSceneObject().enabled = true
-    if (this.dotT && this.camT) {
-      const at = fromShared(head).add(vec3.up().uniformScale(DOT_ABOVE))
-      this.dotT.setWorldPosition(at)
-      this.dotT.setWorldRotation(quat.lookAt(this.camT.getWorldPosition().sub(at).normalize(), vec3.up()))
+    // N6: the peer (a new object) only when the store changed or it just became a peer.
+    const moved = this.dirty || !this.isPeer
+    if (moved) {
+      this.dirty = false
+      this.isPeer = true
+      setPeer({
+        id: this.connectionId,
+        name: who,
+        head,
+        fwd: (this.fwd.currentValue as vec3) || new vec3(0, 0, -1),
+      })
     }
-    setPeer({
-      id: this.connectionId,
-      name: who,
-      head,
-      fwd: (this.fwd.currentValue as vec3) || new vec3(0, 0, -1),
-    })
+    if (this.dotT && this.camT) this.placeDot(head, moved)
+  }
+
+  /** The dot over their head, turned to this wearer's eyes; only when either moved (N6). */
+  private placeDot(head: vec3, moved: boolean): void {
+    const dot = this.dotT.getSceneObject()
+    if (!dot.enabled) dot.enabled = true
+    const eyes = this.camT.getWorldPosition()
+    if (!moved && eyes.distance(this.dotFor) < DOT_MOVE_CM) return
+    this.dotFor = eyes
+    const at = fromShared(head).add(vec3.up().uniformScale(DOT_ABOVE))
+    this.dotT.setWorldPosition(at)
+    this.dotT.setWorldRotation(quat.lookAt(eyes.sub(at).normalize(), vec3.up()))
   }
 
   /** P6: a small round glass, as UIKit's, turned to this wearer's eyes each frame. */
   private makeDot(): void {
     const obj = global.scene.createSceneObject("HeadDot") // a scene root: placed in world space
+    obj.enabled = false // shown once they are a peer (placeDot)
     const prism = obj.createComponent(BeveledPrism.getTypeName()) as BeveledPrism
     prism.size = new vec2(DOT_CM, DOT_CM)
     prism.cornerRadius = DOT_CM / 2

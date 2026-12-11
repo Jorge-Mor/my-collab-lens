@@ -48,6 +48,25 @@ export function fmt(v: vec3): string {
   return `(${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)})`
 }
 
+/**
+ * A wearer's name, never empty (N1). An empty name read as "my own open" on every other device,
+ * and a wearer with no name was never a peer: "Wearer <first 4 of the connection id>" instead.
+ */
+export function wearerName(name: string | null | undefined, connectionId: string | null | undefined): string {
+  return name ? name : `Wearer ${(connectionId || "").substring(0, 4) || "?"}`
+}
+
+/** This wearer's name, never empty (N1). */
+export function myName(): string {
+  const session = SessionController.getInstance()
+  return wearerName(session.getLocalUserName(), session.getLocalConnectionId())
+}
+
+/** A session user's name, never empty (N1). */
+export function userName(user: ConnectedLensModule.UserInfo | null | undefined): string {
+  return user ? wearerName(user.displayName, user.connectionId) : "Someone"
+}
+
 /** Level part of v (y dropped). */
 export function flat(v: vec3): vec3 {
   return new vec3(v.x, 0, v.z)
@@ -62,29 +81,37 @@ export function flat(v: vec3): vec3 {
 export type Peer = {id: string; name: string; head: vec3; fwd: vec3}
 
 const peers = new Map<string, Peer>()
+// N6: the world-space list is built once per frame at most (aimed() asks every carry frame).
+let worldPeers: Peer[] = []
+let worldPeersAt = -1
 
 export function setPeer(peer: Peer): void {
   peers.set(peer.id, peer)
+  worldPeersAt = -1
 }
 
 export function removePeer(id: string): void {
-  peers.delete(id)
+  if (peers.delete(id)) worldPeersAt = -1
 }
 
 export function clearPeers(): void {
   peers.clear()
+  worldPeersAt = -1
 }
 
-/** The other wearers, heads and level facing in world space. */
-export function otherPeers(): {id: string; name: string; head: vec3; fwd: vec3}[] {
-  const out: {id: string; name: string; head: vec3; fwd: vec3}[] = []
+/** The other wearers, heads and level facing in world space. Shared, read-only: built once a frame. */
+export function otherPeers(): Peer[] {
+  const now = getTime()
+  if (worldPeersAt === now) return worldPeers
+  worldPeersAt = now
+  worldPeers = []
   peers.forEach((p) => {
-    out.push({id: p.id, name: p.name, head: fromShared(p.head), fwd: dirFromShared(p.fwd)})
+    worldPeers.push({id: p.id, name: p.name, head: fromShared(p.head), fwd: dirFromShared(p.fwd)})
   })
-  return out
+  return worldPeers
 }
 
-export function peerById(id: string): {id: string; name: string; head: vec3; fwd: vec3} | null {
+export function peerById(id: string): Peer | null {
   for (const p of otherPeers()) if (p.id === id) return p
   return null
 }

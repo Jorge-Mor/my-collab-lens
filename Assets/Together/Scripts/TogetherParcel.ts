@@ -28,12 +28,26 @@ import {NetworkIdType} from "SyncKit.lspkg/Core/NetworkIdType"
 import {NetworkMessage} from "SyncKit.lspkg/Core/NetworkMessage"
 import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
 import type {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
-import {buttonRows, HandOver, Home, InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
+import {HandOver, Home, InsideTheTrackInteraction, ownTargets} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {CoverFrame} from "../../InsideTheTrack/Scripts/CoverFrame"
 import {CoverLabel} from "../../InsideTheTrack/Scripts/CoverLabel"
 import {CoverDust, DustFrame, DustPlace} from "../../InsideTheTrack/Scripts/CoverDust"
 import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider"
-import {colocatedObject, dirToShared, flat, fmt, fromShared, otherPeers, peerById, toShared, triple, Triple, vec} from "./TogetherSpace"
+import {
+  colocatedObject,
+  dirToShared,
+  flat,
+  fmt,
+  fromShared,
+  myName,
+  otherPeers,
+  peerById,
+  toShared,
+  triple,
+  Triple,
+  userName,
+  vec,
+} from "./TogetherSpace"
 
 const LOG_TAG = "[Together]"
 export const PARCEL_ID = "itt_parcel"
@@ -50,6 +64,7 @@ const AIM_MIN_REACH = 8 // the hand this far out (level) from the eyes before it
 const AHEAD = 45
 const BELOW = 8
 const TURN_DEG = 30
+const AMBIGUOUS_DEG = 10 // a giver this near straight ahead (or behind): the parcel goes to the right
 const SAY_S = 3 // the receiver's cue, as P2's "is here"
 const PARCEL_SIZE = 12 // cm across the picture
 const ARRIVE_S = 0.4 // the picture grows in as the dots land
@@ -233,7 +248,7 @@ export class TogetherParcel extends BaseScriptComponent {
     const next: ParcelState = {
       id: this.nextId(),
       phase: "waiting",
-      giver: session.getLocalUserName() || "",
+      giver: myName(), // never empty (N1)
       giverId: session.getLocalConnectionId() || "",
       to: to.name,
       toId: to.id,
@@ -313,7 +328,7 @@ export class TogetherParcel extends BaseScriptComponent {
       // A new parcel: the sender gives it, to someone else who is here.
       const to = next.phase === "waiting" ? session.getUserByConnectionId(next.toId) : null
       if (!to || next.toId === sender) return
-      write = {...next, giver: user.displayName || next.giver, giverId: sender, to: to.displayName || next.to}
+      write = {...next, giver: userName(user), giverId: sender, to: userName(to)}
     } else {
       // Only its receiver moves a parcel on, and only waiting -> carried -> waiting | opened.
       const step = `${now.phase}>${next.phase}`
@@ -487,7 +502,7 @@ export class TogetherParcel extends BaseScriptComponent {
     root.setParent(parent)
     root.layer = parent.layer
     this.root = root
-    buttonRows.push(root) // a pinch on or near the parcel is the parcel's, never a pull of this wearer's cover
+    ownTargets.push(root) // a pinch on the parcel is the parcel's, never a pull of this wearer's cover (N4: nothing near it is refused)
     const art = global.scene.createSceneObject("ParcelArt")
     art.setParent(root)
     this.art = art
@@ -547,8 +562,11 @@ export function parcelSpot(receiverHead: vec3, receiverFwd: vec3, giverHead: vec
   fwd = fwd.length > 1e-3 ? fwd.normalize() : new vec3(0, 0, -1)
   const right = fwd.cross(vec3.up()).normalize() // looking down -Z, this is +X
   const toGiver = flat(giverHead.sub(receiverHead))
-  // fwd x toGiver points down (y < 0) when the giver is on the right, up when on the left.
-  const side = fwd.cross(toGiver).y > 1e-3 ? -1 : 1
+  // fwd x toGiver points down (y < 0) when the giver is on the right, up when on the left. Within
+  // AMBIGUOUS_DEG of straight ahead or behind that sign is head-tracking noise (it flipped from one
+  // run to the next): the right, always.
+  const across = toGiver.length > 1e-3 ? fwd.cross(toGiver.normalize()).y : 0
+  const side = across > Math.sin((AMBIGUOUS_DEG * Math.PI) / 180) ? -1 : 1
   const a = (TURN_DEG * Math.PI) / 180
   const dir = fwd.uniformScale(Math.cos(a)).add(right.uniformScale(side * Math.sin(a)))
   return receiverHead.add(dir.uniformScale(AHEAD)).sub(new vec3(0, BELOW, 0))

@@ -273,6 +273,13 @@ const LET_OUT_DROPPED: Record<ReachEnd, string> = {
  */
 export const buttonRows: SceneObject[] = []
 
+/**
+ * Objects with their own Interactable whose pinch is theirs, never an air pull of the cover (the
+ * Together parcel). Unlike buttonRows only a pinch that targets them counts: nothing near them is
+ * refused, so a pull toward the wearer they stand by still works (N4).
+ */
+export const ownTargets: SceneObject[] = []
+
 /** Another wearer's open world, in this device's world space (Together). */
 export type SharedOpen = {drop: vec3; head: vec3; out: vec3; by: string; world: boolean | null}
 
@@ -503,6 +510,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     return this.bundled ? this.beeAlbum : this.album
   }
 
+  /** The address of the cover picture showing, "" for the bundled one (Together compares covers by it, N3). */
+  get coverImageUrl(): string {
+    return this.coverUrl
+  }
+
   /** Whether what is open, or opening, is a whole world rather than a room. */
   get opensWorld(): boolean {
     return this.inWorld
@@ -517,14 +529,14 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
 
   /** This wearer opened the portal: drop, head and level direction out, in world space. */
   public onOpened: ((drop: vec3, head: vec3, out: vec3) => void) | null = null
-  /** This wearer closed the portal. */
-  public onClosed: (() => void) | null = null
+  /** This wearer closed the portal. False: a stale close, nothing sent; the music stays on (N2). */
+  public onClosed: (() => boolean) | null = null
   /**
    * A world another wearer opened, still open for everyone; null if none. Asked when this wearer
    * lets go to open: they join that world where it stands instead of moving it (M10).
    */
   public sharedOpen: (() => SharedOpen | null) | null = null
-  private closeWhenInside = "" // a close from afar that came while Opening: done once Inside
+  private closeWhenInside: string | null = null // by whom: a close from afar that came while Opening, done once Inside
   /** Together: hands the cover to another wearer the hand points at. */
   public handOver: HandOver | null = null
   private aimedAt: {id: string; name: string} | null = null // while Carrying
@@ -579,7 +591,7 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
       print(`${LOG_TAG} Not opening for ${by}: ${this.stage}`)
       return false
     }
-    this.openAt(drop, head, out, by, world)
+    this.openAt(drop, head, out, false, by, world)
     return true
   }
 
@@ -587,13 +599,13 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   closeFromAfar(by: string): boolean {
     if (this.stage === Stage.Opening) {
       // Mid-opening the picture is still small: closing now would pop it to full size first.
-      this.closeWhenInside = by
+      this.closeWhenInside = by // a string, even an empty name: null is "none" (N1)
       return true
     }
     if (this.stage !== Stage.Inside) {
       return false
     }
-    this.closeAs(by)
+    this.closeAs(false, by)
     return true
   }
 
@@ -819,17 +831,20 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
    */
   private pinchOnUi(hand: TrackedHand): boolean {
     const rows = buttonRows.filter((row) => row && !isNull(row) && row.isEnabledInHierarchy)
-    if (rows.length === 0) return false
+    const owners = ownTargets.filter((obj) => obj && !isNull(obj) && obj.isEnabledInHierarchy)
+    if (rows.length === 0 && owners.length === 0) return false
     const side = hand.handType === "left" ? InteractorInputType.LeftHand : InteractorInputType.RightHand
-    for (const interactor of IK.InteractionManager.getInteractorsByType(side | InteractorInputType.Mouse)) {
+    // This hand's interactors only: the editor's mouse rests wherever the cursor was left (N5).
+    for (const interactor of IK.InteractionManager.getInteractorsByType(side)) {
       const target = interactor.currentInteractable
-      if (target && target !== this.cardInteractable && underAny(target.getSceneObject(), rows)) return true
+      if (target && target !== this.cardInteractable) {
+        const on = target.getSceneObject()
+        if (underAny(on, rows) || underAny(on, owners)) return true
+      }
       // Its ray passing just by a row: a press that missed, as the row grew under it.
       const from = interactor.startPoint
       const along = interactor.direction
-      // (Hands only: the editor's mouse ray rests wherever the cursor was left.)
-      const isHand = interactor.inputType !== InteractorInputType.Mouse
-      if (isHand && !target && from && along && rows.some((row) => rayNearDrawn(row, from, along, NO_AIR_PAD))) return true
+      if (!target && from && along && rows.some((row) => rayNearDrawn(row, from, along, NO_AIR_PAD))) return true
     }
     const tip = tipsOf(hand)
     return rows.some((row) => nearDrawn(row, tip, NO_AIR_PAD))
@@ -924,22 +939,30 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     // and they step into that world where it stands; it does not move for the others.
     const shared = this.sharedOpen ? this.sharedOpen() : null
     if (shared) {
-      this.openAt(shared.drop, shared.head, shared.out, shared.by, shared.world, drop)
+      this.openAt(shared.drop, shared.head, shared.out, false, shared.by, shared.world, drop)
       return
     }
-    this.openAt(drop, head, out.normalize(), "")
+    this.openAt(drop, head, out.normalize(), true, "")
   }
 
   /**
    * The portal opens for a drop at `drop` by a wearer whose eyes were at `head`, looking
-   * level along `out`. `by` empty: this wearer's own drop; otherwise another wearer's (Together).
+   * level along `out`. `local`: this wearer's own drop; otherwise another wearer's, `by` (Together).
+   * Never inferred from `by`: a wearer's name can be empty (N1).
    */
-  private openAt(drop: vec3, head: vec3, out: vec3, by: string, world: boolean | null = null, burstAt: vec3 | null = null): void {
-    const local = by === ""
+  private openAt(
+    drop: vec3,
+    head: vec3,
+    out: vec3,
+    local: boolean,
+    by: string,
+    world: boolean | null = null,
+    burstAt: vec3 | null = null,
+  ): void {
     this.roomOut = out
     // Another wearer's open: their world or room, not what this device's cover would choose (I1).
     this.inWorld = local || world === null ? this.coverHasWorld() : world
-    this.closeWhenInside = ""
+    this.closeWhenInside = null
 
     // Frozen here: nothing below follows the hand, the head or the cover again.
     this.grabber = null
@@ -991,12 +1014,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
   }
 
   private close(): void {
-    this.closeAs("")
+    this.closeAs(true, "")
   }
 
-  /** The portal closes: `by` empty, this wearer pinched the cover; otherwise another wearer did (Together). */
-  private closeAs(by: string): void {
-    const local = by === ""
+  /** The portal closes: `local`, this wearer pinched the cover; otherwise another wearer, `by`, did (Together). */
+  private closeAs(local: boolean, by: string): void {
     this.holdPieces(false)
     this.thinDust(1) // the pieces are back, to fly home
     this.dust.begin(DustPlace.Card, CLOSE_DUST_S, CLOSE_STAGGER_S)
@@ -1004,22 +1026,23 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     this.hint.text = ""
     if (local) {
       // Together: whoever closes pauses, once, for everyone (they may not be the one who opened).
-      if (togetherRole() !== "solo") {
-        this.startedMusic = true
+      // Told first: a stale close (a newer world stands) sends nothing and leaves the music on (N2).
+      const sent = this.onClosed ? this.onClosed() : true
+      if (sent) {
+        if (togetherRole() !== "solo") {
+          this.startedMusic = true
+        }
+        this.stopMusic()
       }
-      this.stopMusic()
     } else {
       this.startedMusic = false
     }
     this.setStage(Stage.Closing, local ? "pinched the cover" : `closed by ${by}`)
     this.placeDeck(false)
-    if (local && this.onClosed) {
-      this.onClosed()
-    }
   }
 
   private enterReady(): void {
-    this.closeWhenInside = ""
+    this.closeWhenInside = null
     this.aimedAt = null
     this.fromParcel = false
     this.tossing = false
@@ -1267,10 +1290,10 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
         if (this.stageTime >= OPEN_S) {
           this.hint.text = HINT_INSIDE
           this.setStage(Stage.Inside, "")
-          if (this.closeWhenInside) {
+          if (this.closeWhenInside !== null) {
             const by = this.closeWhenInside
-            this.closeWhenInside = ""
-            this.closeAs(by)
+            this.closeWhenInside = null
+            this.closeAs(false, by)
           }
         }
         break

@@ -10,7 +10,7 @@
  */
 import {SessionController} from "SyncKit.lspkg/Core/SessionController"
 import {HEAD_ID_PREFIX, TogetherHead} from "./TogetherHead"
-import {clearPeers, removePeer} from "./TogetherSpace"
+import {clearPeers, myName, removePeer, userName} from "./TogetherSpace"
 
 const STUDIO_MONITOR = "STUDIO_CONNECTED_LENS_MONITOR"
 const LOOK_EVERY_S = 1
@@ -40,7 +40,7 @@ export class TogetherPresence extends BaseScriptComponent {
     if (!this.inSession) {
       this.inSession = true
       this.lookIn = 0
-      if (me) this.ensureHead(me, true, session.getLocalUserName() || "")
+      if (me) this.ensureHead(me, true, myName()) // never empty: an empty name is never a peer (N1)
     }
     this.lookIn -= getDeltaTime()
     if (this.lookIn > 0) return
@@ -50,7 +50,7 @@ export class TogetherPresence extends BaseScriptComponent {
       if (!id || id === me || user.displayName === STUDIO_MONITOR) continue
       const had = this.heads.get(id)
       if (had && !isNull(had)) continue // (SyncKit destroys a reader whose wearer's store went)
-      if (session.getStoreInfoById(HEAD_ID_PREFIX + id)) this.ensureHead(id, false, user.displayName || "")
+      if (session.getStoreInfoById(HEAD_ID_PREFIX + id)) this.ensureHead(id, false, userName(user))
     }
   }
 

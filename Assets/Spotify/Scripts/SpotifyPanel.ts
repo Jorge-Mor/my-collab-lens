@@ -23,6 +23,9 @@ import { isTogetherGuest } from "../../Together/Scripts/TogetherRole";
 const ORB = 4.4; // a button, grown (the host is scaled 0.55 in the scene: 2.4 cm)
 const DOT = 0.28; // a dot at rest, as a part of ORB (0.7 cm, as placed)
 const GAP = 1.2; // between grown buttons
+// B5: one press per row per this long. A hand pulling back from a press can poke the next dot
+// 0.1-0.2 s later (Pause also skipped to the next song); that second press is dropped.
+const PRESS_GAP_S = 0.4;
 const ICON = 0.5; // the icon, as a part of the button
 const STATUS_ABOVE = 1.4; // the status line's middle, above the grown buttons' top
 
@@ -46,6 +49,8 @@ export class SpotifyPanel extends BaseScriptComponent {
 
   private statusText: Text | null = null;
   private buttons: { name: string; t: Transform; content: ElementContent }[] = [];
+  private lastPressAt = -10; // B5: the row's last press
+  private shownButtons: { name: string; t: Transform; content: ElementContent }[] = []; // N6: set in showLogin, not every frame
   private loginShown: boolean | null = null;
   private hovered = 0;
   private grown = 0;
@@ -95,6 +100,7 @@ export class SpotifyPanel extends BaseScriptComponent {
     for (const orb of orbs) {
       this.buttons.push(this.addOrb(rowObj, orb));
     }
+    this.shownButtons = this.buttons.filter((b) => b.t.getSceneObject().enabled);
     this.lay(0, null);
   }
 
@@ -108,6 +114,12 @@ export class SpotifyPanel extends BaseScriptComponent {
     const content = addContentToElement(object, { leadingIcon: orb.icon });
     content.leadingIconSize = ORB * ICON;
     button.onTriggerUp.add(() => {
+      const now = getTime();
+      if (now - this.lastPressAt < PRESS_GAP_S) {
+        print(`[SpotifyPanel] ignored ${orb.name}: ${(now - this.lastPressAt).toFixed(2)} s after the last press`);
+        return;
+      }
+      this.lastPressAt = now;
       print(`[SpotifyPanel] pressed ${orb.name}`); // which button a pinch really hit
       orb.tap();
     });
@@ -140,6 +152,7 @@ export class SpotifyPanel extends BaseScriptComponent {
     for (const b of this.buttons) {
       if (b.name === "LoginButton") b.t.getSceneObject().enabled = shown;
     }
+    this.shownButtons = this.buttons.filter((b) => b.t.getSceneObject().enabled);
   }
 
   /**
@@ -147,7 +160,7 @@ export class SpotifyPanel extends BaseScriptComponent {
    * Every button stays at its grown place, dot or not: a finger aimed at a dot hits that button.
    */
   private lay(grown: number, finger: vec3 | null): void {
-    const shown = this.buttons.filter((b) => b.t.getSceneObject().enabled);
+    const shown = this.shownButtons;
     const n = shown.length;
     const step = ORB + GAP;
     for (let i = 0; i < n; i++) {
