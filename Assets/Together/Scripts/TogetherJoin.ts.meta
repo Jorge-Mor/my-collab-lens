@@ -1,0 +1,47 @@
+- !<AssetImportMetadata/7faf943b-9618-423e-8b0c-2a9e13424688>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> b654c5c3-81ee-474b-87b8-816a0aa9d3c5
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> b654c5c3-81ee-474b-87b8-816a0aa9d3c5
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 5812339b-9c82-4f62-85ff-3576e374b9b3
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/5812339b-9c82-4f62-85ff-3576e374b9b3>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 80de60ec-65fc-40e8-861c-cac0a888f2cc
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    host: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - host: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input SceneObject host {"hint":"The pill hangs under this object. Not set: the SpotifyPanel in the scene; without one, this object."}'
