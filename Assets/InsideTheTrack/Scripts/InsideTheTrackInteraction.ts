@@ -450,6 +450,11 @@ export class InsideTheTrackInteraction extends BaseScriptComponent {
     return this.roomOut
   }
 
+  /** The middle of the cover's picture once it has grown: where the portal stands, or a world takes the picture's place. */
+  get pictureAhead(): vec3 {
+    return this.heroToPos
+  }
+
   /**
    * Whether something `room` cm across at `p` stands wholly beyond the portal, as
    * the wearer sees it. A world plants only there: nothing of it stands on the

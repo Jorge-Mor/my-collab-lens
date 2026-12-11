@@ -8,11 +8,15 @@
  * drop itself, an arm's length away at eye level, the field came up in the wearer's face.
  * When the card is closed, or anything else takes over, the reveal is reset and hidden.
  *
+ * The same for Glass Animals' Dreamland, the album of "Heat Waves": its cover opens into the
+ * Heat Waves world (HeatWaves.ts), which stands where the cover's picture grows out to.
+ *
  * Neither Jorge's nor Fynn's script is changed: the drop point is read from Jorge's script as it is.
  */
 import {InsideTheTrackInteraction} from "../../InsideTheTrack/Scripts/InsideTheTrackInteraction"
 import {FlowerBoySpatialReveal} from "./FlowerBoySpatialReveal"
 import {FieldBees} from "../../FlowerBoyWorld/Scripts/FieldBees"
+import {HEAT_WAVES_ALBUMS, HeatWaves, isHeatWavesAlbum} from "../../HeatWaves/Scripts/HeatWaves"
 
 const LOG_TAG = "[RevealOnDrop]"
 
@@ -42,6 +46,7 @@ export class RevealOnDrop extends BaseScriptComponent {
   private shown = false
   // Bo: small realistic bees lift off the field's flowers as the wearer walks through it.
   private bees: FieldBees | null = null
+  private readonly heatWaves = new HeatWaves()
 
   onAwake(): void {
     if (this.reveal) this.bees = new FieldBees(this.reveal, this.reveal.camera)
@@ -50,18 +55,27 @@ export class RevealOnDrop extends BaseScriptComponent {
     // toward it and lets it thin away there, instead of leaving it standing in a portal at
     // the very place the reveal comes up.
     this.createEvent("OnStartEvent").bind(() => {
-      if (this.insideTheTrack && this.flowerBoyOnly) this.insideTheTrack.offerWorld(this.insideTheTrack.beeAlbum)
+      if (!this.insideTheTrack) return
+      if (this.flowerBoyOnly) this.insideTheTrack.offerWorld(this.insideTheTrack.beeAlbum)
+      for (const album of HEAT_WAVES_ALBUMS) this.insideTheTrack.offerWorld(album)
     })
   }
 
   private update(): void {
     this.bees?.update(getDeltaTime())
+    this.heatWaves.update(getDeltaTime())
     if (!this.insideTheTrack || !this.reveal) return
     const stage = this.insideTheTrack.stageName
     if (stage === this.lastStage) return
     this.lastStage = stage
 
     if (stage === "Opening") {
+      if (isHeatWavesAlbum(this.insideTheTrack.albumName)) {
+        const track = this.insideTheTrack
+        this.heatWaves.playAt(track.pictureAhead, track.roomAhead, track.portalHeight)
+        this.shown = true
+        return
+      }
       if (this.flowerBoyOnly && !this.insideTheTrack.showsBeeCover) return
       const drop = this.dropPoint()
       if (!drop) {
@@ -76,6 +90,7 @@ export class RevealOnDrop extends BaseScriptComponent {
     } else if (stage !== "Inside" && this.shown) {
       // Closing, or back to Ready by any route: the artwork goes with the card.
       this.reveal.reset()
+      this.heatWaves.reset()
       this.shown = false
       print(`${LOG_TAG} ${stage}: the reveal is hidden`)
     }
